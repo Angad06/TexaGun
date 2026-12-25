@@ -543,8 +543,13 @@ fun PlayerScreen(
     connectAvailable: Boolean = true,
     /** Whether the sound is coming out of another of the account's devices. */
     onAnotherDevice: Boolean = false,
+    /** Incremented by the home-screen widget to open directly onto lyrics. */
+    openLyricsRequest: Int = 0,
 ) {
     var panel by remember { mutableStateOf(PlayerPanel.NONE) }
+    LaunchedEffect(openLyricsRequest) {
+        if (openLyricsRequest > 0) panel = PlayerPanel.LYRICS
+    }
     val closeDevices by rememberUpdatedState(onCloseDevices)
     if (panel == PlayerPanel.DEVICES) {
         DisposableEffect(Unit) {

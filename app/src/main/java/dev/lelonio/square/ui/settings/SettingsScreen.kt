@@ -97,6 +97,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.core.tween
 import com.adamglin.phosphoricons.regular.DeviceMobile
+import com.adamglin.phosphoricons.regular.SquaresFour
 import com.adamglin.phosphoricons.regular.Moon
 import com.adamglin.phosphoricons.regular.CircleHalf
 import com.adamglin.phosphoricons.regular.FolderOpen
@@ -914,6 +915,14 @@ fun SettingsScreen(
         }
 
         if (shown == SettingsPage.App && "animations" in openGroups) groupEnd(Group.ANIMATIONS)
+
+        if (shown == SettingsPage.App) groupHeading(Group.WIDGETS, open = "widgets" in openGroups) { toggleGroup("widgets") }
+
+        if (shown == SettingsPage.App && "widgets" in openGroups) groupItem("widgets", Group.WIDGETS) {
+            WidgetSettingsSection(backdrop)
+        }
+
+        if (shown == SettingsPage.App && "widgets" in openGroups) groupEnd(Group.WIDGETS)
 
         if (shown == SettingsPage.App) groupHeading(Group.SYSTEM, open = "system" in openGroups) { toggleGroup("system") }
 
@@ -2609,6 +2618,7 @@ private enum class Group(@StringRes val title: Int, @StringRes val summary: Int,
     LANGUAGE(R.string.language, R.string.settings_group_language_summary, PhosphorIcons.Regular.Translate),
     APPEARANCE(R.string.settings_group_appearance, R.string.settings_group_appearance_summary, PhosphorIcons.Regular.Palette),
     ANIMATIONS(R.string.settings_group_animations, R.string.settings_group_animations_summary, PhosphorIcons.Regular.PlayCircle),
+    WIDGETS(R.string.settings_group_widgets, R.string.settings_group_widgets_summary, PhosphorIcons.Regular.SquaresFour),
     SYSTEM(R.string.page_app_system, R.string.settings_group_system_summary, PhosphorIcons.Regular.GearSix),
     ABOUT(R.string.about, R.string.settings_group_about_summary, PhosphorIcons.Regular.Info),
     HELP(R.string.help_feedback, R.string.settings_group_help_summary, PhosphorIcons.Regular.Lifebuoy),

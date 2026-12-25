@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Glassy rounded cover placeholder shown before artwork loads. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="14dp" />
+            <gradient
+                android:angle="135"
+                android:endColor="#33FFFFFF"
+                android:startColor="#1AFFFFFF" />
+            <stroke
+                android:width="0.9dp"
+                android:color="#4DFFFFFF" />
+            <size
+                android:width="56dp"
+                android:height="56dp" />
+        </shape>
+    </item>
+</layer-list>

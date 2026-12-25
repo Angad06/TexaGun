@@ -1,0 +1,215 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  4x2 transparent Liquid Glass player widget (clean minimal edition):
+  exact same transparent album-art-tinted glass panel & iridescent rim,
+  large rounded album cover, bold title/artist, and 5 liquid-glass circular
+  buttons (Shuffle, Previous, Play/Pause, Next, Open Lyrics). No seconds,
+  no inline lyrics, and no slider.
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView
+        android:id="@+id/lg_glass"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/liquid_glass_panel_preview" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="14dp"
+        android:paddingTop="14dp"
+        android:paddingEnd="14dp"
+        android:paddingBottom="14dp">
+
+        <ImageView
+            android:id="@+id/lg_cover"
+            android:layout_width="104dp"
+            android:layout_height="104dp"
+            android:layout_marginEnd="14dp"
+            android:contentDescription="@string/widget_open_app"
+            android:scaleType="centerCrop"
+            android:src="@drawable/liquid_glass_cover_placeholder" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:gravity="center_vertical"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:id="@+id/lg_now"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/lg_title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:shadowColor="#66000000"
+                    android:shadowDy="1"
+                    android:shadowRadius="4"
+                    android:text="@string/widget_nothing_playing"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="18sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/lg_artist"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:shadowColor="#55000000"
+                    android:shadowDy="1"
+                    android:shadowRadius="3"
+                    android:text="@string/app_name"
+                    android:textColor="#D9FFFFFF"
+                    android:textSize="13.5sp" />
+            </LinearLayout>
+
+            <!-- Liquid-glass circular controls: Shuffle, Previous, Play/Pause, Next, Open Lyrics -->
+            <LinearLayout
+                android:id="@+id/lg_controls_row"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <FrameLayout
+                    android:id="@+id/lg_wrap_shuffle"
+                    android:layout_width="0dp"
+                    android:layout_height="36dp"
+                    android:layout_weight="1">
+
+                    <ImageView
+                        android:id="@+id/lg_btn_shuffle_bg"
+                        android:layout_width="34dp"
+                        android:layout_height="34dp"
+                        android:layout_gravity="center"
+                        android:importantForAccessibility="no"
+                        android:scaleType="fitCenter" />
+
+                    <ImageView
+                        android:id="@+id/lg_shuffle"
+                        android:layout_width="34dp"
+                        android:layout_height="34dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="@string/shuffle"
+                        android:padding="9dp"
+                        android:src="@drawable/ic_widget_shuffle" />
+                </FrameLayout>
+
+                <FrameLayout
+                    android:id="@+id/lg_wrap_prev"
+                    android:layout_width="0dp"
+                    android:layout_height="38dp"
+                    android:layout_weight="1.05">
+
+                    <ImageView
+                        android:id="@+id/lg_btn_prev_bg"
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
+                        android:layout_gravity="center"
+                        android:importantForAccessibility="no"
+                        android:scaleType="fitCenter" />
+
+                    <ImageView
+                        android:id="@+id/lg_previous"
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="@string/previous"
+                        android:padding="10dp"
+                        android:src="@drawable/ic_widget_previous" />
+                </FrameLayout>
+
+                <FrameLayout
+                    android:layout_width="0dp"
+                    android:layout_height="46dp"
+                    android:layout_weight="1.25">
+
+                    <ImageView
+                        android:id="@+id/lg_btn_play_bg"
+                        android:layout_width="46dp"
+                        android:layout_height="46dp"
+                        android:layout_gravity="center"
+                        android:importantForAccessibility="no"
+                        android:scaleType="fitCenter" />
+
+                    <ImageView
+                        android:id="@+id/lg_toggle"
+                        android:layout_width="46dp"
+                        android:layout_height="46dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="@string/play"
+                        android:padding="12.5dp"
+                        android:src="@drawable/ic_pip_play" />
+                </FrameLayout>
+
+                <FrameLayout
+                    android:id="@+id/lg_wrap_next"
+                    android:layout_width="0dp"
+                    android:layout_height="38dp"
+                    android:layout_weight="1.05">
+
+                    <ImageView
+                        android:id="@+id/lg_btn_next_bg"
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
+                        android:layout_gravity="center"
+                        android:importantForAccessibility="no"
+                        android:scaleType="fitCenter" />
+
+                    <ImageView
+                        android:id="@+id/lg_next"
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="@string/next"
+                        android:padding="10dp"
+                        android:src="@drawable/ic_widget_next" />
+                </FrameLayout>
+
+                <FrameLayout
+                    android:id="@+id/lg_wrap_lyrics"
+                    android:layout_width="0dp"
+                    android:layout_height="36dp"
+                    android:layout_weight="1">
+
+                    <ImageView
+                        android:id="@+id/lg_btn_lyrics_bg"
+                        android:layout_width="34dp"
+                        android:layout_height="34dp"
+                        android:layout_gravity="center"
+                        android:importantForAccessibility="no"
+                        android:scaleType="fitCenter" />
+
+                    <ImageView
+                        android:id="@+id/lg_open_lyrics"
+                        android:layout_width="34dp"
+                        android:layout_height="34dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="@string/widget_open_lyrics"
+                        android:padding="9dp"
+                        android:src="@drawable/ic_widget_lyrics" />
+                </FrameLayout>
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

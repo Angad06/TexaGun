@@ -20,6 +20,7 @@ enum class LyricsSource(val label: String) {
     /** A `.lrc` beside one of the phone's own songs, or the words in its tags; see LocalLyrics. */
     LOCAL_FILE("LRC"),
     AMLL("AMLL"),
+    BRUS_LYRICS("Bru's Lyrics"),
     SPICY_LYRICS("Spicy Lyrics"),
     LYRICS_PLUS("LyricsPlus"),
     LRC_RED("lrc.red"),
@@ -107,7 +108,7 @@ object LyricsLibrary {
             // tracks open directly in syllable-by-syllable mode without waiting
             // on slow or rate-limited fallbacks.
             listOfNotNull(
-                LyricsSource.LRC_RED, LyricsSource.AMLL,
+                LyricsSource.LRC_RED, LyricsSource.AMLL, LyricsSource.BRUS_LYRICS,
                 LyricsSource.SPICY_LYRICS.takeIf { SpicyLyrics.enabled },
                 LyricsSource.APPLE_MUSIC, LyricsSource.BETTER_LYRICS,
                 LyricsSource.LYRICS_PLUS, LyricsSource.NETEASE, LyricsSource.LYRICA,
@@ -119,9 +120,10 @@ object LyricsLibrary {
             // it, or tagged it, meant those (#158).
             listOfNotNull(
                 LyricsSource.LOCAL_FILE.takeIf { LocalLyrics.handles(uri) },
-                LyricsSource.LRC_RED, LyricsSource.APPLE_MUSIC, LyricsSource.BETTER_LYRICS,
-                LyricsSource.LYRICS_PLUS, LyricsSource.NETEASE, LyricsSource.LYRICA,
-                LyricsSource.KUGOU, LyricsSource.LRCLIB, LyricsSource.LYRICS_OVH,
+                LyricsSource.LRC_RED, LyricsSource.BRUS_LYRICS, LyricsSource.APPLE_MUSIC,
+                LyricsSource.BETTER_LYRICS, LyricsSource.LYRICS_PLUS, LyricsSource.NETEASE,
+                LyricsSource.LYRICA, LyricsSource.KUGOU, LyricsSource.LRCLIB,
+                LyricsSource.LYRICS_OVH,
             )
         }
 
@@ -134,6 +136,7 @@ object LyricsLibrary {
         when (source) {
             LyricsSource.LOCAL_FILE -> LocalLyrics.lyrics(query.uri)
             LyricsSource.AMLL -> Amll.lyrics(query.uri)
+            LyricsSource.BRUS_LYRICS -> BrusLyrics.lyrics(query.uri, title, artist, duration)
             LyricsSource.SPICY_LYRICS -> SpicyLyrics.lyrics(query.uri)
             LyricsSource.LYRICS_PLUS -> LyricsPlus.lyrics(title, artist, duration)
             LyricsSource.LRC_RED -> LrcRed.lyrics(title, artist, duration)
