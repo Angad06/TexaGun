@@ -711,7 +711,7 @@
     <string name="recap_partial_youtube">Includes what you play in Square and, while Square is open, your YouTube Music history. Plays from other apps and devices are approximate: YouTube does not say when, only the day.</string>
     <string name="widget_description">Now playing, its controls and your recent playlists</string>
     <string name="widget_nothing_playing">Nothing playing</string>
-    <string name="widget_open_app">Open Square</string>
+    <string name="widget_open_app">Open HexaGun</string>
     <string name="widget_liquid_label">Liquid Glass (4×2)</string>
     <string name="widget_liquid_tile_label">Liquid Glass (2×2)</string>
     <string name="widget_liquid_minimal_label">Liquid Glass Minimal (4×2)</string>

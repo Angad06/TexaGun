@@ -511,7 +511,7 @@ public final class LyricsShareCardController {
                     .build();
 
             TextBox box = lyricBox(design, textStyle, layoutCode(design) != null,
-                    ShareCardPolicy.creditText(document, false));
+                    "");
             Fitted fitted = layoutLyrics(quotes, collectTranslations(selection()), box, false);
             if (fitted.main.size() != quotes.size() || fitted.main.isEmpty()) return;
             StaticLayout target = fitted.main.get(0);
@@ -1956,7 +1956,7 @@ public final class LyricsShareCardController {
         Bitmap art = artwork;
         Bitmap lyricsBg = lyricsBackground;
         ShareTrack t = track;
-        String credit = ShareCardPolicy.creditText(document, false);
+        String credit = "";
         float scale = thumbScale();
         List<Design> order = new ArrayList<>();
         int n = Design.values().length;
@@ -2354,7 +2354,7 @@ public final class LyricsShareCardController {
         Bitmap art = artwork;
         Bitmap lyricsBg = lyricsBackground;
         ShareTrack t = track;
-        String credit = ShareCardPolicy.creditText(document, false);
+        String credit = "";
         float thumbScale = thumbScale();
         float peekScale = Math.max(thumbScale, Math.min(1f, cardWidthPx / (float) W));
         RENDER.execute(() -> {
@@ -2478,7 +2478,7 @@ public final class LyricsShareCardController {
         Bitmap art = artwork;
         Bitmap lyricsBg = lyricsBackground;
         ShareTrack t = track;
-        String credit = ShareCardPolicy.creditText(document, false);
+        String credit = "";
         float thumbScale = thumbScale();
         CodeSlot slot = codeSlot(d, !quotes.isEmpty(), creditLift(d, !quotes.isEmpty(), credit));
         CardRecipe recipe = new CardRecipe(rounded -> {
@@ -2893,7 +2893,7 @@ public final class LyricsShareCardController {
 
     private boolean fits(List<String> quotes, List<String> translations) {
         return ShareCardCanvasRenderer.fits(design, quotes, translations,
-                ShareCardPolicy.creditText(document, false));
+                "");
     }
 
     // ---------------------------------------------------------------- Spotify Code
