@@ -132,9 +132,9 @@
 
 ## Download
 
-Download the latest universal APK artifact (`HexaGun-universal.apk`) from the
-[GitHub Actions workflow builds](https://github.com/lullakhau/HexaGun/actions/workflows/build.yml)
-and install it. HexaGun needs Android 8.0 or later.
+Download the latest APK from the
+[GitHub Releases](https://github.com/lullakhau/HexaGun/releases/latest)
+page and install it. HexaGun needs Android 8.0 or later.
 
 - Builds ship as a single **universal** APK covering both `arm64-v8a` and
   `armeabi-v7a` devices (including Soloist support on 64-bit phones).
