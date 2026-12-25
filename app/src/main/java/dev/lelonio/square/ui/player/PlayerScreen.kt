@@ -790,7 +790,8 @@ fun PlayerScreen(
     // And only while they can be read: the player can stay made while shut (see
     // NowPlayingSheet), with its lyrics open.
     val hostView = androidx.compose.ui.platform.LocalView.current
-    val keepAwake = lyricsReading && state.wantsPlay && !shut
+    val playerOpen by remember { derivedStateOf { PlayerMorph.open() } }
+    val keepAwake = lyricsReading && state.wantsPlay && playerOpen
     DisposableEffect(hostView, keepAwake) {
         if (keepAwake) hostView.keepScreenOn = true
         onDispose { if (keepAwake) hostView.keepScreenOn = false }
