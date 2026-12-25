@@ -362,8 +362,8 @@ fun LyricsView(
     backdrop: Backdrop? = null,
     /** Where the song is heard to be at this very moment, when that is known. */
     live: () -> Long? = { null },
-    /** A line held down, to be sent as a picture; see LyricCard. */
-    onShareLine: ((String) -> Unit)? = null,
+    /** A line held down, to open the lyric card studio on that line index. */
+    onShareLine: ((Int) -> Unit)? = null,
     onSeek: (Long) -> Unit,
 ) {
     val lines = remember(lyrics) { prepareAnimatedLines(lyrics) }
@@ -529,7 +529,7 @@ fun LyricsView(
                                 autoScrollPaused = false
                                 onSeek(targetTimeMs)
                             },
-                            onLineHold = onShareLine,
+                            onLineHold = onShareLine?.let { share -> { share(index) } },
                         )
 
                         // Instrumental interlude dots whenever there is a >= 7s gap to the next line
@@ -940,7 +940,7 @@ private fun LyricLineItem(
     lineChangeTrigger: Int,
     itemIndex: Int,
     onLineClick: (Long) -> Unit,
-    onLineHold: ((String) -> Unit)? = null,
+    onLineHold: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val visualSettings = LocalLyricVisualSettings.current
@@ -1006,8 +1006,7 @@ private fun LyricLineItem(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onLongClick = onLineHold
-                    ?.takeIf { line.text.isNotBlank() && line.text.trim() != "♪" }
-                    ?.let { hold -> { hold(line.text) } },
+                    ?.takeIf { line.text.isNotBlank() && line.text.trim() != "♪" },
             ) { if (!unsynced && line.startTimeMs != null) onLineClick(line.effectiveStartMs) }
             .overflowBounds(16.dp)
             .graphicsLayer {

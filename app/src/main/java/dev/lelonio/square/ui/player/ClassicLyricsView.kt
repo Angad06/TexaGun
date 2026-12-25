@@ -3,7 +3,7 @@ package dev.lelonio.square.ui.player
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -51,6 +51,7 @@ import kotlin.math.abs
  * the line being sung take the ink in turn, where the source times them, and
  * nothing else moves.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun ClassicLyricsView(
     lyrics: Lyrics,
@@ -60,6 +61,8 @@ fun ClassicLyricsView(
     showTranslation: Boolean = false,
     /** Where the song is heard to be at this very moment, when that is known. */
     live: () -> Long? = { null },
+    /** A line held down, to open the lyric card studio on that line index. */
+    onShareLine: ((Int) -> Unit)? = null,
     onSeek: (Long) -> Unit,
 ) {
     val speed by dev.lelonio.square.playback.AudioEffects.speed.collectAsState()
@@ -119,7 +122,14 @@ fun ClassicLyricsView(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .clickable(enabled = line.startTimeMs != null) { line.startTimeMs?.let(onSeek) }
+                    .combinedClickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null,
+                        onClick = { if (line.startTimeMs != null) onSeek(line.startTimeMs) },
+                        onLongClick = onShareLine
+                            ?.takeIf { line.text.isNotBlank() && line.text.trim() != "♪" }
+                            ?.let { share -> { share(index) } },
+                    )
                     .padding(horizontal = 24.dp, vertical = 2.dp),
             ) {
                 // The line being sung, word by word where the source times
