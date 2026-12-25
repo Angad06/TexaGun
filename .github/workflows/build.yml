@@ -30,11 +30,13 @@ jobs:
       # APK works on all phones, but upload only the universal APK to keep the
       # artifact zip small.
       - name: Build
-        run: ./gradlew :app:assembleDev -Psquare.allAbis=true --stacktrace
+        run: |
+          ./gradlew :app:assembleDev -Psquare.allAbis=true --stacktrace
+          cp app/build/outputs/apk/dev/app-universal-dev.apk HexaGun-universal.apk
 
       - uses: actions/upload-artifact@v7
         with:
-          name: square-dev-${{ github.sha }}
-          path: app/build/outputs/apk/dev/app-universal-dev.apk
+          name: HexaGun-dev-${{ github.sha }}
+          path: HexaGun-universal.apk
           retention-days: 14
           if-no-files-found: error

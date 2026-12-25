@@ -3,7 +3,7 @@
     The app\'s text, in French.
 -->
 <resources>
-    <string name="app_name">Square</string>
+    <string name="app_name">HexaGun</string>
 
     <!-- Shared -->
     <string name="back">Retour</string>

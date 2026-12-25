@@ -5,7 +5,7 @@
     through Crowdin (see crowdin.yml).
 -->
 <resources>
-    <string name="app_name">Square</string>
+    <string name="app_name">HexaGun</string>
     <!-- Shared -->
     <string name="back">뒤로</string>
     <string name="close">닫기</string>
