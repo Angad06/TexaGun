@@ -388,7 +388,7 @@ fun SettingsScreen(
                 name = ready?.displayName?.takeUnless { signedOutOfYouTube },
                 note = when {
                     signedOutOfYouTube -> stringResource(R.string.youtube_sign_in)
-                    ready != null -> stringResource(R.string.playlist_count, ready.playlists.size)
+                    ready != null -> pluralStringResource(R.plurals.playlist_count, ready.playlists.size, ready.playlists.size)
                     else -> stringResource(R.string.log_in_to_resume)
                 },
                 avatarUrl = ready?.avatarUrl?.takeUnless { signedOutOfYouTube },
@@ -427,7 +427,7 @@ fun SettingsScreen(
                 )
                 Text(
                     if (ready != null) {
-                        stringResource(R.string.playlist_count, ready.playlists.size)
+                        pluralStringResource(R.plurals.playlist_count, ready.playlists.size, ready.playlists.size)
                     } else {
                         stringResource(R.string.log_in_to_resume)
                     },
@@ -792,7 +792,7 @@ fun SettingsScreen(
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clickable { store.setPureBlack(!pureBlack) }
+                        .switchRow(pureBlack, store::setPureBlack)
                         .padding(start = 18.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -806,7 +806,7 @@ fun SettingsScreen(
                             color = InkDim,
                         )
                     }
-                    PlainToggle(checked = pureBlack, onChange = store::setPureBlack)
+                    PlainToggle(checked = pureBlack)
                 }
             }
         }
@@ -874,7 +874,7 @@ fun SettingsScreen(
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clickable { motion.setPagesFromCover(!fromCover) }
+                        .switchRow(fromCover, motion::setPagesFromCover)
                         .padding(start = 18.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -888,14 +888,14 @@ fun SettingsScreen(
                             color = InkDim,
                         )
                     }
-                    PlainToggle(checked = fromCover, onChange = motion::setPagesFromCover)
+                    PlainToggle(checked = fromCover)
                 }
                 val pieces by motion.tabPieces.collectAsStateWithLifecycle()
                 RowDivider()
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clickable { motion.setTabPieces(!pieces) }
+                        .switchRow(pieces, motion::setTabPieces)
                         .padding(start = 18.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -909,7 +909,7 @@ fun SettingsScreen(
                             color = InkDim,
                         )
                     }
-                    PlainToggle(checked = pieces, onChange = motion::setTabPieces)
+                    PlainToggle(checked = pieces)
                 }
             }
         }
@@ -2603,7 +2603,7 @@ private fun DownloadSwitch(
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable { onChange(!checked) }
+            .switchRow(checked, onChange)
             .padding(start = 18.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -2611,7 +2611,7 @@ private fun DownloadSwitch(
         icon?.let { RowIcon(it) }
         Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         // Drawn, not glass; see PlainToggle.
-        PlainToggle(checked = checked, onChange = onChange)
+        PlainToggle(checked = checked)
     }
 }
 
