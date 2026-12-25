@@ -41,6 +41,10 @@
             <action android:name="android.intent.action.SEND" />
             <data android:mimeType="text/plain" />
         </intent>
+        <intent>
+            <action android:name="android.intent.action.SEND" />
+            <data android:mimeType="image/png" />
+        </intent>
     </queries>
 
     <!-- The back gesture drives the way out of a page; see PageMorph. -->

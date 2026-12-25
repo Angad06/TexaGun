@@ -3251,21 +3251,25 @@ private fun LyricsStage(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val shareScope = rememberCoroutineScope()
-    val accent = dev.lelonio.square.ui.theme.Accent
-    val shareLine: (String) -> Unit = { text ->
-        val q = query
-        shareScope.launch {
-            runCatching {
-                LyricCard.share(
-                    context = context,
-                    line = text,
-                    title = q?.title.orEmpty(),
-                    artist = q?.artist.orEmpty(),
-                    artworkUrl = artworkUrl,
-                    accent = accent.toArgb(),
-                )
-            }
+    val app = remember(context) { context.applicationContext as dev.lelonio.square.SquareApplication }
+    val shareCardController = remember(context) {
+        LyricCard.findActivity(context)?.let { activity ->
+            dev.lelonio.square.ui.player.sharecard.LyricsShareCardController(
+                activity,
+                app.sharedHttpClient,
+            )
         }
+    }
+    var shareCardOpen by remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.runtime.DisposableEffect(shareCardController) {
+        shareCardController?.setStateListener { showing -> shareCardOpen = showing }
+        onDispose {
+            shareCardController?.setStateListener(null)
+            shareCardController?.dismissImmediately()
+        }
+    }
+    androidx.activity.compose.BackHandler(enabled = shareCardOpen) {
+        shareCardController?.handleBack()
     }
     val preferences = remember(context) {
         (context.applicationContext as dev.lelonio.square.SquareApplication).preferences
@@ -3386,6 +3390,37 @@ private fun LyricsStage(
         }
     }
 
+    val shareLine: (Int) -> Unit = { index ->
+        val controller = shareCardController
+        val activity = LyricCard.findActivity(context)
+        val root = activity?.findViewById<android.view.ViewGroup>(android.R.id.content)
+        val source = lyrics
+        val q = query
+        if (controller != null && root != null && source != null && source.lines.isNotEmpty()) {
+            val cardLyrics = source.copy(
+                lines = source.lines.mapIndexed { i, line ->
+                    val sound = spelt?.getOrNull(i)?.takeIf { romanized && it.isNotBlank() }
+                    val meaning = machine?.getOrNull(i)?.takeIf { translated && it.isNotBlank() }
+                        ?: line.translation
+                    line.copy(
+                        translation = listOfNotNull(sound, meaning?.takeIf { it.isNotBlank() })
+                            .joinToString("\n")
+                            .ifEmpty { null },
+                    )
+                },
+            )
+            val track = dev.lelonio.square.ui.player.sharecard.LyricsShareCardController.ShareTrack(
+                q?.uri.orEmpty(),
+                q?.title.orEmpty(),
+                q?.artist.orEmpty(),
+            )
+            shareScope.launch {
+                val art = LyricCard.loadArtwork(context, artworkUrl)
+                controller.showForLine(root, cardLyrics, track, art, index)
+            }
+        }
+    }
+
     // The song's own direction for the words, the app's for everything around
     // them; see lyricsDirection.
     val appDirection = LocalLayoutDirection.current
@@ -3450,6 +3485,7 @@ private fun LyricsStage(
                             isPlaying = isPlaying,
                             live = live,
                             showTranslation = translated || romanized,
+                            onShareLine = shareLine,
                             onSeek = seekHeard,
                             modifier = Modifier.fillMaxSize(),
                         )
