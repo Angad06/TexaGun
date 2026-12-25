@@ -55,8 +55,8 @@ fun SquareWordmark(
     Spacer(
         modifier
             .height(height)
-            // 6 glyphs on a 9.5-unit advance, over a 12-unit box.
-            .width(height * (6f * 9.5f / 12f))
+            // 7 glyphs on a 9.5-unit advance (trimmed to the last glyph + stroke), over a 12-unit box.
+            .width(height * ((7f * 9.5f - (9.5f - 6f) + 1.15f) / 12f))
             .drawnOnce {
                 val unit = it.height / 12f
                 // The stroke stays near one unit and the advance well over the glyph
@@ -202,30 +202,40 @@ fun AppGlyph(size: Dp, modifier: Modifier = Modifier, tint: Color = Ink) {
     )
 }
 
-/** S Q U A R E, as polylines on the grid described in [SquareWordmark]. */
+/** H E X A G U N, as polylines on the grid described in [SquareWordmark]. */
 internal val GLYPHS: List<List<List<Pair<Float, Float>>>> = listOf(
-    // S
-    listOf(listOf(6f to 0f, 0f to 0f, 0f to 5f, 6f to 5f, 6f to 10f, 0f to 10f)),
-    // Q: a closed box with the tail dropped out of the bottom right.
+    // H
     listOf(
-        listOf(0f to 0f, 6f to 0f, 6f to 10f, 0f to 10f, 0f to 0f),
-        listOf(4f to 8f, 4f to 12f),
-    ),
-    // U
-    listOf(listOf(0f to 0f, 0f to 10f, 6f to 10f, 6f to 0f)),
-    // A: the apex is a corner, not a point.
-    listOf(
-        listOf(0f to 10f, 0f to 0f, 6f to 0f, 6f to 10f),
-        listOf(0f to 6f, 6f to 6f),
-    ),
-    // R: the leg comes straight down instead of splaying.
-    listOf(
-        listOf(0f to 10f, 0f to 0f, 6f to 0f, 6f to 5f, 0f to 5f),
-        listOf(3f to 5f, 3f to 10f),
+        listOf(0f to 0f, 0f to 10f),
+        listOf(6f to 0f, 6f to 10f),
+        listOf(0f to 5f, 6f to 5f),
     ),
     // E
     listOf(
         listOf(6f to 0f, 0f to 0f, 0f to 10f, 6f to 10f),
         listOf(0f to 5f, 4f to 5f),
+    ),
+    // X: orthogonal double-fork from SquareTitle.
+    listOf(
+        listOf(0f to 0f, 0f to 4f, 6f to 4f, 6f to 0f),
+        listOf(0f to 10f, 0f to 6f, 6f to 6f, 6f to 10f),
+        listOf(3f to 4f, 3f to 6f),
+    ),
+    // A: the apex is a corner, not a point.
+    listOf(
+        listOf(0f to 10f, 0f to 0f, 6f to 0f, 6f to 10f),
+        listOf(0f to 6f, 6f to 6f),
+    ),
+    // G
+    listOf(
+        listOf(6f to 0f, 0f to 0f, 0f to 10f, 6f to 10f, 6f to 5f, 3f to 5f),
+    ),
+    // U
+    listOf(listOf(0f to 0f, 0f to 10f, 6f to 10f, 6f to 0f)),
+    // N: stems drawn separately with an inset diagonal so square caps never poke past the baseline or spike with miter joins.
+    listOf(
+        listOf(0f to 0f, 0f to 10f),
+        listOf(6f to 0f, 6f to 10f),
+        listOf(0.42f to 0.70f, 5.58f to 9.30f),
     ),
 )

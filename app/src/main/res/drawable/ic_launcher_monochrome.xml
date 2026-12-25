@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?><!--
-  The themed form: one flat colour, so only the wave itself is left.
+  The themed HexaGun form: flat monochrome hexagon spiral and 7-bar waveform.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
@@ -8,9 +8,16 @@
     android:viewportHeight="108">
     <path
         android:fillColor="#00000000"
-        android:pathData="M28,58 L28,40 L54,40 L54,68 L80,68 L80,52"
+        android:pathData="M50.27,33.70 Q54.00,31.54 57.73,33.70 L69.72,40.62 Q73.45,42.77 73.45,47.08 L73.45,60.92 Q73.45,65.23 69.72,67.38 L57.73,74.30 Q54.00,76.46 50.27,74.30 L38.28,67.38 Q34.55,65.23 34.55,60.92 L34.55,47.08 Q34.55,42.77 38.28,40.62 Z M45.57,36.41 L62.27,46.05 Q65.02,47.64 65.02,50.82 L65.02,57.18 Q65.02,60.36 62.27,61.95 L54.00,66.73 M62.43,71.59 L45.73,61.95 Q42.98,60.36 42.98,57.18 L42.98,50.50 Q42.98,47.64 45.46,46.21 L48.49,44.46"
         android:strokeColor="#FFFFFFFF"
         android:strokeLineCap="round"
-        android:strokeLineJoin="miter"
-        android:strokeWidth="9" />
+        android:strokeLineJoin="round"
+        android:strokeWidth="3.09" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M47.09,53.11 L47.09,54.89 M49.40,51.57 L49.40,56.43 M51.70,49.98 L51.70,58.02 M54.00,47.82 L54.00,60.18 M56.30,49.98 L56.30,58.02 M58.60,51.57 L58.60,56.43 M60.91,53.11 L60.91,54.89"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.22" />
 </vector>
