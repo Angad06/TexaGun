@@ -8,8 +8,10 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import androidx.core.graphics.drawable.toBitmap
@@ -36,6 +38,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.min
 
 /**
@@ -304,24 +307,19 @@ open class LiquidGlassWidget : AppWidgetProvider() {
                 val cover = now?.artworkUri?.let { loadCachedCover(app, it) }
                 val lyricColor = resolveLyricColorRgb(prefs, cover, now?.artworkUri)
                 val glow = prefs.widgetLyricGlow.value
+                val textScale = prefs.widgetTextScale.value
                 val text = cClean ?: now?.title ?: app.getString(R.string.widget_nothing_playing)
 
                 val barUpdates = barIds.map { id ->
-                    val opts = manager.getAppWidgetOptions(id)
-                    val wDp = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 340).coerceAtLeast(100)
-                    val hDp = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 64).coerceAtLeast(40)
-                    Triple(id, R.layout.widget_liquid_glass_lyrics, renderFullLyric(text, wDp, hDp, density, lyricColor, glow))
+                    val (wDp, hDp) = widgetSizeDp(manager.getAppWidgetOptions(id), 340, 64, minW = 100, minH = 40)
+                    Triple(id, R.layout.widget_liquid_glass_lyrics, renderFullLyric(text, wDp, hDp, density, lyricColor, glow, textScale))
                 }
                 val miniUpdates = miniIds.map { id ->
-                    val opts = manager.getAppWidgetOptions(id)
-                    val wDp = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 140).coerceAtLeast(90)
-                    val hDp = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 140).coerceAtLeast(60)
-                    Triple(id, R.layout.widget_liquid_glass_lyrics_mini, renderFullLyric(text, wDp, hDp, density, lyricColor, glow))
+                    val (wDp, hDp) = widgetSizeDp(manager.getAppWidgetOptions(id), 140, 140, minW = 90, minH = 60)
+                    Triple(id, R.layout.widget_liquid_glass_lyrics_mini, renderFullLyric(text, wDp, hDp, density, lyricColor, glow, textScale))
                 }
                 val cardUpdates = cardIds.map { id ->
-                    val opts = manager.getAppWidgetOptions(id)
-                    val wDp = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 300).coerceAtLeast(120)
-                    val hDp = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 140).coerceAtLeast(72)
+                    val (wDp, hDp) = widgetSizeDp(manager.getAppWidgetOptions(id), 300, 140, minW = 120, minH = 72)
                     val bmp = LiquidGlassRenderer.stackedGlowingLyrics(
                         prevLine = prev,
                         currentLine = text,
@@ -331,6 +329,7 @@ open class LiquidGlassWidget : AppWidgetProvider() {
                         density = density,
                         colorRgb = lyricColor,
                         glowIntensity = glow,
+                        textScale = textScale,
                     )
                     Triple(id, R.layout.widget_liquid_glass_lyrics_card, bmp)
                 }
@@ -575,6 +574,50 @@ open class LiquidGlassWidget : AppWidgetProvider() {
             return LiquidGlassRenderer.panel(now?.artworkUri, cover, w, h, r, scale, style)
         }
 
+        /**
+         * Resolves the real allocated portrait cell dimensions (dp).
+         * Prefers [AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT] when reported > 0
+         * (with a conservative ceiling vs MAX_HEIGHT) so bottom controls never overflow
+         * and get sheared flat at the panel padding edge.
+         */
+        private fun widgetSizeDp(
+            options: Bundle,
+            defaultW: Int,
+            defaultH: Int,
+            minW: Int = 80,
+            minH: Int = 40,
+        ): Pair<Int, Int> {
+            val rawW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+            val rawMinH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
+            val rawMaxH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
+            val w = (if (rawW > 0) rawW else defaultW).coerceAtLeast(minW)
+            val h = when {
+                rawMinH > 0 && rawMaxH > 0 -> min(rawMaxH, (rawMinH * 1.15f).toInt().coerceAtLeast(rawMinH))
+                rawMinH > 0 -> rawMinH
+                rawMaxH > 0 -> rawMaxH
+                else -> defaultH
+            }.coerceAtLeast(minH)
+            return w to h
+        }
+
+        private fun setSquareDp(views: RemoteViews, id: Int, sizeDp: Float) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                views.setViewLayoutWidth(id, sizeDp, TypedValue.COMPLEX_UNIT_DIP)
+                views.setViewLayoutHeight(id, sizeDp, TypedValue.COMPLEX_UNIT_DIP)
+            }
+        }
+
+        private fun setHeightDp(views: RemoteViews, id: Int, hDp: Float) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                views.setViewLayoutHeight(id, hDp, TypedValue.COMPLEX_UNIT_DIP)
+            }
+        }
+
+        private fun setUniformPaddingDp(views: RemoteViews, id: Int, padDp: Float, density: Float) {
+            val px = (padDp * density).toInt().coerceAtLeast(0)
+            views.setViewPadding(id, px, px, px, px)
+        }
+
         private fun renderFullLyric(
             text: String,
             widthDp: Int,
@@ -582,6 +625,7 @@ open class LiquidGlassWidget : AppWidgetProvider() {
             density: Float,
             colorRgb: Int,
             glow: Float,
+            textScale: Float = 1.0f,
         ): Bitmap = LiquidGlassRenderer.fullGlowingLyric(
             text = text,
             widthPx = ((widthDp - 28).coerceAtLeast(100) * density).toInt(),
@@ -590,10 +634,20 @@ open class LiquidGlassWidget : AppWidgetProvider() {
             minTextSizePx = 8.5f * density,
             colorRgb = colorRgb,
             glowIntensity = glow,
+            textScale = textScale,
         )
 
-        private fun bindTitleArtist(context: Context, views: RemoteViews, now: NowPlaying?) {
+        private fun bindTitleArtist(
+            context: Context,
+            views: RemoteViews,
+            now: NowPlaying?,
+            titleSp: Float = 16f,
+            artistSp: Float = 12.5f,
+            textScale: Float = 1.0f,
+        ) {
+            val ts = textScale.coerceIn(0.65f, 1.45f)
             views.setTextViewText(R.id.lg_title, now?.title ?: context.getString(R.string.widget_nothing_playing))
+            views.setTextViewTextSize(R.id.lg_title, TypedValue.COMPLEX_UNIT_SP, titleSp * ts)
             val artist = now?.artist.orEmpty()
             if (artist.isBlank()) {
                 views.setTextViewText(R.id.lg_artist, context.getString(R.string.app_name))
@@ -602,6 +656,7 @@ open class LiquidGlassWidget : AppWidgetProvider() {
                 views.setTextViewText(R.id.lg_artist, artist)
                 views.setViewVisibility(R.id.lg_artist, View.VISIBLE)
             }
+            views.setTextViewTextSize(R.id.lg_artist, TypedValue.COMPLEX_UNIT_SP, artistSp * ts)
         }
 
         private fun bindCover(
@@ -612,16 +667,18 @@ open class LiquidGlassWidget : AppWidgetProvider() {
             radiusDp: Float,
             density: Float,
             showCover: Boolean,
+            resizeView: Boolean = false,
         ) {
             views.setViewVisibility(R.id.lg_cover, if (showCover) View.VISIBLE else View.GONE)
             if (!showCover) return
+            if (resizeView) setSquareDp(views, R.id.lg_cover, sizeDp.toFloat())
             if (cover != null) {
                 views.setImageViewBitmap(
                     R.id.lg_cover,
                     LiquidGlassRenderer.roundedCover(
                         now?.artworkUri,
                         cover,
-                        (sizeDp * density).toInt().coerceAtLeast(40),
+                        (sizeDp * density).toInt().coerceAtLeast(36),
                         radiusDp * density,
                         density,
                     ),
@@ -641,9 +698,8 @@ open class LiquidGlassWidget : AppWidgetProvider() {
             density: Float,
             forceNoCircles: Boolean,
         ): RemoteViews {
-            val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 300).coerceAtLeast(100)
-            val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 140).coerceAtLeast(40)
-            val isStrip = height < STRIP_MAX_HEIGHT_DP && width >= 200
+            val (width, height) = widgetSizeDp(options, 300, 140, minW = 100, minH = 40)
+            val isStrip = height < STRIP_MAX_HEIGHT_DP || (height < 106 && width >= (height * 1.45f).toInt())
             val isCard = !isStrip && width >= WIDE_WIDTH_DP
             val layout = when {
                 isStrip -> R.layout.widget_liquid_glass_strip
@@ -652,20 +708,110 @@ open class LiquidGlassWidget : AppWidgetProvider() {
             }
             val views = RemoteViews(context.packageName, layout)
             val style = styleFrom(prefs)
+            val ts = prefs.widgetTextScale.value.coerceIn(0.65f, 1.45f)
             views.setImageViewBitmap(R.id.lg_glass, renderPanel(now, cover, width, height, density, style, pillClamp = isStrip))
 
-            bindTitleArtist(context, views, now)
-            val coverDp = when { isStrip -> 44; isCard -> 104; else -> 64 }
+            val showShuffle = prefs.widgetShowShuffle.value
+            val showSkip = prefs.widgetShowSkip.value
+            val showLyricsBtn = prefs.widgetShowOpenLyrics.value
+            val showCover = prefs.widgetShowCover.value
+
+            val coverDp: Int
+            val smallDp: Float
+            val navDp: Float
+            val playDp: Float
+            val titleSp: Float
+            val artistSp: Float
+
+            if (isStrip) {
+                titleSp = (height * 0.22f).coerceIn(11f, 14.5f)
+                artistSp = (titleSp * 0.79f).coerceIn(9f, 11.5f)
+                coverDp = (height - 14).coerceIn(28, 52)
+                val btnMaxH = (height - 12f).coerceAtLeast(24f)
+                val btnBudgetW = width - (if (showCover) coverDp + 22f else 14f) - 70f
+                val count = 1 + (if (showShuffle) 1 else 0) + (if (showSkip) 2 else 0) + (if (showLyricsBtn) 1 else 0)
+                val slotW = (btnBudgetW / max(1, count)).coerceAtLeast(22f)
+                playDp = min(btnMaxH, min(slotW * 1.05f, 40f)).coerceIn(22f, 40f)
+                navDp = (playDp * 0.88f).coerceIn(20f, 35f)
+                smallDp = (playDp * 0.82f).coerceIn(19f, 32f)
+            } else if (isCard) {
+                titleSp = if (height < 118 || width < 260) 14.5f else 17f
+                artistSp = (titleSp * 0.76f).coerceIn(10f, 13.5f)
+                coverDp = min(height - 26, (width * 0.34f).toInt()).coerceIn(52, 128)
+                val rightW = (width - 28f - (if (showCover) coverDp + 14f else 0f)).coerceAtLeast(110f)
+                val estLines = if ((now?.title?.length ?: 0) > 18) 2 else 1
+                val textH = (titleSp * 1.22f * estLines + artistSp * 1.2f + 4f) * ts
+                val availBtnH = (height - 34f - textH).coerceAtLeast(28f)
+                val count = 1 + (if (showShuffle) 1 else 0) + (if (showSkip) 2 else 0) + (if (showLyricsBtn) 1 else 0)
+                val slotW = rightW / max(1, count)
+                playDp = min(availBtnH, min(slotW * 0.96f, 48f)).coerceIn(28f, 48f)
+                navDp = (playDp * 0.84f).coerceIn(24f, 40f)
+                smallDp = (playDp * 0.75f).coerceIn(22f, 35f)
+            } else {
+                // Tight 2x2 / narrow portrait tile: budget every vertical dp strictly so
+                // neither the cover nor the bottom controls ever shear off at paddingBottom.
+                titleSp = if (height < 155 || width < 150) 11.5f else 13f
+                artistSp = (titleSp * 0.84f).coerceIn(9.2f, 11f)
+                val estLines = if ((now?.title?.length ?: 0) > 12) 2 else 1
+                val textH = (titleSp * 1.18f * estLines + artistSp * 1.15f + 2f) * ts
+                val availV = (height - 20f - textH).coerceAtLeast(54f)
+                playDp = min(width * 0.27f, availV * 0.40f).coerceIn(25f, 44f)
+                navDp = (playDp * 0.84f).coerceIn(21f, 37f)
+                val coverBudgetH = (availV - playDp - 5f).coerceAtLeast(30f)
+                val sideStackCount = (if (showShuffle) 1 else 0) + (if (showLyricsBtn) 1 else 0)
+                val sideCap = if (sideStackCount >= 2) (coverBudgetH - 4f) * 0.5f else coverBudgetH
+                smallDp = min(playDp * 0.74f, sideCap).coerceIn(15f, 32f)
+                val sideStackH = if (sideStackCount >= 2) smallDp * 2f + 4f else if (sideStackCount == 1) smallDp else 0f
+                val maxCoverW = (width - 20f - (if (sideStackCount > 0) smallDp + 8f else 0f)).coerceAtLeast(30f)
+                coverDp = min(coverBudgetH, maxCoverW).coerceAtLeast(min(coverBudgetH, sideStackH)).toInt().coerceIn(30, 108)
+            }
+
+            bindTitleArtist(context, views, now, titleSp = titleSp, artistSp = artistSp, textScale = ts)
             val coverRad = (style.cornerRadiusDp * if (isCard) 0.68f else 0.54f).coerceIn(8f, 22f)
-            bindCover(views, now, cover, coverDp, coverRad, density, prefs.widgetShowCover.value)
+            bindCover(views, now, cover, coverDp, coverRad, density, showCover, resizeView = true)
             views.setOnClickPendingIntent(R.id.lg_cover, openApp(context))
             views.setOnClickPendingIntent(R.id.lg_now, openApp(context))
 
+            // Dynamically size button containers/discs/paddings for the resolved aspect ratio.
+            // Never override 0dp weighted widths on Tile/Card bottom rows — only their heights!
+            val padSmall = smallDp * 0.25f
+            val padNav = navDp * 0.26f
+            val padPlay = playDp * 0.27f
+            if (isStrip) {
+                setSquareDp(views, R.id.lg_wrap_shuffle, smallDp)
+                setSquareDp(views, R.id.lg_wrap_lyrics, smallDp)
+                setSquareDp(views, R.id.lg_wrap_prev, navDp)
+                setSquareDp(views, R.id.lg_wrap_play, playDp)
+                setSquareDp(views, R.id.lg_wrap_next, navDp)
+            } else if (isCard) {
+                setHeightDp(views, R.id.lg_wrap_shuffle, smallDp)
+                setHeightDp(views, R.id.lg_wrap_lyrics, smallDp)
+                setHeightDp(views, R.id.lg_wrap_prev, navDp)
+                setHeightDp(views, R.id.lg_wrap_play, playDp)
+                setHeightDp(views, R.id.lg_wrap_next, navDp)
+                listOf(R.id.lg_btn_shuffle_bg, R.id.lg_shuffle, R.id.lg_btn_lyrics_bg, R.id.lg_open_lyrics).forEach { setSquareDp(views, it, smallDp) }
+                listOf(R.id.lg_btn_prev_bg, R.id.lg_previous, R.id.lg_btn_next_bg, R.id.lg_next).forEach { setSquareDp(views, it, navDp) }
+                listOf(R.id.lg_btn_play_bg, R.id.lg_toggle).forEach { setSquareDp(views, it, playDp) }
+            } else {
+                setSquareDp(views, R.id.lg_wrap_shuffle, smallDp)
+                setSquareDp(views, R.id.lg_wrap_lyrics, smallDp)
+                setHeightDp(views, R.id.lg_wrap_prev, navDp)
+                setHeightDp(views, R.id.lg_wrap_play, playDp)
+                setHeightDp(views, R.id.lg_wrap_next, navDp)
+                listOf(R.id.lg_btn_prev_bg, R.id.lg_previous, R.id.lg_btn_next_bg, R.id.lg_next).forEach { setSquareDp(views, it, navDp) }
+                listOf(R.id.lg_btn_play_bg, R.id.lg_toggle).forEach { setSquareDp(views, it, playDp) }
+            }
+            setUniformPaddingDp(views, R.id.lg_shuffle, padSmall, density)
+            setUniformPaddingDp(views, R.id.lg_open_lyrics, padSmall, density)
+            setUniformPaddingDp(views, R.id.lg_previous, padNav, density)
+            setUniformPaddingDp(views, R.id.lg_next, padNav, density)
+            setUniformPaddingDp(views, R.id.lg_toggle, padPlay, density)
+
             val showCircles = !forceNoCircles && prefs.widgetButtonCircles.value
             val shuffle = now?.shuffle == true
-            val discSmallPx = ((if (isCard) 34 else 30) * density).toInt().coerceAtLeast(36)
-            val discNavPx = ((if (isCard) 38 else 34) * density).toInt().coerceAtLeast(40)
-            val discPlayPx = ((if (isCard) 46 else if (isStrip) 38 else 40) * density).toInt().coerceAtLeast(44)
+            val discSmallPx = (smallDp * density).toInt().coerceAtLeast(32)
+            val discNavPx = (navDp * density).toInt().coerceAtLeast(36)
+            val discPlayPx = (playDp * density).toInt().coerceAtLeast(40)
 
             if (showCircles) {
                 val discNav = LiquidGlassRenderer.glassButtonDisc(discNavPx, style.rimIntensity, style.dispersion)
@@ -691,10 +837,10 @@ open class LiquidGlassWidget : AppWidgetProvider() {
             }
 
             // Button visibility & placement customization.
-            views.setViewVisibility(R.id.lg_wrap_shuffle, if (prefs.widgetShowShuffle.value) View.VISIBLE else View.GONE)
-            views.setViewVisibility(R.id.lg_wrap_prev, if (prefs.widgetShowSkip.value) View.VISIBLE else View.GONE)
-            views.setViewVisibility(R.id.lg_wrap_next, if (prefs.widgetShowSkip.value) View.VISIBLE else View.GONE)
-            views.setViewVisibility(R.id.lg_wrap_lyrics, if (prefs.widgetShowOpenLyrics.value) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.lg_wrap_shuffle, if (showShuffle) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.lg_wrap_prev, if (showSkip) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.lg_wrap_next, if (showSkip) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.lg_wrap_lyrics, if (showLyricsBtn) View.VISIBLE else View.GONE)
             if (isCard) {
                 val gravity = when (prefs.widgetButtonPlacement.value) {
                     PreferencesStore.WidgetButtonPlacement.RIGHT_CLUSTER -> android.view.Gravity.END or android.view.Gravity.CENTER_VERTICAL
@@ -733,10 +879,10 @@ open class LiquidGlassWidget : AppWidgetProvider() {
             density: Float,
             stacked: Boolean,
         ): RemoteViews {
-            val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 320).coerceAtLeast(90)
-            val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 64).coerceAtLeast(40)
+            val (width, height) = widgetSizeDp(options, 320, if (stacked) 140 else 64, minW = 90, minH = 40)
             val views = RemoteViews(context.packageName, layout)
             val style = styleFrom(prefs)
+            val textScale = prefs.widgetTextScale.value
             views.setImageViewBitmap(
                 R.id.lg_glass,
                 renderPanel(now, cover, width, height, density, style, pillClamp = layout == R.layout.widget_liquid_glass_lyrics),
@@ -760,9 +906,10 @@ open class LiquidGlassWidget : AppWidgetProvider() {
                     density = density,
                     colorRgb = colorRgb,
                     glowIntensity = style.lyricGlow,
+                    textScale = textScale,
                 )
             } else {
-                renderFullLyric(displayText, width, height, density, colorRgb, style.lyricGlow)
+                renderFullLyric(displayText, width, height, density, colorRgb, style.lyricGlow, textScale)
             }
 
             if (prefs.widgetLyricAnimate.value) {
@@ -787,10 +934,10 @@ open class LiquidGlassWidget : AppWidgetProvider() {
             prefs: PreferencesStore,
             density: Float,
         ): RemoteViews {
-            val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 300).coerceAtLeast(110)
-            val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 140).coerceAtLeast(70)
+            val (width, height) = widgetSizeDp(options, 300, 140, minW = 110, minH = 70)
             val views = RemoteViews(context.packageName, R.layout.widget_liquid_glass_frame)
             val style = styleFrom(prefs)
+            val ts = prefs.widgetTextScale.value
             views.setImageViewBitmap(R.id.lg_glass, renderPanel(now, cover, width, height, density, style))
             if (cover != null) {
                 val scale = min(density, 440f / maxOf(width, height).toFloat())
@@ -806,7 +953,7 @@ open class LiquidGlassWidget : AppWidgetProvider() {
             } else {
                 views.setImageViewResource(R.id.lg_frame_art, R.drawable.liquid_glass_cover_placeholder)
             }
-            bindTitleArtist(context, views, now)
+            bindTitleArtist(context, views, now, titleSp = if (width < 200) 13.5f else 15.5f, artistSp = if (width < 200) 10.5f else 12f, textScale = ts)
             views.setOnClickPendingIntent(R.id.lg_frame_art, openApp(context))
             views.setOnClickPendingIntent(R.id.lg_now, openApp(context))
 
@@ -838,13 +985,14 @@ open class LiquidGlassWidget : AppWidgetProvider() {
             prefs: PreferencesStore,
             density: Float,
         ): RemoteViews {
-            val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 300).coerceAtLeast(160)
-            val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 140).coerceAtLeast(70)
+            val (width, height) = widgetSizeDp(options, 300, 140, minW = 160, minH = 70)
             val views = RemoteViews(context.packageName, R.layout.widget_liquid_glass_waveform)
             val style = styleFrom(prefs)
+            val ts = prefs.widgetTextScale.value
             views.setImageViewBitmap(R.id.lg_glass, renderPanel(now, cover, width, height, density, style))
-            bindTitleArtist(context, views, now)
-            bindCover(views, now, cover, 98, (style.cornerRadiusDp * 0.65f).coerceIn(10f, 22f), density, prefs.widgetShowCover.value)
+            val coverDp = min(height - 28, (width * 0.30f).toInt()).coerceIn(54, 108)
+            bindTitleArtist(context, views, now, titleSp = if (height < 120) 13.5f else 15.5f, artistSp = if (height < 120) 10.5f else 12f, textScale = ts)
+            bindCover(views, now, cover, coverDp, (style.cornerRadiusDp * 0.65f).coerceIn(10f, 22f), density, prefs.widgetShowCover.value, resizeView = true)
             views.setOnClickPendingIntent(R.id.lg_cover, openApp(context))
             views.setOnClickPendingIntent(R.id.lg_now, openApp(context))
 
@@ -860,10 +1008,12 @@ open class LiquidGlassWidget : AppWidgetProvider() {
             val seed = ((now?.title.orEmpty()).hashCode() and 0x7FFF) % 97
             views.setImageViewBitmap(
                 R.id.lg_waveform,
-                LiquidGlassRenderer.waveformBar(((width - 196).coerceAtLeast(60) * density).toInt(), (22 * density).toInt(), ratio, density, seed),
+                LiquidGlassRenderer.waveformBar(((width - coverDp - 98).coerceAtLeast(60) * density).toInt(), (22 * density).toInt(), ratio, density, seed),
             )
             views.setTextViewText(R.id.lg_elapsed, LiquidGlassOptics.formatTimestamp(pos))
             views.setTextViewText(R.id.lg_duration, LiquidGlassOptics.formatTimestamp(dur))
+            views.setTextViewTextSize(R.id.lg_elapsed, TypedValue.COMPLEX_UNIT_SP, 9.5f * ts.coerceIn(0.65f, 1.45f))
+            views.setTextViewTextSize(R.id.lg_duration, TypedValue.COMPLEX_UNIT_SP, 9.5f * ts.coerceIn(0.65f, 1.45f))
 
             val playing = now?.playing == true
             val shuffle = now?.shuffle == true
@@ -885,18 +1035,19 @@ open class LiquidGlassWidget : AppWidgetProvider() {
             prefs: PreferencesStore,
             density: Float,
         ): RemoteViews {
-            val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 300).coerceAtLeast(160)
-            val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 130).coerceAtLeast(70)
+            val (width, height) = widgetSizeDp(options, 300, 130, minW = 160, minH = 70)
             val views = RemoteViews(context.packageName, R.layout.widget_liquid_glass_retro_pod)
             val style = styleFrom(prefs)
+            val ts = prefs.widgetTextScale.value
             views.setImageViewBitmap(R.id.lg_glass, renderPanel(now, cover, width, height, density, style))
             views.setImageViewBitmap(
                 R.id.lg_pod_screen_bg,
                 LiquidGlassRenderer.glassPad((180 * density).toInt(), (104 * density).toInt(), 14f * density, style.rimIntensity, primary = false),
             )
             views.setImageViewBitmap(R.id.lg_wheel_bg, LiquidGlassRenderer.clickWheel((104 * density).toInt(), style.rimIntensity))
-            bindTitleArtist(context, views, now)
-            bindCover(views, now, cover, 76, 10f, density, prefs.widgetShowCover.value)
+            val coverDp = (height - 54).coerceIn(48, 84)
+            bindTitleArtist(context, views, now, titleSp = if (height < 118) 11.5f else 13.5f, artistSp = if (height < 118) 9.5f else 11f, textScale = ts)
+            bindCover(views, now, cover, coverDp, 10f, density, prefs.widgetShowCover.value, resizeView = true)
             val playing = now?.playing == true
             val shuffle = now?.shuffle == true
             views.setImageViewResource(R.id.lg_toggle, if (playing) R.drawable.ic_pip_pause else R.drawable.ic_pip_play)
@@ -918,13 +1069,14 @@ open class LiquidGlassWidget : AppWidgetProvider() {
             prefs: PreferencesStore,
             density: Float,
         ): RemoteViews {
-            val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 300).coerceAtLeast(160)
-            val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 130).coerceAtLeast(70)
+            val (width, height) = widgetSizeDp(options, 300, 130, minW = 160, minH = 70)
             val views = RemoteViews(context.packageName, R.layout.widget_liquid_glass_bento)
             val style = styleFrom(prefs)
+            val ts = prefs.widgetTextScale.value
             views.setImageViewBitmap(R.id.lg_glass, renderPanel(now, cover, width, height, density, style))
-            bindTitleArtist(context, views, now)
-            bindCover(views, now, cover, 60, 12f, density, prefs.widgetShowCover.value)
+            bindTitleArtist(context, views, now, titleSp = if (height < 118) 13f else 15f, artistSp = if (height < 118) 10f else 11.5f, textScale = ts)
+            val coverDp = (height - 68).coerceIn(38, 72)
+            bindCover(views, now, cover, coverDp, 12f, density, prefs.widgetShowCover.value, resizeView = true)
             val padIdle = LiquidGlassRenderer.glassPad((49 * density).toInt(), (49 * density).toInt(), 13f * density, style.rimIntensity, primary = false)
             val padPlay = LiquidGlassRenderer.glassPad((49 * density).toInt(), (49 * density).toInt(), 13f * density, style.rimIntensity, primary = true)
             views.setImageViewBitmap(R.id.lg_pad_lyrics_bg, padIdle)
@@ -962,19 +1114,19 @@ open class LiquidGlassWidget : AppWidgetProvider() {
             prefs: PreferencesStore,
             density: Float,
         ): RemoteViews {
-            val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 300).coerceAtLeast(160)
-            val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 130).coerceAtLeast(70)
+            val (width, height) = widgetSizeDp(options, 300, 130, minW = 160, minH = 70)
             val views = RemoteViews(context.packageName, R.layout.widget_liquid_glass_vinyl)
             val style = styleFrom(prefs)
             views.setImageViewBitmap(R.id.lg_glass, renderPanel(now, cover, width, height, density, style))
-            bindTitleArtist(context, views, now)
+            bindTitleArtist(context, views, now, titleSp = if (height < 118) 13.5f else 15.5f, artistSp = if (height < 118) 10.5f else 12f, textScale = prefs.widgetTextScale.value)
 
             val playing = now?.playing == true
             val artKey = now?.artworkUri ?: now?.mediaId
+            val vinylDp = (height - 26).coerceIn(68, 126)
             val vinylBmp = LiquidGlassRenderer.vinylRecord(
                 artworkKey = artKey,
                 cover = cover,
-                sizePx = (100 * density).toInt().coerceIn(80, 220),
+                sizePx = (vinylDp * density).toInt().coerceIn(80, 240),
                 style = LiquidGlassRenderer.VinylStyle.CLASSIC,
             )
             bindSpinningDisc(views, vinylBmp, playing)
@@ -1001,20 +1153,20 @@ open class LiquidGlassWidget : AppWidgetProvider() {
             prefs: PreferencesStore,
             density: Float,
         ): RemoteViews {
-            val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 300).coerceAtLeast(180)
-            val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 140).coerceAtLeast(80)
+            val (width, height) = widgetSizeDp(options, 300, 140, minW = 180, minH = 80)
             val views = RemoteViews(context.packageName, R.layout.widget_liquid_glass_vinyl_sleeve)
             val style = styleFrom(prefs)
             views.setImageViewBitmap(R.id.lg_glass, renderPanel(now, cover, width, height, density, style))
-            bindTitleArtist(context, views, now)
-            bindCover(views, now, cover, (height - 20).coerceIn(72, 160), 14f, density, true)
+            bindTitleArtist(context, views, now, titleSp = if (height < 120) 11.5f else 13f, artistSp = if (height < 120) 9.5f else 10.5f, textScale = prefs.widgetTextScale.value)
+            val covDp = min(height - 20, (width * 0.42f).toInt()).coerceIn(66, 160)
+            bindCover(views, now, cover, covDp, 14f, density, true, resizeView = true)
 
             val playing = now?.playing == true
             val artKey = now?.artworkUri ?: now?.mediaId
             val vinylBmp = LiquidGlassRenderer.vinylRecord(
                 artworkKey = artKey,
                 cover = cover,
-                sizePx = (112 * density).toInt().coerceIn(96, 240),
+                sizePx = ((height - 22).coerceIn(72, 160) * density).toInt().coerceIn(96, 260),
                 style = LiquidGlassRenderer.VinylStyle.SLEEVE_LABEL,
                 labelTitle = now?.title,
                 labelArtist = now?.artist,
@@ -1035,19 +1187,19 @@ open class LiquidGlassWidget : AppWidgetProvider() {
             prefs: PreferencesStore,
             density: Float,
         ): RemoteViews {
-            val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 160).coerceAtLeast(100)
-            val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 150).coerceAtLeast(100)
+            val (width, height) = widgetSizeDp(options, 160, 150, minW = 100, minH = 90)
             val views = RemoteViews(context.packageName, R.layout.widget_liquid_glass_vinyl_square)
             val style = styleFrom(prefs)
             views.setImageViewBitmap(R.id.lg_glass, renderPanel(now, cover, width, height, density, style))
-            bindTitleArtist(context, views, now)
+            bindTitleArtist(context, views, now, titleSp = if (height < 140) 11.5f else 13f, artistSp = if (height < 140) 9.5f else 10.5f, textScale = prefs.widgetTextScale.value)
 
             val playing = now?.playing == true
             val artKey = now?.artworkUri ?: now?.mediaId
+            val vinylDp = min(width - 36, height - 56).coerceIn(58, 128)
             val vinylBmp = LiquidGlassRenderer.vinylRecord(
                 artworkKey = artKey,
                 cover = cover,
-                sizePx = (96 * density).toInt().coerceIn(84, 220),
+                sizePx = (vinylDp * density).toInt().coerceIn(84, 240),
                 style = LiquidGlassRenderer.VinylStyle.LARGE_ART,
             )
             bindSpinningDisc(views, vinylBmp, playing)
@@ -1066,19 +1218,19 @@ open class LiquidGlassWidget : AppWidgetProvider() {
             prefs: PreferencesStore,
             density: Float,
         ): RemoteViews {
-            val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 300).coerceAtLeast(180)
-            val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 130).coerceAtLeast(80)
+            val (width, height) = widgetSizeDp(options, 300, 130, minW = 180, minH = 80)
             val views = RemoteViews(context.packageName, R.layout.widget_liquid_glass_vinyl_card)
             val style = styleFrom(prefs)
             views.setImageViewBitmap(R.id.lg_glass, renderPanel(now, cover, width, height, density, style))
-            bindTitleArtist(context, views, now)
+            bindTitleArtist(context, views, now, titleSp = if (height < 120) 14f else 17f, artistSp = if (height < 120) 10.5f else 12.5f, textScale = prefs.widgetTextScale.value)
 
             val playing = now?.playing == true
             val artKey = now?.artworkUri ?: now?.mediaId
+            val vinylDp = (height - 24).coerceIn(72, 132)
             val vinylBmp = LiquidGlassRenderer.vinylRecord(
                 artworkKey = artKey,
                 cover = cover,
-                sizePx = (106 * density).toInt().coerceIn(92, 230),
+                sizePx = (vinylDp * density).toInt().coerceIn(92, 240),
                 style = LiquidGlassRenderer.VinylStyle.LARGE_ART,
             )
             bindSpinningDisc(views, vinylBmp, playing)
@@ -1104,19 +1256,19 @@ open class LiquidGlassWidget : AppWidgetProvider() {
             prefs: PreferencesStore,
             density: Float,
         ): RemoteViews {
-            val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 140).coerceAtLeast(90)
-            val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 140).coerceAtLeast(90)
+            val (width, height) = widgetSizeDp(options, 140, 140, minW = 90, minH = 85)
             val views = RemoteViews(context.packageName, R.layout.widget_liquid_glass_vinyl_mini)
             val style = styleFrom(prefs)
             views.setImageViewBitmap(R.id.lg_glass, renderPanel(now, cover, width, height, density, style))
-            bindTitleArtist(context, views, now)
+            bindTitleArtist(context, views, now, titleSp = if (height < 135) 11.5f else 13f, artistSp = if (height < 135) 9.5f else 10.5f, textScale = prefs.widgetTextScale.value)
 
             val playing = now?.playing == true
             val artKey = now?.artworkUri ?: now?.mediaId
+            val vinylDp = min(width - 28, height - 44).coerceIn(60, 130)
             val vinylBmp = LiquidGlassRenderer.vinylRecord(
                 artworkKey = artKey,
                 cover = cover,
-                sizePx = (102 * density).toInt().coerceIn(84, 220),
+                sizePx = (vinylDp * density).toInt().coerceIn(84, 240),
                 style = LiquidGlassRenderer.VinylStyle.LARGE_ART,
             )
             bindSpinningDisc(views, vinylBmp, playing)
@@ -1135,22 +1287,22 @@ open class LiquidGlassWidget : AppWidgetProvider() {
             prefs: PreferencesStore,
             density: Float,
         ): RemoteViews {
-            val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 300).coerceAtLeast(140)
-            val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 64).coerceAtLeast(40)
+            val (width, height) = widgetSizeDp(options, 300, 64, minW = 140, minH = 40)
             val views = RemoteViews(context.packageName, R.layout.widget_liquid_glass_disc)
             val style = styleFrom(prefs)
             views.setImageViewBitmap(
                 R.id.lg_glass,
                 renderPanel(now, cover, (width - 24).coerceAtLeast(100), height, density, style, pillClamp = true),
             )
-            bindTitleArtist(context, views, now)
+            bindTitleArtist(context, views, now, titleSp = (height * 0.22f).coerceIn(11.5f, 15f), artistSp = (height * 0.17f).coerceIn(9.5f, 12f), textScale = prefs.widgetTextScale.value)
 
             val playing = now?.playing == true
             val artKey = now?.artworkUri ?: now?.mediaId
+            val discDp = min(height, (width * 0.34f).toInt()).coerceIn(48, 120)
             val discBmp = LiquidGlassRenderer.vinylRecord(
                 artworkKey = artKey,
                 cover = cover,
-                sizePx = (64 * density).toInt().coerceIn(72, 180),
+                sizePx = (discDp * density).toInt().coerceIn(72, 220),
                 style = LiquidGlassRenderer.VinylStyle.FULL_COVER_DISC,
             )
             bindSpinningDisc(views, discBmp, playing)

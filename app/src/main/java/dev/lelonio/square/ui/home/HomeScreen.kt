@@ -27,7 +27,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -863,10 +867,14 @@ private fun Header(
                 // reading at a glance; it shrinks a little as the header
                 // collapses rather than leaving, because a bar with nothing in
                 // it says nothing about where you are.
-                var logoTaps by remember { mutableStateOf(0) }
-                var lastLogoTapMs by remember { mutableStateOf(0L) }
                 val logoHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
-                val logoInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                val latestHold by androidx.compose.runtime.rememberUpdatedState(onHomeLogoTap6)
+                var logoHolding by remember { mutableStateOf(false) }
+                val logoScale by androidx.compose.animation.core.animateFloatAsState(
+                    targetValue = if (logoHolding) 0.90f else 1f,
+                    animationSpec = androidx.compose.animation.core.tween(if (logoHolding) 250 else 180),
+                    label = "logoHoldScale",
+                )
                 AppLockup(
                     // Larger than the bare mark was: the glass around it is
                     // part of the shape now, and the drawing inside has to stay
@@ -874,23 +882,56 @@ private fun Header(
                     iconSize = 44.dp,
                     nameHeight = 22.dp,
                     plate = backdrop,
+                    iconModifier = Modifier
+                        .graphicsLayer {
+                            scaleX = logoScale
+                            scaleY = logoScale
+                        }
+                        .pointerInput(Unit) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(
+                                    requireUnconsumed = false,
+                                    pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial,
+                                )
+                                logoHolding = true
+                                val startMs = android.os.SystemClock.elapsedRealtime()
+                                val slop = viewConfiguration.touchSlop
+                                var triggered = false
+                                try {
+                                    while (true) {
+                                        val remaining = (3_000L - (android.os.SystemClock.elapsedRealtime() - startMs)).coerceAtLeast(0L)
+                                        if (remaining == 0L) {
+                                            triggered = true
+                                            break
+                                        }
+                                        val event = withTimeoutOrNull(remaining) {
+                                            awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                                        }
+                                        if (event == null) {
+                                            triggered = true
+                                            break
+                                        }
+                                        val change = event.changes.firstOrNull { it.id == down.id }
+                                        if (change == null || !change.pressed) break
+                                        val dx = change.position.x - down.position.x
+                                        val dy = change.position.y - down.position.y
+                                        if (dx * dx + dy * dy > slop * slop) break
+                                    }
+                                    if (triggered) {
+                                        logoHaptics.performHapticFeedback(
+                                            androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress,
+                                        )
+                                        latestHold()
+                                        waitForUpOrCancellation(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                                    }
+                                } finally {
+                                    logoHolding = false
+                                }
+                            }
+                        },
                     modifier = Modifier
                         .arrives("title")
                         .padding(top = 10.dp)
-                        .clickable(
-                            interactionSource = logoInteraction,
-                            indication = null,
-                        ) {
-                            val now = android.os.SystemClock.elapsedRealtime()
-                            if (now - lastLogoTapMs > 1_300L) logoTaps = 0
-                            lastLogoTapMs = now
-                            logoTaps += 1
-                            if (logoTaps >= 6) {
-                                logoTaps = 0
-                                logoHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                                onHomeLogoTap6()
-                            }
-                        }
                         .graphicsLayer {
                             val scale = 1f - 0.22f * collapse()
                             scaleX = scale

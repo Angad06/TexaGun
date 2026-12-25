@@ -113,12 +113,13 @@ fun AppLockup(
      * a plate is a control, and a mark in the middle of a login page is not one.
      */
     plate: dev.lelonio.square.ui.glass.backdrop.Backdrop? = null,
+    iconModifier: Modifier = Modifier,
 ) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         if (plate == null) {
-            AppGlyph(iconSize)
+            AppGlyph(iconSize, modifier = iconModifier)
         } else {
-            AppPlate(iconSize, plate)
+            AppPlate(iconSize, plate, modifier = iconModifier)
         }
         Spacer(Modifier.width(iconSize * 0.32f))
         SquareWordmark(nameHeight)

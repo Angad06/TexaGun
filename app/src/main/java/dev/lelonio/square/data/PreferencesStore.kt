@@ -313,6 +313,14 @@ class PreferencesStore(context: Context) {
         prefs.edit().putFloat(KEY_WIDGET_CORNER_DP, v).apply()
     }
 
+    private val _widgetTextScale = MutableStateFlow(prefs.getFloat(KEY_WIDGET_TEXT_SCALE, 1.0f))
+    val widgetTextScale: StateFlow<Float> = _widgetTextScale.asStateFlow()
+    fun setWidgetTextScale(value: Float) {
+        val v = value.coerceIn(0.65f, 1.45f)
+        _widgetTextScale.value = v
+        prefs.edit().putFloat(KEY_WIDGET_TEXT_SCALE, v).apply()
+    }
+
     private val _widgetShowLyrics = MutableStateFlow(prefs.getBoolean(KEY_WIDGET_SHOW_LYRICS, true))
     val widgetShowLyrics: StateFlow<Boolean> = _widgetShowLyrics.asStateFlow()
     fun setWidgetShowLyrics(value: Boolean) {
@@ -412,6 +420,7 @@ class PreferencesStore(context: Context) {
         setWidgetRimIntensity(1.15f)
         setWidgetDispersion(1.2f)
         setWidgetCornerRadiusDp(28f)
+        setWidgetTextScale(1.0f)
         setWidgetShowLyrics(true)
         setWidgetLyricGlow(1.15f)
         setWidgetLyricAnimate(true)
@@ -831,6 +840,7 @@ class PreferencesStore(context: Context) {
         const val KEY_WIDGET_RIM_INTENSITY = "widget_lg_rim_intensity"
         const val KEY_WIDGET_DISPERSION = "widget_lg_dispersion"
         const val KEY_WIDGET_CORNER_DP = "widget_lg_corner_dp"
+        const val KEY_WIDGET_TEXT_SCALE = "widget_lg_text_scale"
         const val KEY_WIDGET_SHOW_LYRICS = "widget_lg_show_lyrics"
         const val KEY_WIDGET_LYRIC_GLOW = "widget_lg_lyric_glow"
         const val KEY_WIDGET_LYRIC_ANIMATE = "widget_lg_lyric_animate"

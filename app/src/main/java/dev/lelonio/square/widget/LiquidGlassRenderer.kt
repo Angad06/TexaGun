@@ -261,13 +261,14 @@ internal object LiquidGlassRenderer {
         minTextSizePx: Float,
         colorRgb: Int,
         glowIntensity: Float,
+        textScale: Float = 1.0f,
     ): Bitmap {
         val w = widthPx.coerceAtLeast(80)
         val h = heightPx.coerceAtLeast(32)
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return createBitmap(w, h)
 
-        val key = LyricKey(trimmed, w, h, colorRgb, (glowIntensity * 100f).toInt(), 0)
+        val key = LyricKey(trimmed, w, h, colorRgb, (glowIntensity * 100f).toInt(), (textScale * 100f).toInt())
         synchronized(lyricCache) {
             lyricCache[key]?.takeIf { !it.isRecycled }?.let { return it }
         }
@@ -285,7 +286,10 @@ internal object LiquidGlassRenderer {
             isSubpixelText = true
         }
 
-        var size = maxTextSizePx.coerceAtLeast(minTextSizePx)
+        val ts = textScale.coerceIn(0.65f, 1.45f)
+        val effMax = (maxTextSizePx * ts).coerceAtLeast(minTextSizePx * 0.65f)
+        val effMin = (minTextSizePx * ts).coerceAtLeast(6f)
+        var size = effMax.coerceAtLeast(effMin)
         var layout: StaticLayout
         while (true) {
             paint.textSize = size
@@ -294,8 +298,8 @@ internal object LiquidGlassRenderer {
                 .setIncludePad(false)
                 .setLineSpacing(0f, 1.08f)
                 .build()
-            if (layout.height <= availH || size <= minTextSizePx) break
-            size = (size - 0.85f).coerceAtLeast(minTextSizePx)
+            if (layout.height <= availH || size <= effMin) break
+            size = (size - 0.85f).coerceAtLeast(effMin)
         }
 
         val drawX = padX
@@ -328,11 +332,13 @@ internal object LiquidGlassRenderer {
         density: Float,
         colorRgb: Int,
         glowIntensity: Float,
+        textScale: Float = 1.0f,
     ): Bitmap {
         val w = widthPx.coerceAtLeast(120)
         val h = heightPx.coerceAtLeast(72)
         val curr = currentLine.trim()
-        val key = LyricKey("${prevLine.orEmpty()}\n$curr\n${nextLine.orEmpty()}", w, h, colorRgb, (glowIntensity * 100f).toInt(), 1)
+        val ts = textScale.coerceIn(0.65f, 1.45f)
+        val key = LyricKey("${prevLine.orEmpty()}\n$curr\n${nextLine.orEmpty()}", w, h, colorRgb, (glowIntensity * 100f).toInt(), (ts * 100f).toInt() + 1000)
         synchronized(lyricCache) {
             lyricCache[key]?.takeIf { !it.isRecycled }?.let { return it }
         }
@@ -346,7 +352,7 @@ internal object LiquidGlassRenderer {
         val b = colorRgb and 0xFF
 
         val sidePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = 11.5f * density
+            textSize = 11.5f * density * ts
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
             color = Color.argb(118, r, g, b)
             isSubpixelText = true
@@ -357,8 +363,8 @@ internal object LiquidGlassRenderer {
         }
 
         val currMaxH = h * 0.48f
-        var currSize = 17.5f * density
-        val minCurr = 10f * density
+        var currSize = 17.5f * density * ts
+        val minCurr = (10f * density * ts).coerceAtLeast(6f * density)
         var currLayout: StaticLayout
         while (true) {
             currPaint.textSize = currSize

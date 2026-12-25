@@ -111,6 +111,7 @@ internal fun WidgetSettingsSection(backdrop: Backdrop) {
     val rimIntensity by store.widgetRimIntensity.collectAsStateWithLifecycle()
     val dispersion by store.widgetDispersion.collectAsStateWithLifecycle()
     val cornerDp by store.widgetCornerRadiusDp.collectAsStateWithLifecycle()
+    val textScale by store.widgetTextScale.collectAsStateWithLifecycle()
     val showCover by store.widgetShowCover.collectAsStateWithLifecycle()
     val buttonCircles by store.widgetButtonCircles.collectAsStateWithLifecycle()
     val showShuffle by store.widgetShowShuffle.collectAsStateWithLifecycle()
@@ -162,7 +163,7 @@ internal fun WidgetSettingsSection(backdrop: Backdrop) {
     // All procedural bitmap rendering runs off the UI thread with light coalescing
     // so dragging sliders stays silky smooth at 60–120 FPS.
     var previews by remember { mutableStateOf<PreviewBitmaps?>(null) }
-    LaunchedEffect(style, previewIdle, previewLyricRgb, showLyrics) {
+    LaunchedEffect(style, previewIdle, previewLyricRgb, showLyrics, textScale) {
         delay(16L)
         val rendered = withContext(Dispatchers.Default) {
             val pScale = 1.0f // Compact crisp resolution: ~8× faster than 3× full density!
@@ -213,6 +214,7 @@ internal fun WidgetSettingsSection(backdrop: Backdrop) {
                 minTextSizePx = 11f,
                 colorRgb = previewLyricRgb,
                 glowIntensity = style.lyricGlow,
+                textScale = textScale,
             )
             PreviewBitmaps(pBmp, bBmp, covBmp, dSmall, dNav, dPlay, lBmp)
         }
@@ -223,6 +225,7 @@ internal fun WidgetSettingsSection(backdrop: Backdrop) {
         LiquidGlassPreviewCards(
             previews = previews,
             cornerDp = cornerDp,
+            textScale = textScale,
             showCover = showCover,
             buttonCircles = buttonCircles,
             showShuffle = showShuffle,
@@ -278,6 +281,17 @@ internal fun WidgetSettingsSection(backdrop: Backdrop) {
                 backdrop = backdrop,
             ) {
                 store.setWidgetCornerRadiusDp(it)
+                pushDebounced()
+            }
+            WidgetDivider()
+            WidgetSliderRow(
+                label = stringResource(R.string.widget_text_size),
+                value = textScale,
+                valueRange = 0.65f..1.45f,
+                valueText = "${(textScale * 100f).roundToInt()}%",
+                backdrop = backdrop,
+            ) {
+                store.setWidgetTextScale(it)
                 pushDebounced()
             }
         }
@@ -472,6 +486,7 @@ internal fun WidgetSettingsSection(backdrop: Backdrop) {
 private fun LiquidGlassPreviewCards(
     previews: PreviewBitmaps?,
     cornerDp: Float,
+    textScale: Float,
     showCover: Boolean,
     buttonCircles: Boolean,
     showShuffle: Boolean,
@@ -522,11 +537,11 @@ private fun LiquidGlassPreviewCards(
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
                         Text(
                             if (previewIdle) stringResource(R.string.widget_nothing_playing) else "From The Start",
-                            color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                            color = Color.White, fontSize = (15.5f * textScale).sp, fontWeight = FontWeight.Bold, maxLines = 1,
                         )
                         Text(
                             if (previewIdle) stringResource(R.string.app_name) else "Laufey",
-                            color = Color.White.copy(alpha = 0.84f), fontSize = 12.sp, maxLines = 1,
+                            color = Color.White.copy(alpha = 0.84f), fontSize = (12f * textScale).sp, maxLines = 1,
                         )
                         Spacer(Modifier.height(10.dp))
                         Row(
