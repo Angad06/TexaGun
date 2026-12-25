@@ -149,7 +149,7 @@ the interface is noticeably slower. To do it straight away, open the app once
 and give it a few seconds, then run this with the phone connected:
 
 ```bash
-adb shell cmd package compile -m speed-profile -f dev.lelonio.square
+adb shell cmd package compile -m speed-profile -f dev.lullakhau.hexagun
 ```
 
 Run before the app has been opened, the command finds nothing to compile.

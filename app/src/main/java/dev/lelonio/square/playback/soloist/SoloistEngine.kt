@@ -681,8 +681,8 @@ object SoloistEngine {
                 ?.replace(colour, "")?.substringAfter("] ")?.trim()
             _setup.update { it.copy(error = said) }
         }
-        ZeroConf.withdraw(app)
         if (unasked) {
+            ZeroConf.withdraw(app)
             process = null
             _state.value = State()
             StreamQuality.clear()
@@ -786,7 +786,11 @@ object SoloistEngine {
         // Soloist colours its warnings: the codes are not part of what it says.
         val line = raw.replace(colour, "")
         if ("CURL error: 6" in line || "CURL error: 7" in line) afterFailedSignIn()
-        if (VERBOSE_SOLOIST || line.startsWith("SQ") || " E [" in line || " W [" in line || "getAudioTransition" in line || "utomix" in line || "ransition" in line || "uepoint" in line ||
+        if (VERBOSE_SOLOIST || line.startsWith("SQ") || " E [" in line || " W [" in line ||
+            "ZeroConf" in line || "zeroconf" in line || "addUser" in line || "getInfo" in line ||
+            "waiting for login" in line || "logged in" in line || "login failed" in line ||
+            "CURL" in line || "ready," in line || "persisting" in line ||
+            "getAudioTransition" in line || "utomix" in line || "ransition" in line || "uepoint" in line ||
             "arration" in line || "lexicon" in line || " dj" in line || "DJ" in line || "Jam" in line ||
             codecLine.containsMatchIn(line) || bitrateLine.containsMatchIn(line)) Log.i(TAG, line)
         // Soloist's own crossfade, from the account's playback settings on

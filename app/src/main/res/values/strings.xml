@@ -210,8 +210,7 @@
     <string name="developed_by">Developed by</string>
     <string name="support_development">Support development</string>
     <string name="help_feedback">Help and feedback</string>
-    <string name="help_discord">Discord: %1$s</string>
-    <string name="help_discord_copied">Copied Discord username: %1$s</string>
+    <string name="help_telegram">Telegram: %1$s</string>
     <string name="help_discussions">Questions and ideas</string>
     <string name="help_report_problem">Report a problem</string>
     <string name="about">About</string>

@@ -83,7 +83,11 @@ internal fun rememberSoloistSetup(): SoloistSetupUi {
             SoloistRuntime.setKey(context, key)
             savedKey = key.trim()
             // A key changed under a running Soloist is read at its next start.
-            if (running.running) SoloistEngine.restart(context)
+            if (running.running) {
+                scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                    SoloistEngine.restart(context)
+                }
+            }
         },
         fetch = { scope.launch { SoloistDownload.fetch(context, force = true) } },
     )

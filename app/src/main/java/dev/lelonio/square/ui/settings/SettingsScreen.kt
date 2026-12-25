@@ -1079,18 +1079,10 @@ fun SettingsScreen(
             val uriHandler = LocalUriHandler.current
             Section(stringResource(R.string.help_feedback)) {
                 ActionRow(
-                    stringResource(R.string.help_discord, DISCORD_USERNAME),
+                    stringResource(R.string.help_telegram, TELEGRAM_USERNAME),
                     destructive = false,
-                    icon = PhosphorIcons.Regular.ChatsCircle,
-                ) {
-                    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Discord", DISCORD_USERNAME))
-                    android.widget.Toast.makeText(
-                        context,
-                        context.getString(R.string.help_discord_copied, DISCORD_USERNAME),
-                        android.widget.Toast.LENGTH_SHORT,
-                    ).show()
-                }
+                    icon = PhosphorIcons.Regular.TelegramLogo,
+                ) { uriHandler.openUri(TELEGRAM_URL) }
                 RowDivider()
                 ActionRow(
                     stringResource(R.string.telegram_community),
@@ -2939,7 +2931,8 @@ private val LICENCES = listOf(
 private const val DEV_NAME = "PikaBhau"
 private const val GITHUB_AVATAR_URL = "https://github.com/lullakhau.png"
 private const val GITHUB_URL = "https://github.com/lullakhau/HexaGun"
-private const val DISCORD_USERNAME = "pikabhau"
-private const val DISCUSSIONS_URL = "https://github.com/Lelonio/Square/discussions"
+private const val TELEGRAM_USERNAME = "pikabhau"
+private const val TELEGRAM_URL = "https://t.me/pikabhau"
+private const val DISCUSSIONS_URL = "https://github.com/lullakhau/HexaGun/discussions"
 private const val TELEGRAM_COMMUNITY_URL = "https://t.me/+SAOhZ4HTFpMwNDJk"
 private const val NEW_ISSUE_URL = "https://github.com/lullakhau/HexaGun/issues/new/choose"

@@ -57,7 +57,7 @@ android {
     experimentalProperties["android.experimental.r8.dex-startup-optimization"] = true
 
     defaultConfig {
-        applicationId = "dev.lelonio.square"
+        applicationId = "dev.lullakhau.hexagun"
         // cpal's Android host is AAudio, which the ndk crate gates at API 26.
         minSdk = 26
         // soloist-android spike: 28 lets the app execute what it downloads.
