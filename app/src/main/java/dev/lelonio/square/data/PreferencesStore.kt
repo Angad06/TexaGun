@@ -236,6 +236,31 @@ class PreferencesStore(context: Context) {
             .apply()
     }
 
+    /** How the lyrics ink and glow are coloured: default white, matched to the artwork, or custom. */
+    enum class LyricsColorMode { WHITE, DYNAMIC, CUSTOM }
+
+    private val _lyricsColorMode = MutableStateFlow(
+        LyricsColorMode.entries.firstOrNull { it.name == prefs.getString(KEY_LYRICS_COLOR_MODE, null) }
+            ?: LyricsColorMode.WHITE,
+    )
+    val lyricsColorMode: StateFlow<LyricsColorMode> = _lyricsColorMode.asStateFlow()
+
+    fun setLyricsColorMode(value: LyricsColorMode) {
+        _lyricsColorMode.value = value
+        prefs.edit().putString(KEY_LYRICS_COLOR_MODE, value.name).apply()
+    }
+
+    private val _lyricsCustomColor = MutableStateFlow(
+        prefs.getInt(KEY_LYRICS_CUSTOM_COLOR, DEFAULT_LYRICS_CUSTOM_COLOR),
+    )
+    val lyricsCustomColor: StateFlow<Int> = _lyricsCustomColor.asStateFlow()
+
+    fun setLyricsCustomColor(argb: Int) {
+        val opaque = argb or 0xFF000000.toInt()
+        _lyricsCustomColor.value = opaque
+        prefs.edit().putInt(KEY_LYRICS_CUSTOM_COLOR, opaque).apply()
+    }
+
     /** How YouTube Music's sound is chosen; see [youtubeQuality]. */
     enum class YouTubeQuality { AUTO, HIGH, LOW }
 
@@ -609,6 +634,9 @@ class PreferencesStore(context: Context) {
         const val KEY_LYRICS_GLOW_RADIUS = "lyrics_glow_radius"
         const val KEY_LYRICS_JUMP_STRENGTH = "lyrics_jump_strength"
         const val KEY_LYRICS_SIZE = "lyrics_size_v2"
+        const val KEY_LYRICS_COLOR_MODE = "lyrics_color_mode"
+        const val KEY_LYRICS_CUSTOM_COLOR = "lyrics_custom_color"
+        const val DEFAULT_LYRICS_CUSTOM_COLOR = 0xFF7DD3FC.toInt()
         const val KEY_PURE_BLACK = "pure_black"
         const val KEY_SERIF_ARTIST_NAMES = "serif_artist_names"
         const val KEY_LYRICS_FOLDER = "lyrics_folder"

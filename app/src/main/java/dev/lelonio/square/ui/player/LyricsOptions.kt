@@ -111,6 +111,11 @@ fun LyricsOptionsPanel(
     onInNotification: (Boolean) -> Unit = {},
     visualSettings: LyricVisualSettings = LyricVisualSettings.DEFAULT,
     onVisualSettings: (LyricVisualSettings) -> Unit = {},
+    colorMode: dev.lelonio.square.data.PreferencesStore.LyricsColorMode = dev.lelonio.square.data.PreferencesStore.LyricsColorMode.WHITE,
+    onColorMode: (dev.lelonio.square.data.PreferencesStore.LyricsColorMode) -> Unit = {},
+    customColor: Int = 0xFF7DD3FC.toInt(),
+    onCustomColor: (Int) -> Unit = {},
+    dynamicColorPreview: Color = Color.White,
     onChoose: (Lyrics) -> Unit,
     onDismiss: () -> Unit,
     backdrop: Backdrop,
@@ -258,6 +263,78 @@ fun LyricsOptionsPanel(
                         textAlign = TextAlign.Center,
                     )
                 }
+            }
+
+            Heading(stringResource(R.string.lyrics_color_title), top = 12.dp)
+            Row(
+                Modifier.padding(horizontal = 18.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                dev.lelonio.square.data.PreferencesStore.LyricsColorMode.entries.forEach { mode ->
+                    val chosen = mode == colorMode
+                    val label = when (mode) {
+                        dev.lelonio.square.data.PreferencesStore.LyricsColorMode.WHITE ->
+                            stringResource(R.string.lyrics_color_white)
+                        dev.lelonio.square.data.PreferencesStore.LyricsColorMode.DYNAMIC ->
+                            stringResource(R.string.lyrics_color_dynamic)
+                        dev.lelonio.square.data.PreferencesStore.LyricsColorMode.CUSTOM ->
+                            stringResource(R.string.lyrics_color_custom)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(50))
+                            .background(if (chosen) GlassInk else GlassInk.copy(alpha = 0.12f))
+                            .pressable({ onColorMode(mode) }, shape = RoundedCornerShape(50))
+                            .padding(vertical = 8.dp, horizontal = 6.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val dotColor = when (mode) {
+                            dev.lelonio.square.data.PreferencesStore.LyricsColorMode.WHITE -> Color.White
+                            dev.lelonio.square.data.PreferencesStore.LyricsColorMode.DYNAMIC -> dynamicColorPreview
+                            dev.lelonio.square.data.PreferencesStore.LyricsColorMode.CUSTOM -> Color(customColor)
+                        }
+                        Box(
+                            Modifier
+                                .size(10.dp)
+                                .clip(androidx.compose.foundation.shape.CircleShape)
+                                .background(dotColor),
+                        )
+                        Spacer(Modifier.size(6.dp))
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (chosen) FontWeight.SemiBold else null,
+                            color = if (chosen) Color.Black else GlassInk,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            AnimatedVisibility(
+                visible = colorMode == dev.lelonio.square.data.PreferencesStore.LyricsColorMode.DYNAMIC,
+                enter = fadeIn(tween(180)) + expandVertically(tween(220)),
+                exit = fadeOut(tween(140)) + shrinkVertically(tween(180)),
+            ) {
+                Text(
+                    text = stringResource(R.string.lyrics_color_dynamic_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = GlassInkDim,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 6.dp),
+                )
+            }
+            AnimatedVisibility(
+                visible = colorMode == dev.lelonio.square.data.PreferencesStore.LyricsColorMode.CUSTOM,
+                enter = fadeIn(tween(180)) + expandVertically(tween(220)),
+                exit = fadeOut(tween(140)) + shrinkVertically(tween(180)),
+            ) {
+                LyricsCustomColorPicker(
+                    colorArgb = customColor,
+                    backdrop = backdrop,
+                    onChange = onCustomColor,
+                )
             }
 
             SwitchRow(
@@ -580,4 +657,107 @@ fun LyricsCreditLine(credit: dev.lelonio.square.data.LyricsCredit, modifier: Mod
         textAlign = TextAlign.Center,
         modifier = modifier,
     )
+}
+
+/** Curated luminous presets for custom lyrics colour, paired with a live hue slider. */
+private val LYRICS_COLOR_PRESETS = intArrayOf(
+    0xFFFF8A80.toInt(), // Coral
+    0xFFFFCC80.toInt(), // Peach
+    0xFFFFE082.toInt(), // Gold
+    0xFF80E5B8.toInt(), // Mint
+    0xFF7DD3FC.toInt(), // Sky
+    0xFF93C5FD.toInt(), // Periwinkle
+    0xFFC4B5FD.toInt(), // Lavender
+    0xFFF9A8D4.toInt(), // Rose
+)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LyricsCustomColorPicker(
+    colorArgb: Int,
+    backdrop: Backdrop,
+    onChange: (Int) -> Unit,
+) {
+    val hsl = remember(colorArgb) {
+        FloatArray(3).also { androidx.core.graphics.ColorUtils.colorToHSL(colorArgb, it) }
+    }
+    val hexText = remember(colorArgb) {
+        String.format(Locale.US, "#%06X", colorArgb and 0xFFFFFF)
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 10.dp, bottom = 4.dp),
+    ) {
+        FlowRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            LYRICS_COLOR_PRESETS.forEach { preset ->
+                val selected = (preset and 0xFFFFFF) == (colorArgb and 0xFFFFFF)
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(if (selected) Color.White else Color.Transparent)
+                        .padding(if (selected) 2.5.dp else 0.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(Color(preset))
+                        .pressable({ onChange(preset) }, shape = androidx.compose.foundation.shape.CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (selected) {
+                        Icon(
+                            PhosphorIcons.Regular.Check,
+                            contentDescription = null,
+                            tint = Color.Black,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 22.dp, vertical = 2.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.lyrics_color_hue).uppercase(),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = GlassInkDim,
+                    modifier = Modifier.weight(1f),
+                )
+                Box(
+                    Modifier
+                        .size(12.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(Color(colorArgb)),
+                )
+                Spacer(Modifier.size(6.dp))
+                Text(hexText, style = MaterialTheme.typography.titleMedium, color = GlassInk)
+            }
+            dev.lelonio.square.ui.glass.LiquidSlider(
+                value = { hsl[0].coerceIn(0f, 360f) },
+                onValueChange = { hue ->
+                    val next = floatArrayOf(hue.coerceIn(0f, 360f), 0.80f, 0.78f)
+                    onChange(androidx.core.graphics.ColorUtils.HSLToColor(next))
+                },
+                valueRange = 0f..360f,
+                visibilityThreshold = 0.5f,
+                backdrop = backdrop,
+                accentColor = Color(colorArgb),
+                trackColor = GlassInk.copy(alpha = 0.22f),
+                modifier = Modifier.padding(top = 4.dp),
+                label = stringResource(R.string.lyrics_color_hue),
+                reading = { hexText },
+                inList = true,
+            )
+        }
+    }
 }

@@ -3532,6 +3532,21 @@ private fun LyricsStage(
     val glowRadius by preferences.lyricsGlowRadius.collectAsStateWithLifecycle()
     val jumpStrength by preferences.lyricsJumpStrength.collectAsStateWithLifecycle()
     val lyricsSize by preferences.lyricsSize.collectAsStateWithLifecycle()
+    val lyricsColorMode by preferences.lyricsColorMode.collectAsStateWithLifecycle()
+    val lyricsCustomColor by preferences.lyricsCustomColor.collectAsStateWithLifecycle()
+    val dynamicColor = remember(auraColors, auraBaseColor) {
+        dynamicLyricsColor(auraColors, auraBaseColor)
+    }
+    val targetLyricsColor = when (lyricsColorMode) {
+        dev.lelonio.square.data.PreferencesStore.LyricsColorMode.WHITE -> Color.White
+        dev.lelonio.square.data.PreferencesStore.LyricsColorMode.DYNAMIC -> dynamicColor
+        dev.lelonio.square.data.PreferencesStore.LyricsColorMode.CUSTOM -> Color(lyricsCustomColor)
+    }
+    val lyricsColor by androidx.compose.animation.animateColorAsState(
+        targetValue = targetLyricsColor,
+        animationSpec = tween(700),
+        label = "lyricsColor",
+    )
     val visualSettings = remember(inactiveBlur, glowIntensity, glowRadius, jumpStrength, lyricsSize) {
         LyricVisualSettings(
             inactiveBlur = inactiveBlur,
@@ -3700,6 +3715,11 @@ private fun LyricsStage(
                         lyricsSize = s.lyricsSize,
                     )
                 },
+                colorMode = lyricsColorMode,
+                onColorMode = preferences::setLyricsColorMode,
+                customColor = lyricsCustomColor,
+                onCustomColor = preferences::setLyricsCustomColor,
+                dynamicColorPreview = dynamicColor,
                 onChoose = onChosen,
                 onDismiss = { optionsOpen = false },
                 backdrop = backdrop,
@@ -3726,6 +3746,7 @@ private fun LyricsStage(
             ) { classic ->
                 if (classic) {
                     CompositionLocalProvider(
+                        LocalLyricsColor provides lyricsColor,
                         LocalLayoutDirection provides songDirection,
                     ) {
                         ClassicLyricsView(
@@ -3742,6 +3763,7 @@ private fun LyricsStage(
                 } else {
                     CompositionLocalProvider(
                         LocalLyricVisualSettings provides if (alone) visualSettings.copy(inactiveBlur = 0f) else visualSettings,
+                        LocalLyricsColor provides lyricsColor,
                         LocalLayoutDirection provides songDirection,
                     ) {
                         LyricsView(

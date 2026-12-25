@@ -186,6 +186,37 @@ data class LyricVisualSettings(
 
 val LocalLyricVisualSettings = compositionLocalOf { LyricVisualSettings() }
 
+/** Colour of the lyrics ink, glow, and interlude dots (default white, dynamic artwork, or custom). */
+val LocalLyricsColor = compositionLocalOf { Color.White }
+
+/**
+ * Picks a luminous, legible lyrics colour from the song's artwork/background palette.
+ * Keeps monochrome artwork crisp white and lifts dark or muted swatches into a readable tint.
+ */
+fun dynamicLyricsColor(auraColors: List<Color>, baseColor: Color): Color {
+    val hsl = FloatArray(3)
+    var best: Color? = null
+    var bestScore = -1f
+    for (candidate in auraColors) {
+        androidx.core.graphics.ColorUtils.colorToHSL(candidate.toArgb(), hsl)
+        val sat = hsl[1]
+        val light = hsl[2]
+        // Prefer vivid, mid-range swatches over pure black/white background fills.
+        val score = sat * (1f - kotlin.math.abs(light - 0.5f) * 1.4f)
+        if (sat > 0.14f && score > bestScore) {
+            bestScore = score
+            best = candidate
+        }
+    }
+    val chosen = best ?: baseColor
+    androidx.core.graphics.ColorUtils.colorToHSL(chosen.toArgb(), hsl)
+    // Monochrome or near-grey covers stay crisp white instead of muddy grey.
+    if (hsl[1] < 0.12f) return Color.White
+    hsl[1] = hsl[1].coerceIn(0.32f, 0.80f)
+    hsl[2] = hsl[2].coerceIn(0.76f, 0.88f)
+    return Color(androidx.core.graphics.ColorUtils.HSLToColor(hsl))
+}
+
 // Apple-style curves ported from Lyricofy: gentle start, long soft landing.
 private val AppleEase = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1.0f)
 private val AppleSmooth = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
@@ -777,6 +808,7 @@ private fun IntroCountdownItem(
     val isDot2Active by remember(introDurationMs) { derivedStateOf { progressProvider() >= introDurationMs / 3 } }
     val isDot3Active by remember(introDurationMs) { derivedStateOf { progressProvider() >= (2 * introDurationMs) / 3 } }
 
+    val lyricsColor = LocalLyricsColor.current
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -791,9 +823,9 @@ private fun IntroCountdownItem(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(24.dp),
         ) {
-            PulsingGlowDot(isActive = isActive && isDot1Active, activeColor = Color.White, isLooping = true, staggerDelay = 0)
-            PulsingGlowDot(isActive = isActive && isDot2Active, activeColor = Color.White, isLooping = true, staggerDelay = 200)
-            PulsingGlowDot(isActive = isActive && isDot3Active, activeColor = Color.White, isLooping = true, staggerDelay = 400)
+            PulsingGlowDot(isActive = isActive && isDot1Active, activeColor = lyricsColor, isLooping = true, staggerDelay = 0)
+            PulsingGlowDot(isActive = isActive && isDot2Active, activeColor = lyricsColor, isLooping = true, staggerDelay = 200)
+            PulsingGlowDot(isActive = isActive && isDot3Active, activeColor = lyricsColor, isLooping = true, staggerDelay = 400)
         }
     }
 }
@@ -807,6 +839,7 @@ private fun InterludeDotsItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val lyricsColor = LocalLyricsColor.current
     val duration = (interludeEndMs - interludeStartMs).coerceAtLeast(1L)
     val progress by remember(interludeStartMs, interludeEndMs) {
         derivedStateOf {
@@ -828,9 +861,9 @@ private fun InterludeDotsItem(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(24.dp),
         ) {
-            PulsingGlowDot(isActive = isActive && progress >= 0.25f, activeColor = Color.White, isLooping = true, staggerDelay = 0)
-            PulsingGlowDot(isActive = isActive && progress >= 0.50f, activeColor = Color.White, isLooping = true, staggerDelay = 200)
-            PulsingGlowDot(isActive = isActive && progress >= 0.75f, activeColor = Color.White, isLooping = true, staggerDelay = 400)
+            PulsingGlowDot(isActive = isActive && progress >= 0.25f, activeColor = lyricsColor, isLooping = true, staggerDelay = 0)
+            PulsingGlowDot(isActive = isActive && progress >= 0.50f, activeColor = lyricsColor, isLooping = true, staggerDelay = 200)
+            PulsingGlowDot(isActive = isActive && progress >= 0.75f, activeColor = lyricsColor, isLooping = true, staggerDelay = 400)
         }
     }
 }
@@ -1002,6 +1035,7 @@ private fun StaticWordsLine(
     val wordGroups = remember(line.text, line.words) {
         groupSyllablesIntoWords(resolveWordPieces(line))
     }
+    val lyricsColor = LocalLyricsColor.current
     val style = lyricTextStyle(isBackground = isBackground)
 
     FlowRow(
@@ -1017,7 +1051,7 @@ private fun StaticWordsLine(
                     val text = piece.trimEnd()
                     Text(
                         text = if (text.isEmpty()) piece else text,
-                        color = Color.White,
+                        color = lyricsColor,
                         softWrap = false,
                         style = style,
                     )
@@ -1048,6 +1082,7 @@ private fun LyricLineItem(
     modifier: Modifier = Modifier,
 ) {
     val visualSettings = LocalLyricVisualSettings.current
+    val lyricsColor = LocalLyricsColor.current
     val hostView = LocalView.current
     val density = LocalDensity.current
     val screenLoc = remember { IntArray(2) }
@@ -1123,13 +1158,16 @@ private fun LyricLineItem(
                                 val baseSp = if (isBg) BG_BASE_FONT_SP else LEAD_BASE_FONT_SP
                                 val fontPx = with(density) { (baseSp * visualSettings.lyricsSize).sp.toPx() } * animatedScale
                                 val textAlpha = (animatedAlpha * 255f).toInt().coerceIn(80, 255)
+                                val lr = (lyricsColor.red * 255f).toInt().coerceIn(0, 255)
+                                val lg = (lyricsColor.green * 255f).toInt().coerceIn(0, 255)
+                                val lb = (lyricsColor.blue * 255f).toInt().coerceIn(0, 255)
                                 LyricsShareCardController.ShareLineOrigin(
                                     screenLoc[0] + pos.x,
                                     screenLoc[1] + pos.y,
                                     coords.size.width.toFloat() * animatedScale,
                                     coords.size.height.toFloat() * animatedScale,
                                     fontPx,
-                                    android.graphics.Color.argb(textAlpha, 255, 255, 255),
+                                    android.graphics.Color.argb(textAlpha, lr, lg, lb),
                                     !isBg,
                                     isOpposite,
                                 )
@@ -1227,9 +1265,9 @@ private fun LyricLineItem(
                         }
                         .padding(vertical = 12.dp),
                 ) {
-                    PulsingGlowDot(isActive = isActive && progress >= 0.25f, activeColor = Color.White, isLooping = true, staggerDelay = 0)
-                    PulsingGlowDot(isActive = isActive && progress >= 0.50f, activeColor = Color.White, isLooping = true, staggerDelay = 200)
-                    PulsingGlowDot(isActive = isActive && progress >= 0.75f, activeColor = Color.White, isLooping = true, staggerDelay = 400)
+                    PulsingGlowDot(isActive = isActive && progress >= 0.25f, activeColor = lyricsColor, isLooping = true, staggerDelay = 0)
+                    PulsingGlowDot(isActive = isActive && progress >= 0.50f, activeColor = lyricsColor, isLooping = true, staggerDelay = 200)
+                    PulsingGlowDot(isActive = isActive && progress >= 0.75f, activeColor = lyricsColor, isLooping = true, staggerDelay = 400)
                 }
             } else {
                 val shadowBlur = (if (isBg) 8f else 10f) * visualSettings.glowIntensity * visualSettings.glowRadius * visualSettings.lyricsSize
@@ -1239,13 +1277,13 @@ private fun LyricLineItem(
                 Text(
                     text = line.text,
                     modifier = Modifier.fillMaxWidth(),
-                    color = if (isBg && highlighted) Color.White.copy(alpha = 0.85f) else Color.White,
+                    color = if (isBg && highlighted) lyricsColor.copy(alpha = 0.85f) else lyricsColor,
                     textAlign = if (isOpposite) TextAlign.End else TextAlign.Start,
                     softWrap = true,
                     style = style.copy(
                         shadow = if (highlighted && !unsynced && shadowAlpha > 0f && shadowBlur > 0f) {
                             Shadow(
-                                color = Color.White.copy(alpha = shadowAlpha),
+                                color = lyricsColor.copy(alpha = shadowAlpha),
                                 offset = Offset.Zero,
                                 blurRadius = shadowBlur,
                             )
@@ -1308,7 +1346,7 @@ private fun LyricLineItem(
                         fontSize = (19 * visualSettings.lyricsSize).sp,
                         lineHeight = (24 * visualSettings.lyricsSize).sp,
                     ),
-                    color = Color.White.copy(alpha = 0.68f),
+                    color = lyricsColor.copy(alpha = 0.68f),
                     textAlign = if (isOpposite) TextAlign.End else TextAlign.Start,
                     modifier = Modifier.padding(top = 6.dp),
                 )
@@ -1330,6 +1368,7 @@ private fun BackgroundVocalLineItem(
     modifier: Modifier = Modifier,
 ) {
     val visualSettings = LocalLyricVisualSettings.current
+    val lyricsColor = LocalLyricsColor.current
     val isOpposite = line.isOppositeAligned
 
     val targetAlpha = if (isActive || unsynced) 0.60f else 0.30f
@@ -1404,13 +1443,13 @@ private fun BackgroundVocalLineItem(
                 Text(
                     text = line.text,
                     modifier = Modifier.fillMaxWidth(),
-                    color = Color.White,
+                    color = lyricsColor,
                     textAlign = if (isOpposite) TextAlign.End else TextAlign.Start,
                     softWrap = true,
                     style = lyricTextStyle(isBackground = true).copy(
                         shadow = if (isActive && !unsynced && shadowAlpha > 0f && shadowBlur > 0f) {
                             Shadow(
-                                color = Color.White.copy(alpha = shadowAlpha),
+                                color = lyricsColor.copy(alpha = shadowAlpha),
                                 offset = Offset.Zero,
                                 blurRadius = shadowBlur,
                             )
@@ -1724,13 +1763,14 @@ private fun GradientGlyphText(
     anim: GlyphAnimState,
     isBackground: Boolean = false,
 ) {
+    val lyricsColor = LocalLyricsColor.current
     val litAlpha = if (isBackground) 0.60f else LIT_ALPHA
     val unlitAlpha = if (isBackground) 0.30f else UNLIT_ALPHA
 
     Box(Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
         Text(
             text = text,
-            color = Color.White,
+            color = lyricsColor,
             softWrap = false,
             style = style,
         )
@@ -1791,18 +1831,20 @@ private fun GlowGlyphText(
     widths: Int,
 ) {
     val visualSettings = LocalLyricVisualSettings.current
+    val lyricsColor = LocalLyricsColor.current
     val density = LocalDensity.current.density
     val glows by remember(anim) { derivedStateOf { anim.glow.floatValue >= LEAST_GLOW } }
     if (!glows || visualSettings.glowIntensity <= 0f || visualSettings.glowRadius <= 0f) return
     val measurer = rememberTextMeasurer()
     val word = remember(measurer, text, style) { measurer.measure(text, style, softWrap = false) }
     val size = with(LocalDensity.current) { DpSize(word.size.width.toDp(), word.size.height.toDp()) }
+    val glowColor = lyricsColor.copy(alpha = 0xFE / 255f)
     Box(Modifier.size(size)) {
         for (i in 1..widths) {
             val shadow = Shadow(
                 // Not quite opaque: the platform gives one that is the text's
                 // own alpha, and the text is not drawn.
-                color = Color(0xFEFFFFFF),
+                color = glowColor,
                 offset = Offset.Zero,
                 blurRadius = (blurBase + blurPerGlow * i / widths) * density * visualSettings.glowRadius,
             )

@@ -892,6 +892,12 @@
     <string name="lyrics_glow_radius">Glow radius</string>
     <string name="lyrics_jump">Jump</string>
     <string name="lyrics_size">Lyrics size</string>
+    <string name="lyrics_color_title">Lyrics color</string>
+    <string name="lyrics_color_white">White</string>
+    <string name="lyrics_color_dynamic">Dynamic</string>
+    <string name="lyrics_color_custom">Custom</string>
+    <string name="lyrics_color_hue">Hue</string>
+    <string name="lyrics_color_dynamic_note">Adapts automatically to the current song’s album art and background</string>
     <string name="lyrics_recenter">Back to the song</string>
     <string name="lyrics_in_notification">Line in the notification</string>
     <string name="lyrics_in_notification_summary">Show the line being sung under the title in the notification and on the lock screen</string>

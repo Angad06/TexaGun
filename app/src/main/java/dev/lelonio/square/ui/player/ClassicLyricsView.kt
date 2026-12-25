@@ -76,6 +76,7 @@ fun ClassicLyricsView(
     onSeek: (Long) -> Unit,
 ) {
     val speed by dev.lelonio.square.playback.AudioEffects.speed.collectAsState()
+    val lyricsColor = LocalLyricsColor.current
     val positionMs = rememberSmoothPosition(position, isPlaying, lyrics, speed, live)
     val listState = remember(lyrics) { LazyListState() }
     val hostView = LocalView.current
@@ -129,7 +130,7 @@ fun ClassicLyricsView(
         itemsIndexed(lyrics.lines) { index, line ->
             val sung = !lyrics.synced || index == activeLine
             val ink by animateColorAsState(
-                targetValue = if (sung) GlassInk else GlassInk.copy(alpha = 0.38f),
+                targetValue = if (sung) lyricsColor else lyricsColor.copy(alpha = 0.38f),
                 animationSpec = tween(300),
                 label = "classicLine",
             )
@@ -150,13 +151,16 @@ fun ClassicLyricsView(
                                         val pos = coords.positionInWindow()
                                         val fontPx = with(density) { 24.sp.toPx() }
                                         val alpha = (ink.alpha * 255f).toInt().coerceIn(80, 255)
+                                        val r = (lyricsColor.red * 255f).toInt().coerceIn(0, 255)
+                                        val g = (lyricsColor.green * 255f).toInt().coerceIn(0, 255)
+                                        val b = (lyricsColor.blue * 255f).toInt().coerceIn(0, 255)
                                         LyricsShareCardController.ShareLineOrigin(
                                             screenLoc[0] + pos.x,
                                             screenLoc[1] + pos.y,
                                             coords.size.width.toFloat(),
                                             coords.size.height.toFloat(),
                                             fontPx,
-                                            android.graphics.Color.argb(alpha, 255, 255, 255),
+                                            android.graphics.Color.argb(alpha, r, g, b),
                                             true,
                                             layoutDirection == LayoutDirection.Rtl,
                                         )
@@ -176,7 +180,7 @@ fun ClassicLyricsView(
                 val ranges = remember(line) { wordRanges(line) }
                 Text(
                     if (timed) {
-                        sungSoFar(line, ranges, positionMs.value, GlassInk, GlassInk.copy(alpha = 0.38f))
+                        sungSoFar(line, ranges, positionMs.value, lyricsColor, lyricsColor.copy(alpha = 0.38f))
                     } else {
                         AnnotatedString(line.text.ifBlank { "♪" })
                     },
@@ -185,7 +189,7 @@ fun ClassicLyricsView(
                         lineHeight = 31.sp,
                         fontWeight = FontWeight.Bold,
                     ),
-                    color = if (timed) GlassInk.copy(alpha = 0.38f) else ink,
+                    color = if (timed) lyricsColor.copy(alpha = 0.38f) else ink,
                     modifier = Modifier.onGloballyPositioned { textCoords = it },
                 )
                 val translation = line.translation.takeIf { showTranslation && !it.isNullOrBlank() }
