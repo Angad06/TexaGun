@@ -150,7 +150,9 @@ class SpotifyBackend(private val container: SquareApplication) : MusicBackend {
         }
 
     private suspend fun rootlist(): List<CatalogPlaylist> =
-        runCatching { Catalog.playlists() }
+        runCatching {
+            Catalog.playlists(container.getString(dev.lelonio.square.R.string.unnamed))
+        }
             .recoverCatching {
                 check(container.webApi.isReady) { it.message ?: "no rootlist" }
                 container.api.playlists(limit = WEB_API_LIBRARY_PAGE).items.map { dto ->
