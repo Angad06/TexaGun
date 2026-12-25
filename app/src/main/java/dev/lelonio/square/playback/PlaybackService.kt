@@ -2559,6 +2559,7 @@ class PlaybackService : MediaLibraryService() {
                 title = title,
                 artist = metadata.artist?.toString().orEmpty(),
                 artworkUri = metadata.artworkUri?.toString(),
+                artworkData = if (metadata.artworkUri == null) metadata.artworkData else null,
                 playing = playingOverride ?: dev.lelonio.square.widget.SquareWidget.wantsPlay(player),
                 positionMs = player.currentPosition.coerceAtLeast(0L),
                 durationMs = player.duration.takeIf { it > 0L } ?: 0L,

@@ -135,6 +135,10 @@ object YouTube {
             innerTube.useLoginForBrowse = value
         }
 
+    fun resetNetwork() {
+        innerTube.resetNetwork()
+    }
+
     /** Vendored: see [InnerTube.onBrowseLoginRefused]. */
     var onBrowseLoginRefused: (() -> Unit)?
         get() = innerTube.onBrowseLoginRefused
@@ -332,45 +336,58 @@ object YouTube {
         }
     }
 
+    private fun parseSearchResponse(response: SearchResponse): SearchResult {
+        val searchItems = mutableListOf<YTItem>()
+        var searchContinuation: String? = null
+
+        response.contents
+            ?.tabbedSearchResultsRenderer
+            ?.tabs
+            ?.firstOrNull()
+            ?.tabRenderer
+            ?.content
+            ?.sectionListRenderer
+            ?.contents
+            ?.forEach { section ->
+                if (section.musicShelfRenderer != null) {
+                    val shelf = section.musicShelfRenderer
+                    val items = shelf.contents?.getItems()?.mapNotNull { SearchPage.toYTItem(it) } ?: emptyList()
+                    searchItems.addAll(items)
+                    if (searchContinuation == null) {
+                        searchContinuation = shelf.continuations?.getContinuation()
+                    }
+                } else if (section.itemSectionRenderer != null) {
+                    val items =
+                        section.itemSectionRenderer.contents
+                            ?.mapNotNull { it.musicResponsiveListItemRenderer }
+                            ?.mapNotNull { SearchPage.toYTItem(it) }
+                            ?: emptyList()
+                    searchItems.addAll(items)
+                }
+            }
+
+        return SearchResult(
+            items = searchItems.distinctBy { it.id },
+            continuation = searchContinuation,
+        )
+    }
+
     suspend fun search(
         query: String,
         filter: SearchFilter,
     ): Result<SearchResult> =
         runCatching {
-            val response = innerTube.search(WEB_REMIX, query, filter.value).body<SearchResponse>()
-            val searchItems = mutableListOf<YTItem>()
-            var searchContinuation: String? = null
-
-            response.contents
-                ?.tabbedSearchResultsRenderer
-                ?.tabs
-                ?.firstOrNull()
-                ?.tabRenderer
-                ?.content
-                ?.sectionListRenderer
-                ?.contents
-                ?.forEach { section ->
-                    if (section.musicShelfRenderer != null) {
-                        val shelf = section.musicShelfRenderer
-                        val items = shelf.contents?.getItems()?.mapNotNull { SearchPage.toYTItem(it) } ?: emptyList()
-                        searchItems.addAll(items)
-                        if (searchContinuation == null) {
-                            searchContinuation = shelf.continuations?.getContinuation()
-                        }
-                    } else if (section.itemSectionRenderer != null) {
-                        val items =
-                            section.itemSectionRenderer.contents
-                                ?.mapNotNull { it.musicResponsiveListItemRenderer }
-                                ?.mapNotNull { SearchPage.toYTItem(it) }
-                                ?: emptyList()
-                        searchItems.addAll(items)
-                    }
+            val first = parseSearchResponse(innerTube.search(WEB_REMIX, query, filter.value).body<SearchResponse>())
+            if (first.items.isEmpty() && innerTube.hasLoginCookie && !innerTube.isAnonymousSearchBlocked) {
+                val signedIn = parseSearchResponse(
+                    innerTube.search(WEB_REMIX, query, filter.value, forceLogin = true).body<SearchResponse>(),
+                )
+                if (signedIn.items.isNotEmpty()) {
+                    innerTube.noteAnonymousSoftBlocked()
+                    return@runCatching signedIn
                 }
-
-            SearchResult(
-                items = searchItems.distinctBy { it.id },
-                continuation = searchContinuation,
-            )
+            }
+            first
         }
 
     suspend fun searchContinuation(continuation: String): Result<SearchResult> =

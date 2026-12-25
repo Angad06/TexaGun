@@ -267,6 +267,20 @@ class PreferencesStore(context: Context) {
     /** Placement preset for the control buttons on Liquid Glass player widgets. */
     enum class WidgetButtonPlacement { ROW, SPLIT, RIGHT_CLUSTER }
 
+    /** Action triggered when the user taps the HexaGun logo on Home 6 times quickly. */
+    enum class HomeLogoTapAction {
+        OFF,
+        REFRESH,
+        OPEN_PLAYLIST,
+        SHUFFLE_LIKED,
+        OPEN_LYRICS,
+        OPEN_SEARCH,
+        OPEN_SETTINGS,
+        TOGGLE_OFFLINE,
+        SWITCH_SOURCE,
+        SLEEP_TIMER_30,
+    }
+
     private val _widgetTintOpacity = MutableStateFlow(prefs.getFloat(KEY_WIDGET_TINT_OPACITY, 0.22f))
     val widgetTintOpacity: StateFlow<Float> = _widgetTintOpacity.asStateFlow()
     fun setWidgetTintOpacity(value: Float) {
@@ -410,6 +424,31 @@ class PreferencesStore(context: Context) {
         setWidgetShowSkip(true)
         setWidgetShowOpenLyrics(true)
         setWidgetButtonPlacement(WidgetButtonPlacement.ROW)
+    }
+
+    private val _homeLogoTapAction = MutableStateFlow(
+        HomeLogoTapAction.entries.firstOrNull { it.name == prefs.getString(KEY_HOME_LOGO_ACTION, null) }
+            ?: HomeLogoTapAction.REFRESH,
+    )
+    val homeLogoTapAction: StateFlow<HomeLogoTapAction> = _homeLogoTapAction.asStateFlow()
+    fun setHomeLogoTapAction(value: HomeLogoTapAction) {
+        _homeLogoTapAction.value = value
+        prefs.edit().putString(KEY_HOME_LOGO_ACTION, value.name).apply()
+    }
+
+    private val _homeLogoPlaylistUri = MutableStateFlow(prefs.getString(KEY_HOME_LOGO_PLAYLIST_URI, null))
+    val homeLogoPlaylistUri: StateFlow<String?> = _homeLogoPlaylistUri.asStateFlow()
+
+    private val _homeLogoPlaylistName = MutableStateFlow(prefs.getString(KEY_HOME_LOGO_PLAYLIST_NAME, null))
+    val homeLogoPlaylistName: StateFlow<String?> = _homeLogoPlaylistName.asStateFlow()
+
+    fun setHomeLogoPlaylist(uri: String, name: String) {
+        _homeLogoPlaylistUri.value = uri
+        _homeLogoPlaylistName.value = name
+        prefs.edit()
+            .putString(KEY_HOME_LOGO_PLAYLIST_URI, uri)
+            .putString(KEY_HOME_LOGO_PLAYLIST_NAME, name)
+            .apply()
     }
 
     /** How YouTube Music's sound is chosen; see [youtubeQuality]. */
@@ -804,6 +843,9 @@ class PreferencesStore(context: Context) {
         const val KEY_WIDGET_SHOW_SKIP = "widget_lg_show_skip"
         const val KEY_WIDGET_SHOW_OPEN_LYRICS = "widget_lg_show_open_lyrics"
         const val KEY_WIDGET_BUTTON_PLACEMENT = "widget_lg_button_placement"
+        const val KEY_HOME_LOGO_ACTION = "home_logo_tap6_action"
+        const val KEY_HOME_LOGO_PLAYLIST_URI = "home_logo_tap6_playlist_uri"
+        const val KEY_HOME_LOGO_PLAYLIST_NAME = "home_logo_tap6_playlist_name"
         const val KEY_PURE_BLACK = "pure_black"
         const val KEY_SERIF_ARTIST_NAMES = "serif_artist_names"
         const val KEY_LYRICS_FOLDER = "lyrics_folder"

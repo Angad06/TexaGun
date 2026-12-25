@@ -8227,7 +8227,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         /** How many track lists to keep resolved; see contextCache. */
         const val CONTEXT_CACHE_SIZE = 8
 
-        const val SEARCH_DEBOUNCE_MS = 300L
+        const val SEARCH_DEBOUNCE_MS = 500L
         const val SEARCH_CACHE_SIZE = 30
         const val SEARCH_CACHE_MS = 5 * 60 * 1000L
 

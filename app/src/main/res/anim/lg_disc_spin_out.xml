@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Continuous smooth 360° linear vinyl disc rotation (outgoing ViewFlipper child). -->
 <rotate xmlns:android="http://schemas.android.com/apk/res/android"
-    android:duration="4500"
+    android:duration="4000"
     android:fromDegrees="0"
     android:interpolator="@android:anim/linear_interpolator"
     android:pivotX="50%"
     android:pivotY="50%"
+    android:repeatCount="infinite"
     android:toDegrees="360" />

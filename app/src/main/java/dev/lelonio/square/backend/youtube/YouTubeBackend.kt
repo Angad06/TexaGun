@@ -112,8 +112,15 @@ class YouTubeBackend(private val account: YouTubeAccount) : MusicBackend {
             // Set where one of them does not come back: what the others found
             // is shown, but not kept for the next time the same is asked.
             val unanswered = java.util.concurrent.atomic.AtomicBoolean()
-            suspend fun searchItems(query: String, filter: YouTube.SearchFilter): List<YTItem> =
-                searchOf(query, filter) { unanswered.set(true) }
+            val gate = kotlinx.coroutines.sync.Semaphore(2)
+            suspend fun searchItems(query: String, filter: YouTube.SearchFilter): List<YTItem> {
+                gate.acquire()
+                return try {
+                    searchOf(query, filter) { unanswered.set(true) }
+                } finally {
+                    gate.release()
+                }
+            }
 
             coroutineScope {
                 val songs = async { searchItems(trimmed, YouTube.SearchFilter.FILTER_SONG) }

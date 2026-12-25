@@ -924,6 +924,14 @@ fun SettingsScreen(
 
         if (shown == SettingsPage.App && "widgets" in openGroups) groupEnd(Group.WIDGETS)
 
+        if (shown == SettingsPage.App) groupHeading(Group.HOME_LOGO, open = "home_logo" in openGroups) { toggleGroup("home_logo") }
+
+        if (shown == SettingsPage.App && "home_logo" in openGroups) groupItem("home_logo", Group.HOME_LOGO) {
+            HomeLogoSettingsSection(backdrop, ready?.playlists.orEmpty())
+        }
+
+        if (shown == SettingsPage.App && "home_logo" in openGroups) groupEnd(Group.HOME_LOGO)
+
         if (shown == SettingsPage.App) groupHeading(Group.SYSTEM, open = "system" in openGroups) { toggleGroup("system") }
 
         if (shown == SettingsPage.App && "system" in openGroups) groupItem("system", Group.SYSTEM) {
@@ -2619,6 +2627,7 @@ private enum class Group(@StringRes val title: Int, @StringRes val summary: Int,
     APPEARANCE(R.string.settings_group_appearance, R.string.settings_group_appearance_summary, PhosphorIcons.Regular.Palette),
     ANIMATIONS(R.string.settings_group_animations, R.string.settings_group_animations_summary, PhosphorIcons.Regular.PlayCircle),
     WIDGETS(R.string.settings_group_widgets, R.string.settings_group_widgets_summary, PhosphorIcons.Regular.SquaresFour),
+    HOME_LOGO(R.string.settings_group_home_logo, R.string.settings_group_home_logo_summary, PhosphorIcons.Regular.Cursor),
     SYSTEM(R.string.page_app_system, R.string.settings_group_system_summary, PhosphorIcons.Regular.GearSix),
     ABOUT(R.string.about, R.string.settings_group_about_summary, PhosphorIcons.Regular.Info),
     HELP(R.string.help_feedback, R.string.settings_group_help_summary, PhosphorIcons.Regular.Lifebuoy),

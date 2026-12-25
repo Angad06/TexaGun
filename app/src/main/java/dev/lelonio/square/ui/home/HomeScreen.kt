@@ -208,6 +208,8 @@ fun HomeScreen(
     onWantWrapped: () -> Unit = {},
     /** An episode tile: played, not opened. */
     onPlayEpisode: (CatalogPlaylist, String) -> Unit = { _, _ -> },
+    /** Fired when the user taps the HexaGun logo 6 times quickly on Home. */
+    onHomeLogoTap6: () -> Unit = {},
 ) {
     if (youtubeMode) {
         YouTubeHome(
@@ -229,6 +231,7 @@ fun HomeScreen(
             onLoadMore = onLoadMoreYouTube,
             signedIn = youtubeSignedIn,
             onSignIn = onYouTubeSignIn,
+            onHomeLogoTap6 = onHomeLogoTap6,
         )
         return
     }
@@ -389,6 +392,7 @@ fun HomeScreen(
                     onOpenSettings = onOpenSettings,
                     friends = friends,
                     onOpenFriends = onOpenFriends,
+                    onHomeLogoTap6 = onHomeLogoTap6,
                 )
                 if (wrappedOpen) {
                     WrappedStories(
@@ -757,6 +761,7 @@ private fun Header(
      * whatever shelves the service itself sent.
      */
     showFilters: Boolean = true,
+    onHomeLogoTap6: () -> Unit = {},
 ) {
     Column(
         modifier
@@ -858,6 +863,10 @@ private fun Header(
                 // reading at a glance; it shrinks a little as the header
                 // collapses rather than leaving, because a bar with nothing in
                 // it says nothing about where you are.
+                var logoTaps by remember { mutableStateOf(0) }
+                var lastLogoTapMs by remember { mutableStateOf(0L) }
+                val logoHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+                val logoInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                 AppLockup(
                     // Larger than the bare mark was: the glass around it is
                     // part of the shape now, and the drawing inside has to stay
@@ -868,6 +877,20 @@ private fun Header(
                     modifier = Modifier
                         .arrives("title")
                         .padding(top = 10.dp)
+                        .clickable(
+                            interactionSource = logoInteraction,
+                            indication = null,
+                        ) {
+                            val now = android.os.SystemClock.elapsedRealtime()
+                            if (now - lastLogoTapMs > 1_300L) logoTaps = 0
+                            lastLogoTapMs = now
+                            logoTaps += 1
+                            if (logoTaps >= 6) {
+                                logoTaps = 0
+                                logoHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                onHomeLogoTap6()
+                            }
+                        }
                         .graphicsLayer {
                             val scale = 1f - 0.22f * collapse()
                             scaleX = scale
@@ -1607,6 +1630,7 @@ private fun YouTubeHome(
     onLoadMore: () -> Unit,
     signedIn: Boolean,
     onSignIn: () -> Unit,
+    onHomeLogoTap6: () -> Unit = {},
 ) {
     val empty = home.rows.isEmpty() && recent.isEmpty()
     if (empty) {
@@ -1637,6 +1661,7 @@ private fun YouTubeHome(
                 collapse = { 0f },
                 onOpenSettings = onOpenSettings,
                 onSwitchSource = onSwitchSource,
+                onHomeLogoTap6 = onHomeLogoTap6,
             )
         }
         return
@@ -1663,6 +1688,7 @@ private fun YouTubeHome(
             collapse = { collapse },
             onOpenSettings = onOpenSettings,
             onSwitchSource = onSwitchSource,
+            onHomeLogoTap6 = onHomeLogoTap6,
         )
 
         LazyColumn(
@@ -1882,6 +1908,7 @@ private fun YouTubeHeader(
     onOpenSettings: () -> Unit,
     onSwitchSource: () -> Unit,
     modifier: Modifier = Modifier,
+    onHomeLogoTap6: () -> Unit = {},
 ) {
     Header(
         modifier = modifier,
@@ -1897,6 +1924,7 @@ private fun YouTubeHeader(
         onFilter = {},
         onOpenSettings = onOpenSettings,
         showFilters = false,
+        onHomeLogoTap6 = onHomeLogoTap6,
     )
 }
 

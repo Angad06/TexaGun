@@ -63,6 +63,10 @@ open class LiquidGlassWidget : AppWidgetProvider() {
     class RetroPod : LiquidGlassWidget()
     class Bento : LiquidGlassWidget()
     class Vinyl : LiquidGlassWidget()
+    class VinylSleeve : LiquidGlassWidget()
+    class VinylSquare : LiquidGlassWidget()
+    class VinylCard : LiquidGlassWidget()
+    class VinylMini : LiquidGlassWidget()
     class Disc : LiquidGlassWidget()
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = refresh(context)
@@ -115,6 +119,7 @@ open class LiquidGlassWidget : AppWidgetProvider() {
         val title: String,
         val artist: String,
         val artworkUri: String?,
+        val artworkData: ByteArray? = null,
         val playing: Boolean,
         val positionMs: Long = 0L,
         val durationMs: Long = 0L,
@@ -143,6 +148,7 @@ open class LiquidGlassWidget : AppWidgetProvider() {
         private var drawing: Job? = null
         private var lyricJob: Job? = null
         private var debouncedJob: Job? = null
+        private var coverRetryJob: Job? = null
 
         @Volatile private var last: NowPlaying? = null
         @Volatile private var lastWaveformUpdateAtMs: Long = 0L
@@ -150,8 +156,11 @@ open class LiquidGlassWidget : AppWidgetProvider() {
         @Volatile private var lastCurrLyric: String? = null
         @Volatile private var lastNextLyric: String? = null
         @Volatile private var lyricSlot: Int = 0
-        @Volatile private var cachedCoverUri: String? = null
-        @Volatile private var cachedCoverBitmap: Bitmap? = null
+        @Volatile private var lastRetryUri: String? = null
+        @Volatile private var lastRetryCount: Int = 0
+        private val coverLru = object : LinkedHashMap<String, Bitmap>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>?): Boolean = size > 16
+        }
 
         fun hasLyricsWidget(context: Context): Boolean {
             val app = context.applicationContext
@@ -184,6 +193,7 @@ open class LiquidGlassWidget : AppWidgetProvider() {
                 prev.title != now.title ||
                 prev.artist != now.artist ||
                 prev.artworkUri != now.artworkUri ||
+                (now.artworkUri == null && (prev.artworkData?.contentEquals(now.artworkData) != true)) ||
                 prev.playing != now.playing ||
                 prev.shuffle != now.shuffle ||
                 prev.liked != now.liked ||
@@ -205,6 +215,9 @@ open class LiquidGlassWidget : AppWidgetProvider() {
                 lastPrevLyric = null
                 lastCurrLyric = null
                 lastNextLyric = null
+                lastRetryUri = null
+                lastRetryCount = 0
+                coverRetryJob?.cancel()
             }
 
             last = now
@@ -214,6 +227,7 @@ open class LiquidGlassWidget : AppWidgetProvider() {
                 .putString("title", now.title)
                 .putString("artist", now.artist)
                 .putString("artwork", now.artworkUri)
+                .putBoolean("playing", now.playing)
                 .putLong("positionMs", now.positionMs)
                 .putLong("durationMs", now.durationMs)
                 .putBoolean("shuffle", now.shuffle)
@@ -364,11 +378,16 @@ open class LiquidGlassWidget : AppWidgetProvider() {
             val podIds = manager.getAppWidgetIds(ComponentName(app, RetroPod::class.java))
             val bentoIds = manager.getAppWidgetIds(ComponentName(app, Bento::class.java))
             val vinylIds = manager.getAppWidgetIds(ComponentName(app, Vinyl::class.java))
+            val vinylSleeveIds = manager.getAppWidgetIds(ComponentName(app, VinylSleeve::class.java))
+            val vinylSquareIds = manager.getAppWidgetIds(ComponentName(app, VinylSquare::class.java))
+            val vinylCardIds = manager.getAppWidgetIds(ComponentName(app, VinylCard::class.java))
+            val vinylMiniIds = manager.getAppWidgetIds(ComponentName(app, VinylMini::class.java))
             val discIds = manager.getAppWidgetIds(ComponentName(app, Disc::class.java))
 
             val total = cardIds.size + tileIds.size + minIds.size + lyricsIds.size +
                 lyricsCardIds.size + lyricsMiniIds.size + frameIds.size + waveIds.size +
-                podIds.size + bentoIds.size + vinylIds.size + discIds.size
+                podIds.size + bentoIds.size + vinylIds.size + vinylSleeveIds.size +
+                vinylSquareIds.size + vinylCardIds.size + vinylMiniIds.size + discIds.size
             if (total == 0) return
 
             lyricJob?.cancel()
@@ -377,7 +396,10 @@ open class LiquidGlassWidget : AppWidgetProvider() {
                 val now = stored(app)
                 val prefs = (app as SquareApplication).preferences
                 val density = app.resources.displayMetrics.density
-                val cover = now?.artworkUri?.let { loadCachedCover(app, it) }
+                val cover = resolveCover(app, now)
+                if (cover == null && !now?.artworkUri.isNullOrBlank()) {
+                    scheduleCoverRetry(app, now!!.artworkUri!!)
+                }
                 val sp = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 val currLyric = lastCurrLyric ?: sp.getString("lyric", null)
                 val prevLyric = lastPrevLyric ?: sp.getString("lyricPrev", null)
@@ -416,6 +438,18 @@ open class LiquidGlassWidget : AppWidgetProvider() {
                 vinylIds.forEach { id ->
                     runCatching { manager.updateAppWidget(id, buildVinyl(app, manager.getAppWidgetOptions(id), now, cover, prefs, density)) }
                 }
+                vinylSleeveIds.forEach { id ->
+                    runCatching { manager.updateAppWidget(id, buildVinylSleeve(app, manager.getAppWidgetOptions(id), now, cover, prefs, density)) }
+                }
+                vinylSquareIds.forEach { id ->
+                    runCatching { manager.updateAppWidget(id, buildVinylSquare(app, manager.getAppWidgetOptions(id), now, cover, prefs, density)) }
+                }
+                vinylCardIds.forEach { id ->
+                    runCatching { manager.updateAppWidget(id, buildVinylCard(app, manager.getAppWidgetOptions(id), now, cover, prefs, density)) }
+                }
+                vinylMiniIds.forEach { id ->
+                    runCatching { manager.updateAppWidget(id, buildVinylMini(app, manager.getAppWidgetOptions(id), now, cover, prefs, density)) }
+                }
                 discIds.forEach { id ->
                     runCatching { manager.updateAppWidget(id, buildDisc(app, manager.getAppWidgetOptions(id), now, cover, prefs, density)) }
                 }
@@ -425,12 +459,15 @@ open class LiquidGlassWidget : AppWidgetProvider() {
         private fun stored(context: Context): NowPlaying? {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val title = prefs.getString("title", null)?.takeIf { it.isNotBlank() } ?: return null
+            val current = last
+            val mediaId = prefs.getString("mediaId", null)
             return NowPlaying(
-                mediaId = prefs.getString("mediaId", null),
+                mediaId = mediaId,
                 title = title,
                 artist = prefs.getString("artist", "").orEmpty(),
-                artworkUri = prefs.getString("artwork", null),
-                playing = last?.playing == true,
+                artworkUri = prefs.getString("artwork", null) ?: current?.takeIf { it.mediaId == mediaId }?.artworkUri,
+                artworkData = current?.takeIf { it.mediaId == mediaId }?.artworkData,
+                playing = current?.playing ?: prefs.getBoolean("playing", false),
                 positionMs = prefs.getLong("positionMs", 0L),
                 durationMs = prefs.getLong("durationMs", 0L),
                 shuffle = prefs.getBoolean("shuffle", false),
@@ -439,21 +476,61 @@ open class LiquidGlassWidget : AppWidgetProvider() {
             )
         }
 
+        private suspend fun resolveCover(context: Context, now: NowPlaying?): Bitmap? {
+            val uri = now?.artworkUri?.takeIf { it.isNotBlank() }
+            if (uri != null) {
+                loadCachedCover(context, uri)?.let { return it }
+            }
+            val bytes = now?.artworkData ?: return null
+            val key = "__bytes_${now.mediaId.orEmpty()}_${bytes.size}"
+            synchronized(coverLru) {
+                coverLru[key]?.takeIf { !it.isRecycled }?.let { return it }
+            }
+            val decoded = runCatching {
+                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            }.getOrNull()
+            if (decoded != null) {
+                synchronized(coverLru) { coverLru[key] = decoded }
+            }
+            return decoded
+        }
+
+        private fun scheduleCoverRetry(app: Context, uri: String) {
+            val attempt = if (uri == lastRetryUri) lastRetryCount else 0
+            if (attempt >= 2) return
+            lastRetryUri = uri
+            lastRetryCount = attempt + 1
+            val waitMs = if (attempt == 0) 1_200L else 3_500L
+            coverRetryJob?.cancel()
+            coverRetryJob = scope.launch {
+                delay(waitMs)
+                if (stored(app)?.artworkUri == uri) {
+                    refresh(app)
+                }
+            }
+        }
+
         private suspend fun loadCachedCover(context: Context, uri: String): Bitmap? {
-            if (uri == cachedCoverUri) {
-                cachedCoverBitmap?.takeIf { !it.isRecycled }?.let { return it }
+            synchronized(coverLru) {
+                coverLru[uri]?.takeIf { !it.isRecycled }?.let { return it }
             }
             val loaded = runCatching {
                 val result = context.imageLoader.execute(
-                    ImageRequest.Builder(context).data(uri).size(512).allowHardware(false).build(),
+                    ImageRequest.Builder(context)
+                        .data(uri)
+                        .size(512)
+                        .bitmapConfig(Bitmap.Config.ARGB_8888)
+                        .allowHardware(false)
+                        .build(),
                 )
-                (result as? SuccessResult)?.drawable?.toBitmap()
+                (result as? SuccessResult)?.drawable?.toBitmap(config = Bitmap.Config.ARGB_8888)
             }.getOrNull()
-            if (loaded != null) {
-                cachedCoverUri = uri
-                cachedCoverBitmap = loaded
+            if (loaded != null && loaded.width > 0 && loaded.height > 0) {
+                synchronized(coverLru) { coverLru[uri] = loaded }
+                if (uri == lastRetryUri) lastRetryCount = 0
+                return loaded
             }
-            return loaded
+            return null
         }
 
         private fun resolveLyricColorRgb(prefs: PreferencesStore, cover: Bitmap?, artKey: String?): Int =
@@ -821,12 +898,15 @@ open class LiquidGlassWidget : AppWidgetProvider() {
             bindTitleArtist(context, views, now)
             bindCover(views, now, cover, 76, 10f, density, prefs.widgetShowCover.value)
             val playing = now?.playing == true
+            val shuffle = now?.shuffle == true
             views.setImageViewResource(R.id.lg_toggle, if (playing) R.drawable.ic_pip_pause else R.drawable.ic_pip_play)
+            views.setInt(R.id.lg_shuffle, "setColorFilter", if (shuffle) 0xFF1F2937.toInt() else 0xFF9CA3AF.toInt())
             views.setOnClickPendingIntent(R.id.lg_now, openApp(context))
             views.setOnClickPendingIntent(R.id.lg_open_lyrics, openLyrics(context))
             views.setOnClickPendingIntent(R.id.lg_previous, control(context, ACTION_PREVIOUS))
             views.setOnClickPendingIntent(R.id.lg_next, control(context, ACTION_NEXT))
             views.setOnClickPendingIntent(R.id.lg_toggle, control(context, ACTION_TOGGLE))
+            views.setOnClickPendingIntent(R.id.lg_shuffle, control(context, ACTION_SHUFFLE))
             return views
         }
 
@@ -862,6 +942,18 @@ open class LiquidGlassWidget : AppWidgetProvider() {
             return views
         }
 
+        private fun bindSpinningDisc(views: RemoteViews, discBmp: Bitmap, playing: Boolean) {
+            views.setImageViewBitmap(R.id.lg_vinyl_a, discBmp)
+            views.setImageViewBitmap(R.id.lg_vinyl_b, discBmp)
+            views.setImageViewBitmap(R.id.lg_vinyl_static, discBmp)
+            views.setViewVisibility(R.id.lg_vinyl_spinner, if (playing) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.lg_vinyl_static, if (playing) View.GONE else View.VISIBLE)
+            // Kick the infinite linear <rotate> immediately when playing instead of waiting for the first flipInterval.
+            if (playing) {
+                views.showNext(R.id.lg_vinyl_spinner)
+            }
+        }
+
         private fun buildVinyl(
             context: Context,
             options: Bundle,
@@ -878,13 +970,14 @@ open class LiquidGlassWidget : AppWidgetProvider() {
             bindTitleArtist(context, views, now)
 
             val playing = now?.playing == true
-            val vinylBmp = LiquidGlassRenderer.vinylRecord(now?.artworkUri, cover, (100 * density).toInt().coerceIn(80, 200), fullCoverDisc = false)
-            views.setImageViewBitmap(R.id.lg_vinyl_a, vinylBmp)
-            views.setImageViewBitmap(R.id.lg_vinyl_b, vinylBmp)
-            views.setImageViewBitmap(R.id.lg_vinyl_static, vinylBmp)
-            // Smooth 60 FPS continuous rotation via ViewFlipper linear <rotate> when playing!
-            views.setViewVisibility(R.id.lg_vinyl_spinner, if (playing) View.VISIBLE else View.GONE)
-            views.setViewVisibility(R.id.lg_vinyl_static, if (playing) View.GONE else View.VISIBLE)
+            val artKey = now?.artworkUri ?: now?.mediaId
+            val vinylBmp = LiquidGlassRenderer.vinylRecord(
+                artworkKey = artKey,
+                cover = cover,
+                sizePx = (100 * density).toInt().coerceIn(80, 220),
+                style = LiquidGlassRenderer.VinylStyle.CLASSIC,
+            )
+            bindSpinningDisc(views, vinylBmp, playing)
             views.setImageViewBitmap(R.id.lg_tonearm, LiquidGlassRenderer.tonearm((34 * density).toInt(), (76 * density).toInt(), playing))
 
             val shuffle = now?.shuffle == true
@@ -897,6 +990,140 @@ open class LiquidGlassWidget : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.lg_toggle, control(context, ACTION_TOGGLE))
             views.setOnClickPendingIntent(R.id.lg_next, control(context, ACTION_NEXT))
             views.setOnClickPendingIntent(R.id.lg_open_lyrics, openLyrics(context))
+            return views
+        }
+
+        private fun buildVinylSleeve(
+            context: Context,
+            options: Bundle,
+            now: NowPlaying?,
+            cover: Bitmap?,
+            prefs: PreferencesStore,
+            density: Float,
+        ): RemoteViews {
+            val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 300).coerceAtLeast(180)
+            val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 140).coerceAtLeast(80)
+            val views = RemoteViews(context.packageName, R.layout.widget_liquid_glass_vinyl_sleeve)
+            val style = styleFrom(prefs)
+            views.setImageViewBitmap(R.id.lg_glass, renderPanel(now, cover, width, height, density, style))
+            bindTitleArtist(context, views, now)
+            bindCover(views, now, cover, (height - 20).coerceIn(72, 160), 14f, density, true)
+
+            val playing = now?.playing == true
+            val artKey = now?.artworkUri ?: now?.mediaId
+            val vinylBmp = LiquidGlassRenderer.vinylRecord(
+                artworkKey = artKey,
+                cover = cover,
+                sizePx = (112 * density).toInt().coerceIn(96, 240),
+                style = LiquidGlassRenderer.VinylStyle.SLEEVE_LABEL,
+                labelTitle = now?.title,
+                labelArtist = now?.artist,
+            )
+            bindSpinningDisc(views, vinylBmp, playing)
+            views.setImageViewBitmap(R.id.lg_tonearm, LiquidGlassRenderer.tonearm((36 * density).toInt(), (88 * density).toInt(), playing))
+
+            views.setOnClickPendingIntent(R.id.lg_now, openApp(context))
+            views.setOnClickPendingIntent(R.id.lg_vinyl_tap, control(context, ACTION_TOGGLE))
+            return views
+        }
+
+        private fun buildVinylSquare(
+            context: Context,
+            options: Bundle,
+            now: NowPlaying?,
+            cover: Bitmap?,
+            prefs: PreferencesStore,
+            density: Float,
+        ): RemoteViews {
+            val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 160).coerceAtLeast(100)
+            val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 150).coerceAtLeast(100)
+            val views = RemoteViews(context.packageName, R.layout.widget_liquid_glass_vinyl_square)
+            val style = styleFrom(prefs)
+            views.setImageViewBitmap(R.id.lg_glass, renderPanel(now, cover, width, height, density, style))
+            bindTitleArtist(context, views, now)
+
+            val playing = now?.playing == true
+            val artKey = now?.artworkUri ?: now?.mediaId
+            val vinylBmp = LiquidGlassRenderer.vinylRecord(
+                artworkKey = artKey,
+                cover = cover,
+                sizePx = (96 * density).toInt().coerceIn(84, 220),
+                style = LiquidGlassRenderer.VinylStyle.LARGE_ART,
+            )
+            bindSpinningDisc(views, vinylBmp, playing)
+            views.setImageViewBitmap(R.id.lg_tonearm, LiquidGlassRenderer.tonearm((28 * density).toInt(), (68 * density).toInt(), playing))
+
+            views.setOnClickPendingIntent(R.id.lg_now, openApp(context))
+            views.setOnClickPendingIntent(R.id.lg_vinyl_tap, control(context, ACTION_TOGGLE))
+            return views
+        }
+
+        private fun buildVinylCard(
+            context: Context,
+            options: Bundle,
+            now: NowPlaying?,
+            cover: Bitmap?,
+            prefs: PreferencesStore,
+            density: Float,
+        ): RemoteViews {
+            val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 300).coerceAtLeast(180)
+            val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 130).coerceAtLeast(80)
+            val views = RemoteViews(context.packageName, R.layout.widget_liquid_glass_vinyl_card)
+            val style = styleFrom(prefs)
+            views.setImageViewBitmap(R.id.lg_glass, renderPanel(now, cover, width, height, density, style))
+            bindTitleArtist(context, views, now)
+
+            val playing = now?.playing == true
+            val artKey = now?.artworkUri ?: now?.mediaId
+            val vinylBmp = LiquidGlassRenderer.vinylRecord(
+                artworkKey = artKey,
+                cover = cover,
+                sizePx = (106 * density).toInt().coerceIn(92, 230),
+                style = LiquidGlassRenderer.VinylStyle.LARGE_ART,
+            )
+            bindSpinningDisc(views, vinylBmp, playing)
+            views.setImageViewBitmap(R.id.lg_tonearm, LiquidGlassRenderer.tonearm((32 * density).toInt(), (76 * density).toInt(), playing))
+
+            val liked = now?.liked == true
+            views.setImageViewResource(R.id.lg_like, if (liked) R.drawable.ic_heart_filled else R.drawable.ic_heart_outline)
+            views.setInt(R.id.lg_like, "setColorFilter", if (liked) 0xFFFF5C7A.toInt() else COLOR_ICON_ACTIVE)
+            views.setImageViewResource(R.id.lg_toggle, if (playing) R.drawable.ic_pip_pause else R.drawable.ic_pip_play)
+            views.setOnClickPendingIntent(R.id.lg_now, openApp(context))
+            views.setOnClickPendingIntent(R.id.lg_vinyl_tap, openApp(context))
+            views.setOnClickPendingIntent(R.id.lg_like, control(context, ACTION_LIKE))
+            views.setOnClickPendingIntent(R.id.lg_toggle, control(context, ACTION_TOGGLE))
+            views.setOnClickPendingIntent(R.id.lg_next, control(context, ACTION_NEXT))
+            return views
+        }
+
+        private fun buildVinylMini(
+            context: Context,
+            options: Bundle,
+            now: NowPlaying?,
+            cover: Bitmap?,
+            prefs: PreferencesStore,
+            density: Float,
+        ): RemoteViews {
+            val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 140).coerceAtLeast(90)
+            val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 140).coerceAtLeast(90)
+            val views = RemoteViews(context.packageName, R.layout.widget_liquid_glass_vinyl_mini)
+            val style = styleFrom(prefs)
+            views.setImageViewBitmap(R.id.lg_glass, renderPanel(now, cover, width, height, density, style))
+            bindTitleArtist(context, views, now)
+
+            val playing = now?.playing == true
+            val artKey = now?.artworkUri ?: now?.mediaId
+            val vinylBmp = LiquidGlassRenderer.vinylRecord(
+                artworkKey = artKey,
+                cover = cover,
+                sizePx = (102 * density).toInt().coerceIn(84, 220),
+                style = LiquidGlassRenderer.VinylStyle.LARGE_ART,
+            )
+            bindSpinningDisc(views, vinylBmp, playing)
+            views.setImageViewBitmap(R.id.lg_tonearm, LiquidGlassRenderer.tonearm((28 * density).toInt(), (68 * density).toInt(), playing))
+
+            views.setOnClickPendingIntent(R.id.lg_now, openApp(context))
+            views.setOnClickPendingIntent(R.id.lg_vinyl_tap, control(context, ACTION_TOGGLE))
             return views
         }
 
@@ -919,12 +1146,14 @@ open class LiquidGlassWidget : AppWidgetProvider() {
             bindTitleArtist(context, views, now)
 
             val playing = now?.playing == true
-            val discBmp = LiquidGlassRenderer.vinylRecord(now?.artworkUri, cover, (64 * density).toInt().coerceIn(72, 160), fullCoverDisc = true)
-            views.setImageViewBitmap(R.id.lg_vinyl_a, discBmp)
-            views.setImageViewBitmap(R.id.lg_vinyl_b, discBmp)
-            views.setImageViewBitmap(R.id.lg_vinyl_static, discBmp)
-            views.setViewVisibility(R.id.lg_vinyl_spinner, if (playing) View.VISIBLE else View.GONE)
-            views.setViewVisibility(R.id.lg_vinyl_static, if (playing) View.GONE else View.VISIBLE)
+            val artKey = now?.artworkUri ?: now?.mediaId
+            val discBmp = LiquidGlassRenderer.vinylRecord(
+                artworkKey = artKey,
+                cover = cover,
+                sizePx = (64 * density).toInt().coerceIn(72, 180),
+                style = LiquidGlassRenderer.VinylStyle.FULL_COVER_DISC,
+            )
+            bindSpinningDisc(views, discBmp, playing)
 
             views.setImageViewResource(R.id.lg_toggle, if (playing) R.drawable.ic_pip_pause else R.drawable.ic_pip_play)
             views.setOnClickPendingIntent(R.id.lg_vinyl_tap, openApp(context))
