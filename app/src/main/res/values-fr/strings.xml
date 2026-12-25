@@ -601,7 +601,7 @@
     <string name="video_unavailable">Le clip officiel ne peut pas être lu : affichage de la vidéo du titre.</string>
     <string name="added_to_queue">Ajouté à la file d\'attente : %s</string>
     <string name="videos">Vidéos</string>
-    <string name="device_this_app" translatable="false">%1$s (Square)</string>
+    <string name="device_this_app" translatable="false">%1$s (HexaGun)</string>
     <string name="web_playback_on">Spotify refuse à ce compte les clés nécessaires à la lecture de ses titres : lecture via le mode lecteur web. Spotify Connect et les téléchargements ne sont pas disponibles ainsi.</string>
 
     <!-- Official Spotify SDK proof of concept. -->
