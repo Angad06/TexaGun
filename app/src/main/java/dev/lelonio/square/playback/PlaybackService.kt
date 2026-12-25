@@ -61,6 +61,7 @@ class PlaybackService : MediaLibraryService() {
                 ),
             )
         }
+        publishLiquidGlassWidget()
     }
 
     /** The buttons and the car's shelves again, in the language chosen since. */
@@ -554,6 +555,13 @@ class PlaybackService : MediaLibraryService() {
             scope,
             player = { if (::player.isInitialized) player else null },
             out = { sessionPlayer },
+            wantWidgetLine = {
+                container.preferences.widgetShowLyrics.value &&
+                    dev.lelonio.square.widget.LiquidGlassWidget.hasLyricsWidget(this)
+            },
+            onLinesChanged = { prev, current, next ->
+                dev.lelonio.square.widget.LiquidGlassWidget.publishLyricTriplet(this, prev, current, next)
+            },
         ).start()
         browseTree = MediaBrowseTree(this, scope, ::ensurePlayerFor, ::resumption)
         wordedIn = resources.configuration.locales
@@ -2539,6 +2547,29 @@ class PlaybackService : MediaLibraryService() {
      * swapped whole when the source changes, and the widget only redraws when
      * what it shows has actually changed; see SquareWidget.publish.
      */
+    private fun publishLiquidGlassWidget(playingOverride: Boolean? = null) {
+        val item = player.currentMediaItem ?: return
+        val metadata = item.mediaMetadata
+        val title = metadata.title?.toString()?.takeIf { it.isNotBlank() } ?: return
+        val mediaId = item.mediaId.takeIf { it.isNotBlank() }
+        dev.lelonio.square.widget.LiquidGlassWidget.publish(
+            this,
+            dev.lelonio.square.widget.LiquidGlassWidget.NowPlaying(
+                mediaId = mediaId,
+                title = title,
+                artist = metadata.artist?.toString().orEmpty(),
+                artworkUri = metadata.artworkUri?.toString(),
+                playing = playingOverride ?: dev.lelonio.square.widget.SquareWidget.wantsPlay(player),
+                positionMs = player.currentPosition.coerceAtLeast(0L),
+                durationMs = player.duration.takeIf { it > 0L } ?: 0L,
+                liked = container.likedStore.isLiked(mediaId),
+                canLike = browseTree.likeable(mediaId),
+                shuffle = player.shuffleModeEnabled,
+                repeatMode = player.repeatMode,
+            ),
+        )
+    }
+
     private fun startWidgetUpdates() {
         scope.launch {
             while (true) {
@@ -2555,6 +2586,7 @@ class PlaybackService : MediaLibraryService() {
                             playing = dev.lelonio.square.widget.SquareWidget.wantsPlay(player),
                         ),
                     )
+                    publishLiquidGlassWidget()
                 }
                 delay(1_000)
             }
@@ -3025,6 +3057,7 @@ class PlaybackService : MediaLibraryService() {
                     ),
                 )
             }
+            publishLiquidGlassWidget(playingOverride = false)
         }
         scope.cancel()
         HeardPosition.player = null

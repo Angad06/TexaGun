@@ -669,6 +669,8 @@ fun SquareApp(
      * already open is still a request.
      */
     openPlayer: Int = 0,
+    /** Incremented when a widget asks to open the player directly to lyrics. */
+    openLyrics: Int = 0,
     /** A Spotify link the app was opened with; see [LinkRequest]. */
     link: LinkRequest? = null,
     viewModel: MainViewModel = viewModel(),
@@ -4038,6 +4040,7 @@ fun SquareApp(
                                 coverPending = nowPlayingArtPending,
                                 devices = devices,
                                 onAnotherDevice = remote != null,
+                                openLyricsRequest = openLyrics,
                                 // Or playing from one of the listener's own
                                 // playlists, which it is in whether or not
                                 // that list has been read into the cache.

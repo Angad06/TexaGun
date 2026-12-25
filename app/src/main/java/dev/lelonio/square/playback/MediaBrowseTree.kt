@@ -211,7 +211,7 @@ class MediaBrowseTree(
      * Whether the song can be liked from here: any Spotify track, and a YouTube
      * Music one when an account is signed in to keep it in.
      */
-    private fun likeable(uri: String?): Boolean = uri != null && (
+    internal fun likeable(uri: String?): Boolean = uri != null && (
         uri.startsWith("spotify:track:") ||
             (uri.startsWith(dev.lelonio.square.backend.youtube.YouTubeBackend.TRACK_PREFIX) && app.youtubeAccount.isSignedIn)
         )
@@ -781,28 +781,28 @@ class MediaBrowseTree(
         return NativeBridge.isConnected
     }
 
-    private companion object {
-        const val TAG = "MediaBrowseTree"
+    internal companion object {
+        private const val TAG = "MediaBrowseTree"
 
-        /** The two modes the car cannot reach through the standard transport. */
+        /** The modes and actions reachable from car, shade and home-screen widgets. */
         const val CMD_SHUFFLE = "dev.lelonio.square.SHUFFLE"
         const val CMD_REPEAT = "dev.lelonio.square.REPEAT"
         const val CMD_RADIO = "dev.lelonio.square.RADIO"
         const val CMD_LIKE = "dev.lelonio.square.LIKE"
 
-        const val ID_ROOT = "sq/root"
-        const val ID_PLAYLISTS = "sq/playlists"
-        const val ID_RECENT = "sq/recent"
-        const val TRACK_PREFIX = "sq/t/"
-        const val SEARCH_PREFIX = "sq/q/"
+        private const val ID_ROOT = "sq/root"
+        private const val ID_PLAYLISTS = "sq/playlists"
+        private const val ID_RECENT = "sq/recent"
+        private const val TRACK_PREFIX = "sq/t/"
+        private const val SEARCH_PREFIX = "sq/q/"
 
-        const val TRACK_LIMIT = 100
+        private const val TRACK_LIMIT = 100
 
         /** How long a list opened from the car is not read again. */
         private const val TRACKS_FRESH_MS = 60_000L
-        const val SEARCH_LIMIT = 30
+        private const val SEARCH_LIMIT = 30
 
-        const val CONNECT_TRIES = 40
-        const val CONNECT_POLL_MS = 250L
+        private const val CONNECT_TRIES = 40
+        private const val CONNECT_POLL_MS = 250L
     }
 }

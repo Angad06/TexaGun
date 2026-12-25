@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Inspo #3: Retro iPod Nano Glass widget with recessed cover screen & click wheel. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView
+        android:id="@+id/lg_glass"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/liquid_glass_panel_preview" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="12dp">
+
+        <!-- Recessed dark screen -->
+        <FrameLayout
+            android:id="@+id/lg_now"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginEnd="12dp"
+            android:layout_weight="1.35">
+
+            <ImageView
+                android:id="@+id/lg_pod_screen_bg"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:importantForAccessibility="no"
+                android:scaleType="fitXY" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:padding="9dp">
+
+                <ImageView
+                    android:id="@+id/lg_cover"
+                    android:layout_width="76dp"
+                    android:layout_height="76dp"
+                    android:layout_marginEnd="9dp"
+                    android:contentDescription="@string/widget_open_app"
+                    android:scaleType="centerCrop"
+                    android:src="@drawable/liquid_glass_cover_placeholder" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/lg_title"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:includeFontPadding="false"
+                        android:maxLines="2"
+                        android:text="@string/widget_nothing_playing"
+                        android:textColor="#FFFFFFFF"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/lg_artist"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:ellipsize="end"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="@string/app_name"
+                        android:textColor="#CCFFFFFF"
+                        android:textSize="11sp" />
+                </LinearLayout>
+            </LinearLayout>
+        </FrameLayout>
+
+        <!-- Classic horizontal click wheel -->
+        <FrameLayout
+            android:layout_width="104dp"
+            android:layout_height="104dp">
+
+            <ImageView
+                android:id="@+id/lg_wheel_bg"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:importantForAccessibility="no"
+                android:scaleType="fitCenter" />
+
+            <ImageView
+                android:id="@+id/lg_open_lyrics"
+                android:layout_width="26dp"
+                android:layout_height="26dp"
+                android:layout_gravity="top|center_horizontal"
+                android:layout_marginTop="6dp"
+                android:contentDescription="@string/widget_open_lyrics"
+                android:padding="5dp"
+                android:src="@drawable/ic_widget_lyrics"
+                android:tint="#FF4B5563" />
+
+            <ImageView
+                android:id="@+id/lg_previous"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_gravity="start|center_vertical"
+                android:layout_marginStart="5dp"
+                android:contentDescription="@string/previous"
+                android:padding="6dp"
+                android:src="@drawable/ic_widget_previous"
+                android:tint="#FF4B5563" />
+
+            <ImageView
+                android:id="@+id/lg_next"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_gravity="end|center_vertical"
+                android:layout_marginEnd="5dp"
+                android:contentDescription="@string/next"
+                android:padding="6dp"
+                android:src="@drawable/ic_widget_next"
+                android:tint="#FF4B5563" />
+
+            <ImageView
+                android:id="@+id/lg_toggle"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_gravity="bottom|center_horizontal"
+                android:layout_marginBottom="6dp"
+                android:contentDescription="@string/play"
+                android:padding="6dp"
+                android:src="@drawable/ic_pip_play"
+                android:tint="#FF374151" />
+        </FrameLayout>
+    </LinearLayout>
+</FrameLayout>

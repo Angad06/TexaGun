@@ -28,12 +28,25 @@ class LyricLineTicker(
     private val scope: CoroutineScope,
     private val player: () -> Player?,
     private val out: () -> CarArtworkPlayer?,
+    private val wantWidgetLine: () -> Boolean = { false },
+    private val onLineChanged: (String?) -> Unit = {},
+    private val onLinesChanged: (String?, String?, String?) -> Unit = { _, _, _ -> },
 ) {
     private var job: Job? = null
+    private var lastEmitted: Triple<String?, String?, String?> = Triple(null, null, null)
 
     fun start() {
         if (job?.isActive == true) return
         job = scope.launch { run() }
+    }
+
+    private fun emit(prev: String?, current: String?, next: String?) {
+        val triplet = Triple(prev, current, next)
+        if (triplet != lastEmitted) {
+            lastEmitted = triplet
+            onLineChanged(current)
+            onLinesChanged(prev, current, next)
+        }
     }
 
     private suspend fun CoroutineScope.run() {
@@ -44,28 +57,28 @@ class LyricLineTicker(
         var shownOn: CarArtworkPlayer? = null
         while (isActive) {
             val session = out()
-            // The session's player is made again when the engine changes; the
-            // line goes on the new one, and off the old.
             if (session !== shownOn) {
                 shownOn?.showLine(null)
                 shownOn = session
             }
             val p = player()
             val uri = p?.currentMediaItem?.mediaId
-            if (p == null || uri == null || !app.preferences.lyricsInNotification.value) {
+            val wantsNotif = app.preferences.lyricsInNotification.value
+            val wantsWidget = wantWidgetLine()
+            if (p == null || uri == null || (!wantsNotif && !wantsWidget)) {
                 session?.showLine(null)
+                emit(null, null, null)
                 delay(IDLE_MS)
                 continue
             }
-            // Other words picked in the player are other words here.
             val choices = dev.lelonio.square.backend.lyrics.LyricsLibrary.choices
             if (uri != forUri || choices != forChoices) {
                 val metadata = p.mediaMetadata
                 val title = metadata.title?.toString().orEmpty()
                 session?.showLine(null)
+                emit(null, null, null)
                 lyrics = null
                 fetch?.cancel()
-                // Not yet named: asking now would find nothing and keep that.
                 if (title.isBlank()) {
                     delay(IDLE_MS)
                     continue
@@ -88,13 +101,13 @@ class LyricLineTicker(
             }
             val speed = p.playbackParameters.speed.coerceAtLeast(0.1f)
             val position = p.currentPosition - offsetMs() + (DRAWN_AFTER_MS * speed).toLong()
-            val (line, next) = lineAt(words.lines, position)
-            session?.showLine(line)
-            delay(next?.let { ((it - position) / speed).toLong().coerceIn(1, TICK_MS) } ?: TICK_MS)
+            val (prev, line, nextLine, nextAt) = lineTripletAt(words.lines, position)
+            if (wantsNotif) session?.showLine(line) else session?.showLine(null)
+            if (wantsWidget) emit(prev, line, nextLine) else emit(null, null, null)
+            delay(nextAt?.let { ((it - position) / speed).toLong().coerceIn(80L, TICK_MS) } ?: TICK_MS)
         }
     }
 
-    /** How much later than heard the listener has the words shown on these headphones, as in the player (#143). */
     private fun offsetMs(): Long {
         val offsets = app.preferences.lyricsOffsets.value
         if (offsets.isEmpty()) return 0
@@ -102,17 +115,29 @@ class LyricLineTicker(
         return (offsets[dev.lelonio.square.ui.player.currentOutput(audio).key] ?: 0).toLong()
     }
 
+    internal data class Triplet(val prev: String?, val current: String?, val next: String?, val nextAtMs: Long?)
+
     internal companion object {
-        /** The line sung at [position], null before the first and in a gap, and when the one after it starts. */
         fun lineAt(lines: List<dev.lelonio.square.data.LyricLine>, position: Long): Pair<String?, Long?> {
-            val line = lines.lastOrNull { (it.startTimeMs ?: Long.MAX_VALUE) <= position }
-            val next = lines.mapNotNull { it.startTimeMs }.filter { it > position }.minOrNull()
-            return line?.text?.trim()?.takeIf { it.isNotEmpty() } to next
+            val t = lineTripletAt(lines, position)
+            return t.current to t.nextAtMs
         }
 
-        /** From the line being handed over to it standing in the notification: about what the system takes. */
-        private const val DRAWN_AFTER_MS = 200L
-        private const val TICK_MS = 250L
+        fun lineTripletAt(lines: List<dev.lelonio.square.data.LyricLine>, position: Long): Triplet {
+            val nonBlank = lines.filter { it.text.isNotBlank() && it.startTimeMs != null }
+            val idx = nonBlank.indexOfLast { (it.startTimeMs ?: Long.MAX_VALUE) <= position }
+            if (idx < 0) {
+                val first = nonBlank.firstOrNull()
+                return Triplet(null, null, first?.text?.trim(), first?.startTimeMs)
+            }
+            val prev = nonBlank.getOrNull(idx - 1)?.text?.trim()
+            val current = nonBlank[idx].text.trim()
+            val nextEntry = nonBlank.getOrNull(idx + 1)
+            return Triplet(prev, current, nextEntry?.text?.trim(), nextEntry?.startTimeMs)
+        }
+
+        private const val DRAWN_AFTER_MS = 140L
+        private const val TICK_MS = 280L
         private const val IDLE_MS = 1_000L
     }
 }

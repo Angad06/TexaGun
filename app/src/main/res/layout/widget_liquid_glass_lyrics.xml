@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  5x1 dedicated Liquid Glass Lyrics widget:
+  transparent album-art-tinted glass bar (grey when idle) showing the full
+  currently playing lyric line with multi-pass glow and smooth float/bloom
+  transitions, never truncated with "...".
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView
+        android:id="@+id/lg_glass"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/liquid_glass_panel_preview" />
+
+    <FrameLayout
+        android:id="@+id/lg_lyrics_bar_tap"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@string/widget_open_lyrics"
+        android:paddingStart="14dp"
+        android:paddingTop="6dp"
+        android:paddingEnd="14dp"
+        android:paddingBottom="6dp">
+
+        <ViewFlipper
+            android:id="@+id/lg_lyrics_bar_flipper"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:animateFirstView="false"
+            android:autoStart="false"
+            android:inAnimation="@anim/lg_lyrics_bar_in"
+            android:outAnimation="@anim/lg_lyrics_bar_out">
+
+            <ImageView
+                android:id="@+id/lg_lyrics_bar_a"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:importantForAccessibility="no"
+                android:scaleType="fitCenter" />
+
+            <ImageView
+                android:id="@+id/lg_lyrics_bar_b"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:importantForAccessibility="no"
+                android:scaleType="fitCenter" />
+        </ViewFlipper>
+
+        <ImageView
+            android:id="@+id/lg_lyrics_bar_static"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:scaleType="fitCenter"
+            android:visibility="gone" />
+    </FrameLayout>
+</FrameLayout>

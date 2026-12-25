@@ -55,6 +55,9 @@ class MainActivity : ComponentActivity() {
      */
     private var openPlayer by mutableStateOf(0)
 
+    /** Incremented when a widget asks to open the player straight to lyrics. */
+    private var openLyrics by mutableStateOf(0)
+
     /**
      * A Spotify link the app was opened with.
      *
@@ -95,7 +98,10 @@ class MainActivity : ComponentActivity() {
         // the intent is still the one that opened the app, and taking it again
         // put that link's page over whatever the listener had opened since.
         if (savedInstanceState == null) {
-            if (intent?.opensPlayer() == true) {
+            if (intent?.opensLyrics() == true) {
+                openPlayer++
+                openLyrics++
+            } else if (intent?.opensPlayer() == true) {
                 openPlayer++
             }
             intent?.let(::takeLink)
@@ -125,6 +131,7 @@ class MainActivity : ComponentActivity() {
                     onEnqueue = ::enqueue,
                     onEnqueueAll = ::enqueueAll,
                     openPlayer = openPlayer,
+                    openLyrics = openLyrics,
                     link = link,
                 )
             }
@@ -254,7 +261,10 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.opensPlayer()) {
+        if (intent.opensLyrics()) {
+            openPlayer++
+            openLyrics++
+        } else if (intent.opensPlayer()) {
             openPlayer++
         }
         takeLink(intent)
@@ -351,6 +361,9 @@ class MainActivity : ComponentActivity() {
     private fun android.content.Intent.opensPlayer(): Boolean =
         action == dev.lelonio.square.playback.ACTION_OPEN_PLAYER ||
             getBooleanExtra(dev.lelonio.square.playback.EXTRA_OPEN_PLAYER, false)
+
+    private fun android.content.Intent.opensLyrics(): Boolean =
+        action == dev.lelonio.square.widget.LiquidGlassWidget.ACTION_OPEN_LYRICS
 
     override fun onStart() {
         touchRefreshRate.hold()

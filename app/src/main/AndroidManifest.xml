@@ -197,6 +197,151 @@
                 android:resource="@xml/square_widget_info" />
         </receiver>
 
+        <!-- Liquid Glass home-screen widget suite; see widget/LiquidGlassWidget. -->
+        <receiver
+            android:name=".widget.LiquidGlassWidget"
+            android:exported="true"
+            android:label="@string/widget_liquid_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/liquid_glass_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.LiquidGlassWidget$Tile"
+            android:exported="true"
+            android:label="@string/widget_liquid_tile_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/liquid_glass_widget_tile_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.LiquidGlassWidget$Minimal"
+            android:exported="true"
+            android:label="@string/widget_liquid_minimal_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/liquid_glass_widget_minimal_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.LiquidGlassWidget$Lyrics"
+            android:exported="true"
+            android:label="@string/widget_liquid_lyrics_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/liquid_glass_widget_lyrics_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.LiquidGlassWidget$LyricsCard"
+            android:exported="true"
+            android:label="@string/widget_liquid_lyrics_card_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/liquid_glass_widget_lyrics_card_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.LiquidGlassWidget$LyricsMini"
+            android:exported="true"
+            android:label="@string/widget_liquid_lyrics_mini_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/liquid_glass_widget_lyrics_mini_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.LiquidGlassWidget$Frame"
+            android:exported="true"
+            android:label="@string/widget_liquid_frame_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/liquid_glass_widget_frame_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.LiquidGlassWidget$Waveform"
+            android:exported="true"
+            android:label="@string/widget_liquid_waveform_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/liquid_glass_widget_waveform_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.LiquidGlassWidget$RetroPod"
+            android:exported="true"
+            android:label="@string/widget_liquid_retro_pod_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/liquid_glass_widget_retro_pod_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.LiquidGlassWidget$Bento"
+            android:exported="true"
+            android:label="@string/widget_liquid_bento_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/liquid_glass_widget_bento_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.LiquidGlassWidget$Vinyl"
+            android:exported="true"
+            android:label="@string/widget_liquid_vinyl_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/liquid_glass_widget_vinyl_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.LiquidGlassWidget$Disc"
+            android:exported="true"
+            android:label="@string/widget_liquid_disc_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/liquid_glass_widget_disc_info" />
+        </receiver>
+
         <service
             android:name=".auth.LoginKeepAlive"
             android:exported="false"
