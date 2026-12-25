@@ -95,8 +95,13 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import dev.lelonio.square.ui.player.sharecard.LyricsShareCardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -386,8 +391,8 @@ fun LyricsView(
     backdrop: Backdrop? = null,
     /** Where the song is heard to be at this very moment, when that is known. */
     live: () -> Long? = { null },
-    /** A line held down, to open the lyric card studio on that line index. */
-    onShareLine: ((Int) -> Unit)? = null,
+    /** A line held down, to open the lyric card studio on that line index with its screen origin. */
+    onShareLine: ((Int, LyricsShareCardController.ShareLineOrigin?) -> Unit)? = null,
     onSeek: (Long) -> Unit,
 ) {
     val lines = remember(lyrics) { prepareAnimatedLines(lyrics) }
@@ -559,7 +564,7 @@ fun LyricsView(
                                 autoScrollPaused = false
                                 onSeek(targetTimeMs)
                             },
-                            onLineHold = onShareLine?.let { share -> { share(index) } },
+                            onLineHold = onShareLine?.let { share -> { origin -> share(index, origin) } },
                         )
 
                         // Instrumental interlude dots whenever there is a >= 7s gap to the next line
@@ -970,10 +975,14 @@ private fun LyricLineItem(
     lineChangeTrigger: Int,
     itemIndex: Int,
     onLineClick: (Long) -> Unit,
-    onLineHold: (() -> Unit)? = null,
+    onLineHold: ((LyricsShareCardController.ShareLineOrigin?) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val visualSettings = LocalLyricVisualSettings.current
+    val hostView = LocalView.current
+    val density = LocalDensity.current
+    val screenLoc = remember { IntArray(2) }
+    var textCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val isBg = line.isBackground
     val isOpposite = line.isOppositeAligned
     val highlighted = isActive || unsynced
@@ -1036,7 +1045,29 @@ private fun LyricLineItem(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onLongClick = onLineHold
-                    ?.takeIf { line.text.isNotBlank() && line.text.trim() != "♪" },
+                    ?.takeIf { line.text.isNotBlank() && line.text.trim() != "♪" }
+                    ?.let { hold ->
+                        {
+                            val origin = textCoords?.takeIf { it.isAttached }?.let { coords ->
+                                hostView.getLocationOnScreen(screenLoc)
+                                val pos = coords.positionInWindow()
+                                val baseSp = if (isBg) BG_BASE_FONT_SP else LEAD_BASE_FONT_SP
+                                val fontPx = with(density) { (baseSp * visualSettings.lyricsSize).sp.toPx() } * animatedScale
+                                val textAlpha = (animatedAlpha * 255f).toInt().coerceIn(80, 255)
+                                LyricsShareCardController.ShareLineOrigin(
+                                    screenLoc[0] + pos.x,
+                                    screenLoc[1] + pos.y,
+                                    coords.size.width.toFloat() * animatedScale,
+                                    coords.size.height.toFloat() * animatedScale,
+                                    fontPx,
+                                    android.graphics.Color.argb(textAlpha, 255, 255, 255),
+                                    !isBg,
+                                    isOpposite,
+                                )
+                            }
+                            hold(origin)
+                        }
+                    },
             ) { if (!unsynced && line.startTimeMs != null) onLineClick(line.effectiveStartMs) }
             .overflowBounds(16.dp)
             .graphicsLayer {
@@ -1065,6 +1096,7 @@ private fun LyricLineItem(
             modifier = Modifier
                 .fillMaxWidth(if (isDuet) 0.92f else 1f)
                 .align(if (isOpposite) Alignment.CenterEnd else Alignment.CenterStart)
+                .onGloballyPositioned { textCoords = it }
                 .graphicsLayer { clip = false },
             horizontalAlignment = if (isOpposite) Alignment.End else Alignment.Start,
         ) {

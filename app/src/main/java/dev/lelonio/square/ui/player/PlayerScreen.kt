@@ -3426,7 +3426,7 @@ private fun LyricsStage(
         }
     }
 
-    val shareLine: (Int) -> Unit = { index ->
+    val shareLine: (Int, dev.lelonio.square.ui.player.sharecard.LyricsShareCardController.ShareLineOrigin?) -> Unit = { index, origin ->
         val controller = shareCardController
         val activity = LyricCard.findActivity(context)
         val root = activity?.findViewById<android.view.ViewGroup>(android.R.id.content)
@@ -3452,7 +3452,7 @@ private fun LyricsStage(
             )
             shareScope.launch {
                 val art = LyricCard.loadArtwork(context, artworkUrl)
-                controller.showForLine(root, cardLyrics, track, art, index)
+                controller.showForLine(root, cardLyrics, track, art, index, origin)
             }
         }
     }

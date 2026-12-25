@@ -604,7 +604,6 @@ final class ShareCardCanvasRenderer {
                 break;
             }
         }
-        drawBrandMark(canvas, design);
         if (creditBlock != null) creditBlock.draw(canvas);
     }
 
@@ -742,50 +741,6 @@ final class ShareCardCanvasRenderer {
         if (!hasQuotes) return 0f;
         CreditBlock block = creditBlock(design, textBox(design, true), true, credit);
         return block == null || !block.fits ? 0f : block.lift;
-    }
-
-    private static void drawBrandMark(Canvas canvas, Design design) {
-        TextPaint mark = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-        mark.setTypeface(Typeface.DEFAULT_BOLD);
-        mark.setTextSize(W * 0.024f);
-        mark.setLetterSpacing(0.04f);
-        mark.setTextAlign(Paint.Align.RIGHT);
-        float right;
-        float baseline;
-        switch (design) {
-            case POLAROID:
-                mark.setColor(Color.argb(120, 40, 40, 44));
-                right = W - POLAROID_IN;
-                baseline = POLAROID_PHOTO_TOP - 24;
-                break;
-            case GLASS:
-                mark.setColor(Color.argb(130, 255, 255, 255));
-                right = W - GLASS_PANEL - 20;
-                baseline = 118;
-                break;
-            case CLASSIC:
-                mark.setColor(Color.argb(130, 255, 255, 255));
-                right = W - 90;
-                baseline = 110;
-                break;
-            case TICKET:
-                mark.setColor(Color.argb(130, 60, 56, 50));
-                right = W - 170;
-                baseline = 200;
-                break;
-            case POSTER:
-                mark.setColor(Color.argb(190, 255, 255, 255));
-                mark.setShadowLayer(8, 0, 2, Color.argb(120, 0, 0, 0));
-                right = W - 90;
-                baseline = 82;
-                break;
-            default:
-                mark.setColor(Color.argb(130, 255, 255, 255));
-                right = W - 90;
-                baseline = 82;
-                break;
-        }
-        canvas.drawText("Square", right, baseline, mark);
     }
 
     private static void drawFitted(Canvas canvas, Fitted f, TextBox box, float top) {

@@ -1,6 +1,7 @@
 package dev.lelonio.square.ui.player.sharecard;
 
 import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
 import android.animation.ObjectAnimator;
 import android.animation.TimeInterpolator;
 import android.animation.ValueAnimator;
@@ -13,6 +14,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorMatrix;
 import android.graphics.ColorMatrixColorFilter;
@@ -56,8 +58,10 @@ import dev.lelonio.square.R;
 import dev.lelonio.square.data.LyricLine;
 import dev.lelonio.square.data.Lyrics;
 
+import java.text.BreakIterator;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -80,9 +84,11 @@ import static dev.lelonio.square.ui.player.sharecard.ShareCardCanvasRenderer.blu
 import static dev.lelonio.square.ui.player.sharecard.ShareCardCanvasRenderer.cachedBlur;
 import static dev.lelonio.square.ui.player.sharecard.ShareCardCanvasRenderer.codeSlot;
 import static dev.lelonio.square.ui.player.sharecard.ShareCardCanvasRenderer.creditLift;
+import static dev.lelonio.square.ui.player.sharecard.ShareCardCanvasRenderer.layoutLyrics;
 import static dev.lelonio.square.ui.player.sharecard.ShareCardCanvasRenderer.lyricBox;
 import static dev.lelonio.square.ui.player.sharecard.ShareCardCanvasRenderer.onPaper;
 import static dev.lelonio.square.ui.player.sharecard.ShareCardCanvasRenderer.quotePieces;
+import static dev.lelonio.square.ui.player.sharecard.ShareCardCanvasRenderer.quoteTop;
 import static dev.lelonio.square.ui.player.sharecard.ShareCardCanvasRenderer.renderCard;
 import static dev.lelonio.square.ui.player.sharecard.ShareCardCanvasRenderer.renderCardScaled;
 import static dev.lelonio.square.ui.player.sharecard.ShareCardCanvasRenderer.textBox;
@@ -131,6 +137,30 @@ public final class LyricsShareCardController {
 
     public interface StateListener {
         void onShowingChanged(boolean showing);
+    }
+
+    /** Screen-space bounds and typography of the held lyric line for the fly-in animation. */
+    public static final class ShareLineOrigin {
+        public final float screenX;
+        public final float screenY;
+        public final float widthPx;
+        public final float heightPx;
+        public final float textSizePx;
+        public final int textColor;
+        public final boolean bold;
+        public final boolean alignEnd;
+
+        public ShareLineOrigin(float screenX, float screenY, float widthPx, float heightPx,
+                               float textSizePx, int textColor, boolean bold, boolean alignEnd) {
+            this.screenX = screenX;
+            this.screenY = screenY;
+            this.widthPx = widthPx;
+            this.heightPx = heightPx;
+            this.textSizePx = textSizePx;
+            this.textColor = textColor;
+            this.bold = bold;
+            this.alignEnd = alignEnd;
+        }
     }
 
     enum Design { GLASS, CLASSIC, MINIMAL, POLAROID, POSTER, VINYL, TICKET, SPOTLIGHT }
@@ -211,6 +241,12 @@ public final class LyricsShareCardController {
     private BackgroundSnapshot backgroundSnapshot;
     private Bitmap lyricsBackground;
     private StateListener stateListener;
+    private ShareLineOrigin sourceOrigin;
+    private View carouselView;
+    private FlightView currentFlight;
+    private ValueAnimator flightAnimator;
+    private boolean quoteFlying;
+    private Runnable pendingHandOff;
 
     private View teaseFinger;
     private View teasePill;
@@ -256,6 +292,11 @@ public final class LyricsShareCardController {
     }
 
     public void showForLine(ViewGroup root, Lyrics lyrics, ShareTrack track, Bitmap art, int index) {
+        showForLine(root, lyrics, track, art, index, null);
+    }
+
+    public void showForLine(ViewGroup root, Lyrics lyrics, ShareTrack track, Bitmap art, int index,
+                            ShareLineOrigin origin) {
         if (activity == null || root == null || track == null || lyrics == null) return;
         if (lyrics.getLines().isEmpty()) return;
         this.root = root;
@@ -276,12 +317,13 @@ public final class LyricsShareCardController {
         }
         if (this.picked.isEmpty()) return;
         this.showTranslation = true;
-        show();
+        show(origin);
     }
 
-    private void show() {
+    private void show(ShareLineOrigin origin) {
         if (activity == null || root == null || track == null) return;
         dismiss();
+        sourceOrigin = origin;
         lyricsBackground = null;
         fitCache.clear();
         codePlayed = false;
@@ -293,6 +335,13 @@ public final class LyricsShareCardController {
         root.addView(overlay, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         if (stateListener != null) stateListener.onShowingChanged(true);
+
+        if (origin != null) {
+            expectedOverlay.post(() -> {
+                if (overlay != expectedOverlay || sheetSession != expectedSession) return;
+                flyWordsIn(origin, expectedOverlay, expectedSession);
+            });
+        }
 
         BackgroundSnapshot snapshot = backgroundSnapshot;
         if (snapshot != null) {
@@ -318,9 +367,10 @@ public final class LyricsShareCardController {
         if (codeEnabled()) fetchSpotifyCode();
         if (document != null && !picked.isEmpty() && hintPasses() > 0) {
             View teaseHost = overlay;
+            long delay = origin != null ? 1150L : 650L;
             teaseHost.postDelayed(() -> {
                 if (overlay == teaseHost) teaseNextLine();
-            }, 650L);
+            }, delay);
         }
     }
 
@@ -332,6 +382,17 @@ public final class LyricsShareCardController {
         boolean wasShowing = overlay != null;
         generation++;
         sheetSession++;
+        if (flightAnimator != null) {
+            flightAnimator.removeAllListeners();
+            flightAnimator.cancel();
+            flightAnimator = null;
+        }
+        pendingHandOff = null;
+        quoteFlying = false;
+        final FlightView leavingFlight = currentFlight;
+        currentFlight = null;
+        sourceOrigin = null;
+        carouselView = null;
         if (overlay != null && overlay.getParent() instanceof ViewGroup) {
             View leaving = overlay;
             leaving.animate().alpha(0f).setDuration(180).withLayer()
@@ -339,7 +400,10 @@ public final class LyricsShareCardController {
                         if (leaving.getParent() instanceof ViewGroup) {
                             ((ViewGroup) leaving.getParent()).removeView(leaving);
                         }
+                        if (leavingFlight != null) leavingFlight.recycleBitmaps();
                     }).start();
+        } else if (leavingFlight != null) {
+            leavingFlight.recycleBitmaps();
         }
         overlay = null;
         cardHost = null;
@@ -387,9 +451,21 @@ public final class LyricsShareCardController {
         boolean wasShowing = overlay != null;
         generation++;
         sheetSession++;
+        if (flightAnimator != null) {
+            flightAnimator.removeAllListeners();
+            flightAnimator.cancel();
+            flightAnimator = null;
+        }
+        pendingHandOff = null;
+        quoteFlying = false;
+        FlightView leavingFlight = currentFlight;
+        currentFlight = null;
+        sourceOrigin = null;
+        carouselView = null;
         if (overlay != null && overlay.getParent() instanceof ViewGroup) {
             ((ViewGroup) overlay.getParent()).removeView(overlay);
         }
+        if (leavingFlight != null) leavingFlight.recycleBitmaps();
         overlay = null;
         cardHost = null;
         currentCard = null;
@@ -403,6 +479,208 @@ public final class LyricsShareCardController {
         currentRecipe = null;
         picker = null;
         if (wasShowing && stateListener != null) stateListener.onShowingChanged(false);
+    }
+
+    // ---------------------------------------------------------------- word fly-in (Spicy EX)
+
+    private void handOff(Runnable run) {
+        if (currentCard != null) run.run();
+        else pendingHandOff = run;
+    }
+
+    private void flyWordsIn(ShareLineOrigin origin, View expectedOverlay, int expectedSession) {
+        try {
+            if (!(expectedOverlay instanceof ViewGroup) || cardHost == null || cardHost.getWidth() <= 0) return;
+            if (origin.widthPx <= 0f || origin.textSizePx <= 0f) return;
+            List<String> quotes = collectQuotes(selection());
+            if (quotes.isEmpty()) return;
+            String quote = quotes.get(0);
+            if (quote == null || quote.trim().isEmpty()) return;
+
+            TextPaint srcPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+            srcPaint.setTextSize(origin.textSizePx);
+            srcPaint.setColor(origin.textColor);
+            srcPaint.setTypeface(origin.bold ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+            Paint.FontMetrics srcMetrics = srcPaint.getFontMetrics();
+            int srcWidth = Math.max(1, Math.round(origin.widthPx));
+            Layout.Alignment srcAlign = origin.alignEnd ? Layout.Alignment.ALIGN_OPPOSITE : Layout.Alignment.ALIGN_NORMAL;
+            StaticLayout from = StaticLayout.Builder.obtain(quote, 0, quote.length(), srcPaint, srcWidth)
+                    .setAlignment(srcAlign)
+                    .setIncludePad(false)
+                    .setLineSpacing(0f, 1.12f)
+                    .build();
+
+            TextBox box = lyricBox(design, textStyle, layoutCode(design) != null,
+                    ShareCardPolicy.creditText(document, false));
+            Fitted fitted = layoutLyrics(quotes, collectTranslations(selection()), box, false);
+            if (fitted.main.size() != quotes.size() || fitted.main.isEmpty()) return;
+            StaticLayout target = fitted.main.get(0);
+            float targetSize = target.getPaint().getTextSize();
+            TextPaint cardPaint = new TextPaint(target.getPaint());
+            cardPaint.setColor(box.color);
+            Paint.FontMetrics cardMetrics = cardPaint.getFontMetrics();
+
+            float cardScale = cardHost.getWidth() / (float) W;
+            float quoteTop = quoteTop(design, textStyle, box, fitted.height);
+            int[] overlayLoc = new int[2];
+            int[] cardLoc = new int[2];
+            expectedOverlay.getLocationOnScreen(overlayLoc);
+            cardHost.getLocationOnScreen(cardLoc);
+            // The card is still rising into place; aim for where it comes to rest.
+            float settle = carouselView == null ? 0f : carouselView.getTranslationY();
+
+            // Vertically center the reconstructed source layout inside the Compose line box.
+            float srcTopOffset = Math.max(0f, (origin.heightPx - from.getHeight()) / 2f);
+            float srcBaseX = origin.screenX - overlayLoc[0];
+            float srcBaseY = origin.screenY - overlayLoc[1] + srcTopOffset;
+
+            List<FlyingWord> flying = new ArrayList<>();
+            BreakIterator words = BreakIterator.getWordInstance();
+            words.setText(quote);
+            int order = 0;
+            for (int start = words.first(), end = words.next(); end != BreakIterator.DONE;
+                 start = end, end = words.next()) {
+                if (quote.substring(start, end).trim().isEmpty()) continue;
+                boolean any = false;
+                int partStart = start;
+                for (int k = start + 1; k <= end; k++) {
+                    boolean split = k == end
+                            || target.getLineForOffset(k) != target.getLineForOffset(k - 1)
+                            || from.getLineForOffset(k) != from.getLineForOffset(k - 1);
+                    if (!split) continue;
+                    String part = quote.substring(partStart, k);
+                    if (!part.trim().isEmpty()) {
+                        int srcLine = from.getLineForOffset(partStart);
+                        int dstLine = target.getLineForOffset(partStart);
+                        int srcPad = Math.max(2, Math.round(origin.textSizePx * 0.25f));
+                        int srcW = Math.max(1, Math.round(srcPaint.measureText(part)) + srcPad * 2);
+                        int srcH = Math.max(1, Math.round(srcMetrics.bottom - srcMetrics.top) + srcPad * 2);
+                        Bitmap srcBmp = Bitmap.createBitmap(srcW, srcH, Bitmap.Config.ARGB_8888);
+                        new Canvas(srcBmp).drawText(part, srcPad, srcPad - srcMetrics.top, srcPaint);
+
+                        int dstPad = Math.max(2, Math.round(targetSize * 0.25f));
+                        int dstW = Math.max(1, Math.round(cardPaint.measureText(part)) + dstPad * 2);
+                        int dstH = Math.max(1, Math.round(cardMetrics.bottom - cardMetrics.top) + dstPad * 2);
+                        Bitmap dstBmp = Bitmap.createBitmap(dstW, dstH, Bitmap.Config.ARGB_8888);
+                        new Canvas(dstBmp).drawText(part, dstPad, dstPad - cardMetrics.top, cardPaint);
+
+                        FlyingWord w = new FlyingWord();
+                        w.order = order;
+                        w.source = srcBmp;
+                        w.sourceSize = origin.textSizePx;
+                        w.sourceOriginX = srcPad;
+                        w.sourceBaseline = srcPad - srcMetrics.top;
+                        w.fromX = srcBaseX + from.getPrimaryHorizontal(partStart);
+                        w.fromBaseline = srcBaseY + from.getLineBaseline(srcLine);
+                        w.fromScreenSize = origin.textSizePx;
+
+                        w.card = dstBmp;
+                        w.cardSize = targetSize;
+                        w.cardOriginX = dstPad;
+                        w.cardBaseline = dstPad - cardMetrics.top;
+                        w.toX = cardLoc[0] - overlayLoc[0]
+                                + (box.left + target.getPrimaryHorizontal(partStart)) * cardScale;
+                        w.toBaseline = cardLoc[1] - settle - overlayLoc[1]
+                                + (quoteTop + target.getLineBaseline(dstLine)) * cardScale;
+                        w.toScreenSize = targetSize * cardScale;
+                        flying.add(w);
+                        any = true;
+                    }
+                    partStart = k;
+                }
+                if (any) order++;
+            }
+            if (flying.isEmpty()) return;
+            orderAlongTravel(flying);
+
+            FlightView flight = new FlightView(activity, flying, dp(14));
+            flight.setElevation(dp(70));
+            ((ViewGroup) expectedOverlay).addView(flight, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+            quoteFlying = true;
+            currentFlight = flight;
+            if (currentTextLayer != null) currentTextLayer.setAlpha(0f);
+
+            int n = order;
+            long stagger = n <= 1 ? 0 : Math.min(40L, 420L / (n - 1));
+            long total = FlightView.FLIGHT_MS + stagger * Math.max(0, n - 1);
+            flight.stagger = stagger;
+            ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
+            animator.setDuration(total);
+            animator.setInterpolator(new LinearInterpolator());
+            animator.addUpdateListener(a -> flight.setElapsed(a.getAnimatedFraction() * total));
+            animator.addListener(new AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(Animator animation) {
+                    if (flightAnimator == animator) flightAnimator = null;
+                    if (overlay != expectedOverlay || sheetSession != expectedSession) {
+                        if (flight.getParent() instanceof ViewGroup) {
+                            ((ViewGroup) flight.getParent()).removeView(flight);
+                        }
+                        flight.recycleBitmaps();
+                        return;
+                    }
+                    quoteFlying = false;
+                    handOff(() -> {
+                        if (currentFlight == flight) currentFlight = null;
+                        if (currentTextLayer != null) {
+                            currentTextLayer.animate().alpha(1f).setDuration(120).start();
+                        }
+                        flight.animate().alpha(0f).setStartDelay(60).setDuration(160).withEndAction(() -> {
+                            if (flight.getParent() instanceof ViewGroup) {
+                                ((ViewGroup) flight.getParent()).removeView(flight);
+                            }
+                            flight.recycleBitmaps();
+                        }).start();
+                    });
+                }
+            });
+            flightAnimator = animator;
+            animator.start();
+        } catch (Throwable error) {
+            Timber.tag(TAG).w(error, "word fly-in skipped");
+            quoteFlying = false;
+            if (currentTextLayer != null) currentTextLayer.setAlpha(1f);
+        }
+    }
+
+    private static void orderAlongTravel(List<FlyingWord> flying) {
+        float travel = 0f;
+        for (FlyingWord w : flying) travel += w.toBaseline - w.fromBaseline;
+        if (travel <= 0f) return;
+        Map<Integer, float[]> starts = new HashMap<>();
+        for (FlyingWord w : flying) {
+            float[] at = starts.get(w.order);
+            if (at == null || w.fromBaseline < at[0] - 1f
+                    || (Math.abs(w.fromBaseline - at[0]) <= 1f && w.fromX < at[1])) {
+                starts.put(w.order, new float[]{w.fromBaseline, w.fromX, w.fromScreenSize});
+            }
+        }
+        List<Integer> byHeight = new ArrayList<>(starts.keySet());
+        Collections.sort(byHeight, (a, b) -> Float.compare(starts.get(a)[0], starts.get(b)[0]));
+        Map<Integer, Integer> lineOf = new HashMap<>();
+        int line = -1;
+        float lineBaseline = Float.NaN;
+        for (int word : byHeight) {
+            float[] at = starts.get(word);
+            float tolerance = Math.max(4f, at[2] * 0.5f);
+            if (line < 0 || at[0] - lineBaseline > tolerance) {
+                line++;
+                lineBaseline = at[0];
+            }
+            lineOf.put(word, line);
+        }
+        List<Integer> words = new ArrayList<>(starts.keySet());
+        Collections.sort(words, (a, b) -> {
+            int la = lineOf.get(a);
+            int lb = lineOf.get(b);
+            if (la != lb) return Integer.compare(lb, la);
+            return Float.compare(starts.get(a)[1], starts.get(b)[1]);
+        });
+        Map<Integer, Integer> rank = new HashMap<>();
+        for (int i = 0; i < words.size(); i++) rank.put(words.get(i), i);
+        for (FlyingWord w : flying) w.order = rank.get(w.order);
     }
 
     // ---------------------------------------------------------------- gesture hint
@@ -737,6 +1015,7 @@ public final class LyricsShareCardController {
         stage.setClipChildren(false);
         stage.setClipToPadding(false);
         FrameLayout carousel = new FrameLayout(activity);
+        carouselView = carousel;
         carousel.setClipChildren(false);
         carousel.setClipToPadding(false);
         float peekOffset = cardWidthPx + dp(16);
@@ -2518,6 +2797,9 @@ public final class LyricsShareCardController {
         }
         currentCode = code;
         currentCodeView = codeView;
+        if (outgoing == null && (quoteFlying || pendingHandOff != null)) {
+            textLayer.setAlpha(0f);
+        }
         incoming.addView(textLayer, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         cardHost.addView(incoming, new FrameLayout.LayoutParams(
@@ -2527,6 +2809,11 @@ public final class LyricsShareCardController {
         currentTextLayer = textLayer;
         pieceViews = views;
         pieceData = data;
+        if (pendingHandOff != null) {
+            Runnable handOffRun = pendingHandOff;
+            pendingHandOff = null;
+            handOffRun.run();
+        }
         PathInterpolator ease = new PathInterpolator(0.2f, 0.9f, 0.2f, 1f);
         float w = cardHost.getWidth() > 0 ? cardHost.getWidth() : dp(300);
         float h = cardHost.getHeight() > 0 ? cardHost.getHeight() : dp(380);

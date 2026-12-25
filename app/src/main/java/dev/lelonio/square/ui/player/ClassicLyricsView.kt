@@ -22,7 +22,9 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -31,14 +33,22 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.lelonio.square.data.LyricLine
 import dev.lelonio.square.data.Lyrics
+import dev.lelonio.square.ui.player.sharecard.LyricsShareCardController
 import kotlin.math.abs
 
 /**
@@ -61,13 +71,17 @@ fun ClassicLyricsView(
     showTranslation: Boolean = false,
     /** Where the song is heard to be at this very moment, when that is known. */
     live: () -> Long? = { null },
-    /** A line held down, to open the lyric card studio on that line index. */
-    onShareLine: ((Int) -> Unit)? = null,
+    /** A line held down, to open the lyric card studio on that line index with its screen origin. */
+    onShareLine: ((Int, LyricsShareCardController.ShareLineOrigin?) -> Unit)? = null,
     onSeek: (Long) -> Unit,
 ) {
     val speed by dev.lelonio.square.playback.AudioEffects.speed.collectAsState()
     val positionMs = rememberSmoothPosition(position, isPlaying, lyrics, speed, live)
     val listState = remember(lyrics) { LazyListState() }
+    val hostView = LocalView.current
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val screenLoc = remember { IntArray(2) }
     // Read as a derived value, so only a change of line recomposes the list.
     val activeLine by remember(lyrics, positionMs) {
         derivedStateOf {
@@ -119,6 +133,7 @@ fun ClassicLyricsView(
                 animationSpec = tween(300),
                 label = "classicLine",
             )
+            var textCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -128,7 +143,27 @@ fun ClassicLyricsView(
                         onClick = { if (line.startTimeMs != null) onSeek(line.startTimeMs) },
                         onLongClick = onShareLine
                             ?.takeIf { line.text.isNotBlank() && line.text.trim() != "♪" }
-                            ?.let { share -> { share(index) } },
+                            ?.let { share ->
+                                {
+                                    val origin = textCoords?.takeIf { it.isAttached }?.let { coords ->
+                                        hostView.getLocationOnScreen(screenLoc)
+                                        val pos = coords.positionInWindow()
+                                        val fontPx = with(density) { 24.sp.toPx() }
+                                        val alpha = (ink.alpha * 255f).toInt().coerceIn(80, 255)
+                                        LyricsShareCardController.ShareLineOrigin(
+                                            screenLoc[0] + pos.x,
+                                            screenLoc[1] + pos.y,
+                                            coords.size.width.toFloat(),
+                                            coords.size.height.toFloat(),
+                                            fontPx,
+                                            android.graphics.Color.argb(alpha, 255, 255, 255),
+                                            true,
+                                            layoutDirection == LayoutDirection.Rtl,
+                                        )
+                                    }
+                                    share(index, origin)
+                                }
+                            },
                     )
                     .padding(horizontal = 24.dp, vertical = 2.dp),
             ) {
@@ -151,6 +186,7 @@ fun ClassicLyricsView(
                         fontWeight = FontWeight.Bold,
                     ),
                     color = if (timed) GlassInk.copy(alpha = 0.38f) else ink,
+                    modifier = Modifier.onGloballyPositioned { textCoords = it },
                 )
                 val translation = line.translation.takeIf { showTranslation && !it.isNullOrBlank() }
                 if (translation != null) {
