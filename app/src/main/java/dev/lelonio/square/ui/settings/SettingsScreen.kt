@@ -120,7 +120,6 @@ import com.adamglin.phosphoricons.regular.Pause
 import com.adamglin.phosphoricons.regular.Playlist
 import androidx.compose.foundation.layout.fillMaxHeight
 import com.adamglin.phosphoricons.regular.Trash
-import com.adamglin.phosphoricons.regular.HandHeart
 import com.adamglin.phosphoricons.regular.ChatsCircle
 import com.adamglin.phosphoricons.regular.TelegramLogo
 import com.adamglin.phosphoricons.regular.Bug
@@ -997,8 +996,8 @@ fun SettingsScreen(
                     // avatar follows whatever it is set to rather than being a
                     // copy checked in here.
                     Artwork(
-                        url = "$GITHUB_URL.png",
-                        title = GITHUB_USER,
+                        url = GITHUB_AVATAR_URL,
+                        title = DEV_NAME,
                         modifier = Modifier
                             .size(54.dp)
                             .softShadow(CircleShape, elevation = 10.dp),
@@ -1010,34 +1009,9 @@ fun SettingsScreen(
                             .weight(1f)
                             .padding(start = 14.dp),
                     ) {
-                        Text(GITHUB_USER, style = MaterialTheme.typography.titleMedium)
+                        Text(DEV_NAME, style = MaterialTheme.typography.titleMedium)
                         Text(
                             GITHUB_URL.removePrefix("https://"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = InkDim,
-                        )
-                    }
-                    Icon(
-                        PhosphorIcons.Regular.ArrowUpRight,
-                        contentDescription = null,
-                        tint = InkDim,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                RowDivider()
-                // Beside the name rather than under About: it is about the
-                // person who makes the app, not about the build.
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable { uriHandler.openUri(KOFI_URL) }
-                        .padding(horizontal = 18.dp, vertical = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.support_development), style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            KOFI_URL.removePrefix("https://"),
                             style = MaterialTheme.typography.bodySmall,
                             color = InkDim,
                         )
@@ -1064,7 +1038,7 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
-                    "Square ${BuildConfig.VERSION_NAME}",
+                    "HexaGun ${BuildConfig.VERSION_NAME}",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                 )
@@ -1104,6 +1078,20 @@ fun SettingsScreen(
         if (shown == SettingsPage.About && "help" in openGroups) groupItem("help", Group.HELP) {
             val uriHandler = LocalUriHandler.current
             Section(stringResource(R.string.help_feedback)) {
+                ActionRow(
+                    stringResource(R.string.help_discord, DISCORD_USERNAME),
+                    destructive = false,
+                    icon = PhosphorIcons.Regular.ChatsCircle,
+                ) {
+                    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Discord", DISCORD_USERNAME))
+                    android.widget.Toast.makeText(
+                        context,
+                        context.getString(R.string.help_discord_copied, DISCORD_USERNAME),
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                }
+                RowDivider()
                 ActionRow(
                     stringResource(R.string.telegram_community),
                     destructive = false,
@@ -1368,11 +1356,6 @@ private fun SettingsIndex(
         }
         }
 
-        // Six places, and a seventh tile that is not a place: it leaves the app
-        // for the Ko-fi page. Last, and in the same shape as the rest, because
-        // it is an offer rather than a setting — asking louder than that would
-        // be asking on a screen somebody opened to change something.
-        val uriHandler = LocalUriHandler.current
         val pages = SettingsPage.entries.filter { it != SettingsPage.Account }
         val rows = pages.chunked(2)
         rows.forEachIndexed { index, pair ->
@@ -1385,15 +1368,7 @@ private fun SettingsIndex(
                             .tileSpot(tiles, page.name) { openedNow.value == page },
                     ) { onOpen(page) }
                 }
-                // The support tile fills the gap a row of one would leave, and
-                // makes its own row when the pages divide evenly.
                 if (last && pair.size == 1) {
-                    SupportTile(Modifier.weight(1f).recedes(true, behind)) { uriHandler.openUri(KOFI_URL) }
-                }
-            }
-            if (last && pair.size == 2) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SupportTile(Modifier.weight(1f).recedes(true, behind)) { uriHandler.openUri(KOFI_URL) }
                     Spacer(Modifier.weight(1f))
                 }
             }
@@ -1494,7 +1469,7 @@ private fun StorageChart(timesCleared: Int) {
 @Composable
 private fun IndexFooter() {
     Text(
-        "Square ${BuildConfig.VERSION_NAME}",
+        "HexaGun ${BuildConfig.VERSION_NAME}",
         style = MaterialTheme.typography.bodySmall,
         color = InkDim,
         modifier = Modifier.arrives("caption").fillMaxWidth().padding(top = 8.dp),
@@ -1509,18 +1484,6 @@ private fun PageTile(page: SettingsPage, modifier: Modifier = Modifier, onClick:
         icon = page.icon,
         title = stringResource(page.title),
         summary = stringResource(page.summary),
-        modifier = modifier,
-        onClick = onClick,
-    )
-}
-
-/** Not a page: the one tile that leaves the app. */
-@Composable
-private fun SupportTile(modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Tile(
-        icon = PhosphorIcons.Regular.HandHeart,
-        title = stringResource(R.string.support_development),
-        summary = KOFI_URL.removePrefix("https://"),
         modifier = modifier,
         onClick = onClick,
     )
@@ -2973,9 +2936,10 @@ private val LICENCES = listOf(
     "libgcc_s, libatomic (for Soloist)" to "GPL-3.0 with GCC Runtime Library Exception",
 )
 
-private const val GITHUB_USER = "Lelonio"
-private const val GITHUB_URL = "https://github.com/Lelonio"
-private const val KOFI_URL = "https://ko-fi.com/lelonio"
+private const val DEV_NAME = "PikaBhau"
+private const val GITHUB_AVATAR_URL = "https://github.com/lullakhau.png"
+private const val GITHUB_URL = "https://github.com/lullakhau/HexaGun"
+private const val DISCORD_USERNAME = "pikabhau"
 private const val DISCUSSIONS_URL = "https://github.com/Lelonio/Square/discussions"
 private const val TELEGRAM_COMMUNITY_URL = "https://t.me/+SAOhZ4HTFpMwNDJk"
-private const val NEW_ISSUE_URL = "https://github.com/Lelonio/Square/issues/new/choose"
+private const val NEW_ISSUE_URL = "https://github.com/lullakhau/HexaGun/issues/new/choose"
