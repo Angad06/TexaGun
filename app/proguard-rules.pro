@@ -56,6 +56,14 @@
 -keepclasseswithmembernames class dev.lelonio.square.playback.Stretcher { native <methods>; }
 -keep class dev.lelonio.square.playback.Stretcher { *; }
 
+# Share-card preferences round-trip enum names through SharedPreferences via
+# Enum.valueOf(Class, String), so keep their constant names intact under R8.
+-keepclassmembers enum dev.lelonio.square.ui.player.sharecard.** {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+    <fields>;
+}
+
 # Preserve readable line numbers and stack traces in release builds
 -renamesourcefileattribute SourceFile
 -keepattributes SourceFile,LineNumberTable

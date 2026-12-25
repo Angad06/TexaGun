@@ -1656,6 +1656,8 @@ fun PlayerScreen(
                                     expandSignal = karaokeExpand,
                                     acapellaExpandSignal = acapellaExpand,
                                     alone = lyricsAlone,
+                                    auraColors = auraColors,
+                                    auraBaseColor = coverTone,
                                 )
 
                                 // Effects and the queue share the lyrics' space
@@ -3248,6 +3250,9 @@ private fun LyricsStage(
     alone: Boolean = false,
     /** For the picture a held line is sent as; see LyricCard. */
     artworkUrl: String? = null,
+    /** Live CoverAura palette and base tone for the share card's Lyrics background. */
+    auraColors: List<Color> = emptyList(),
+    auraBaseColor: Color = Color(0xFF101012),
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val shareScope = rememberCoroutineScope()
@@ -3260,13 +3265,44 @@ private fun LyricsStage(
             )
         }
     }
+    val auraColorInts = remember(auraColors) {
+        auraColors.map {
+            android.graphics.Color.argb(
+                (it.alpha * 255f).toInt().coerceIn(0, 255),
+                (it.red * 255f).toInt().coerceIn(0, 255),
+                (it.green * 255f).toInt().coerceIn(0, 255),
+                (it.blue * 255f).toInt().coerceIn(0, 255),
+            )
+        }.toIntArray()
+    }
+    val auraBaseArgb = remember(auraBaseColor) {
+        android.graphics.Color.rgb(
+            (auraBaseColor.red * 255f).toInt().coerceIn(0, 255),
+            (auraBaseColor.green * 255f).toInt().coerceIn(0, 255),
+            (auraBaseColor.blue * 255f).toInt().coerceIn(0, 255),
+        )
+    }
     var shareCardOpen by remember { androidx.compose.runtime.mutableStateOf(false) }
     androidx.compose.runtime.DisposableEffect(shareCardController) {
         shareCardController?.setStateListener { showing -> shareCardOpen = showing }
         onDispose {
+            shareCardController?.setBackgroundSnapshot(null)
             shareCardController?.setStateListener(null)
             shareCardController?.dismissImmediately()
         }
+    }
+    androidx.compose.runtime.SideEffect {
+        val snapshotColors = auraColorInts
+        val snapshotBase = auraBaseArgb
+        shareCardController?.setBackgroundSnapshot(
+            if (snapshotColors.isEmpty()) {
+                null
+            } else {
+                dev.lelonio.square.ui.player.sharecard.LyricsShareCardController.BackgroundSnapshot { w, h ->
+                    renderCoverAuraSnapshot(snapshotColors, snapshotBase, w, h)
+                }
+            },
+        )
     }
     androidx.activity.compose.BackHandler(enabled = shareCardOpen) {
         shareCardController?.handleBack()

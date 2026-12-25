@@ -229,6 +229,7 @@ development on [Ko-fi](https://ko-fi.com/lelonio).
 | [lossless.wtf](https://lossless.wtf) | n/a | Synced lyrics timed to the word, asked first on both sources. |
 | [LrcLib](https://lrclib.net) | n/a | Synced lyrics for the YouTube Music source, over its open API. |
 | [Spicy Lyrics](https://github.com/Spikerko/spicy-lyrics) | AGPL-3.0 | The lyrics animation, ported to Compose by [@donutnotnut](https://github.com/donutnotnut) in [#50](https://github.com/Lelonio/Square/discussions/50). |
+| [Spicy EX](https://github.com/amarinne/spicy-ex) | AGPL-3.0 | The lyric share card studio under [`sharecard/`](app/src/main/java/dev/lelonio/square/ui/player/sharecard/), ported and adapted for Square. |
 | [Bungee](https://github.com/kupix/bungee) | MPL-2.0 | Time stretching, fetched at build time. |
 | [liquid_glass_widgets](https://github.com/sdegenaar/liquid_glass_widgets) | MIT | The iOS 27 glass material, its shaders translated from Flutter, built on Tim Lehmann's liquid_glass_renderer. |
 | [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) | Apache-2.0 | The glass material; the catalog components are copied with their notice. |
@@ -250,7 +251,9 @@ GPL-3.0-or-later. See [LICENSE](LICENSE).
 
 The lyrics view,
 [`LyricsView.kt`](app/src/main/java/dev/lelonio/square/ui/player/LyricsView.kt),
-is ported from Spicy Lyrics and stays under AGPL-3.0, combined with the rest as
+is ported from Spicy Lyrics, and the lyric share card studio under
+[`sharecard/`](app/src/main/java/dev/lelonio/square/ui/player/sharecard/) is
+ported from Spicy EX. Both stay under AGPL-3.0, combined with the rest as
 section 13 of both licences allows.
 
 ## Star History

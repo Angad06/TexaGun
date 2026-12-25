@@ -222,3 +222,184 @@ private val BEAM = floatArrayOf(2f, 3f)
 private val CAUSTIC = floatArrayOf(3f, 2f, 4f)
 
 private const val TAU = (2 * Math.PI).toFloat()
+
+/**
+ * Renders a static frame of [CoverAura] on the CPU for the lyric share-card studio.
+ *
+ * Uses the same radial bed, tilted beams, and caustics as [CoverAura], painted at
+ * low resolution and softly blurred before scaling up so it runs fast off the UI
+ * thread on every Android version (API 26+).
+ */
+internal fun renderCoverAuraSnapshot(
+    colors: IntArray,
+    baseColor: Int,
+    width: Int,
+    height: Int,
+    phase: Float = (System.currentTimeMillis() % CYCLE_MS).toFloat() / CYCLE_MS.toFloat(),
+): android.graphics.Bitmap? {
+    if (colors.isEmpty() || width <= 0 || height <= 0) return null
+
+    val sw = 180
+    val sh = (sw * height.toFloat() / width.toFloat()).toInt().coerceAtLeast(1)
+    val small = android.graphics.Bitmap.createBitmap(sw, sh, android.graphics.Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(small)
+    val wf = sw.toFloat()
+    val hf = sh.toFloat()
+    val maxDim = maxOf(wf, hf)
+    val minDim = minOf(wf, hf)
+    val turn = phase * TAU
+
+    // Solid dark bed matching the player screen underneath CoverAura.
+    canvas.drawColor(android.graphics.Color.rgb(
+        android.graphics.Color.red(baseColor),
+        android.graphics.Color.green(baseColor),
+        android.graphics.Color.blue(baseColor),
+    ))
+
+    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+
+    fun withAlpha(color: Int, alpha: Float): Int = android.graphics.Color.argb(
+        (alpha.coerceIn(0f, 1f) * 255f).toInt(),
+        android.graphics.Color.red(color),
+        android.graphics.Color.green(color),
+        android.graphics.Color.blue(color),
+    )
+
+    // Bed: three wide radial washes.
+    repeat(3) { index ->
+        val color = colors[index % colors.size]
+        val angle = turn * DRIFT[index] + index * (TAU / 3f)
+        val cx = wf * (0.5f + 0.34f * cos(angle))
+        val cy = hf * (0.42f + 0.30f * sin(angle * 2f))
+        val radius = maxDim * 0.62f
+        paint.shader = android.graphics.RadialGradient(
+            cx, cy, radius,
+            withAlpha(color, 0.50f),
+            android.graphics.Color.TRANSPARENT,
+            android.graphics.Shader.TileMode.CLAMP,
+        )
+        canvas.drawCircle(cx, cy, radius, paint)
+    }
+
+    // Beams: tilted bands with one soft side and one cliff edge.
+    val span = maxDim * 2f
+    val beamWidth = minDim * 0.42f
+    repeat(2) { index ->
+        val color = colors[(index + 1) % colors.size]
+        val angle = turn * BEAM[index] + index * 1.7f
+        val offset = 0.5f + 0.42f * sin(angle * 0.5f + index)
+        val x = -span / 4f + span * offset
+        val deg = 20f * sin(angle) + index * 40f - 20f
+        canvas.save()
+        canvas.rotate(deg, wf / 2f, hf / 2f)
+        paint.shader = android.graphics.LinearGradient(
+            x, 0f, x + beamWidth, 0f,
+            intArrayOf(
+                android.graphics.Color.TRANSPARENT,
+                withAlpha(color, 0.26f),
+                withAlpha(color, 0.44f),
+                withAlpha(color, 0.06f),
+                android.graphics.Color.TRANSPARENT,
+            ),
+            floatArrayOf(0f, 0.62f, 0.88f, 0.92f, 1f),
+            android.graphics.Shader.TileMode.CLAMP,
+        )
+        canvas.drawRect(x, -span / 2f, x + beamWidth, span, paint)
+        canvas.restore()
+    }
+
+    // Caustics: small bright highlights.
+    repeat(3) { index ->
+        val color = colors[(index + 2) % colors.size]
+        val angle = turn * CAUSTIC[index] + index * 2.1f
+        val cx = wf * (0.5f + 0.40f * sin(angle))
+        val cy = hf * (0.45f + 0.34f * cos(angle * 2f))
+        val radius = minDim * 0.10f
+        paint.shader = android.graphics.RadialGradient(
+            cx, cy, radius,
+            intArrayOf(
+                android.graphics.Color.argb(77, 255, 255, 255),
+                withAlpha(color, 0.40f),
+                android.graphics.Color.TRANSPARENT,
+            ),
+            floatArrayOf(0f, 0.5f, 1f),
+            android.graphics.Shader.TileMode.CLAMP,
+        )
+        canvas.drawCircle(cx, cy, radius, paint)
+    }
+
+    softBoxBlur(small, radius = 10, passes = 3)
+
+    val out = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
+    val outCanvas = android.graphics.Canvas(out)
+    outCanvas.drawBitmap(
+        small,
+        null,
+        android.graphics.Rect(0, 0, width, height),
+        android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG),
+    )
+    small.recycle()
+    return out
+}
+
+/** Fast separable box blur approximated over [passes] passes in-place on an ARGB_8888 bitmap. */
+private fun softBoxBlur(bitmap: android.graphics.Bitmap, radius: Int, passes: Int) {
+    val w = bitmap.width
+    val h = bitmap.height
+    if (w <= 1 || h <= 1 || radius <= 0) return
+    val src = IntArray(w * h)
+    val tmp = IntArray(w * h)
+    bitmap.getPixels(src, 0, w, 0, 0, w, h)
+    val div = radius * 2 + 1
+
+    repeat(passes) {
+        // Horizontal pass
+        for (y in 0 until h) {
+            val row = y * w
+            var rSum = 0
+            var gSum = 0
+            var bSum = 0
+            for (dx in -radius..radius) {
+                val p = src[row + dx.coerceIn(0, w - 1)]
+                rSum += (p shr 16) and 0xFF
+                gSum += (p shr 8) and 0xFF
+                bSum += p and 0xFF
+            }
+            for (x in 0 until w) {
+                tmp[row + x] = (0xFF shl 24) or
+                    ((rSum / div) shl 16) or
+                    ((gSum / div) shl 8) or
+                    (bSum / div)
+                val add = src[row + (x + radius + 1).coerceAtMost(w - 1)]
+                val rem = src[row + (x - radius).coerceAtLeast(0)]
+                rSum += ((add shr 16) and 0xFF) - ((rem shr 16) and 0xFF)
+                gSum += ((add shr 8) and 0xFF) - ((rem shr 8) and 0xFF)
+                bSum += (add and 0xFF) - (rem and 0xFF)
+            }
+        }
+        // Vertical pass
+        for (x in 0 until w) {
+            var rSum = 0
+            var gSum = 0
+            var bSum = 0
+            for (dy in -radius..radius) {
+                val p = tmp[dy.coerceIn(0, h - 1) * w + x]
+                rSum += (p shr 16) and 0xFF
+                gSum += (p shr 8) and 0xFF
+                bSum += p and 0xFF
+            }
+            for (y in 0 until h) {
+                src[y * w + x] = (0xFF shl 24) or
+                    ((rSum / div) shl 16) or
+                    ((gSum / div) shl 8) or
+                    (bSum / div)
+                val add = tmp[(y + radius + 1).coerceAtMost(h - 1) * w + x]
+                val rem = tmp[(y - radius).coerceAtLeast(0) * w + x]
+                rSum += ((add shr 16) and 0xFF) - ((rem shr 16) and 0xFF)
+                gSum += ((add shr 8) and 0xFF) - ((rem shr 8) and 0xFF)
+                bSum += (add and 0xFF) - (rem and 0xFF)
+            }
+        }
+    }
+    bitmap.setPixels(src, 0, w, 0, 0, w, h)
+}
