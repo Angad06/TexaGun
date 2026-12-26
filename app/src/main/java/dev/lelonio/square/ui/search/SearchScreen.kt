@@ -153,6 +153,11 @@ fun SearchScreen(
         }
     }
 
+    val historySongs = remember(history) { history.mapNotNull { it.track } }
+    val historySongIndex = remember(historySongs) {
+        historySongs.withIndex().associate { (i, t) -> t.uri to i }
+    }
+
     LazyColumn(
         Modifier.fillMaxSize(),
         state = listState,
