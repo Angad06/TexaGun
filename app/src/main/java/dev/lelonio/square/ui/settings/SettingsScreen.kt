@@ -121,9 +121,11 @@ import com.adamglin.phosphoricons.regular.Pause
 import com.adamglin.phosphoricons.regular.Playlist
 import androidx.compose.foundation.layout.fillMaxHeight
 import com.adamglin.phosphoricons.regular.Trash
+import com.adamglin.phosphoricons.regular.ListBullets
 import com.adamglin.phosphoricons.regular.ChatsCircle
 import com.adamglin.phosphoricons.regular.TelegramLogo
 import com.adamglin.phosphoricons.regular.Bug
+import androidx.compose.ui.res.vectorResource
 import dev.lelonio.square.R
 import dev.lelonio.square.data.AppLanguages
 import dev.lelonio.square.backend.BackendId
@@ -932,6 +934,14 @@ fun SettingsScreen(
 
         if (shown == SettingsPage.App && "home_logo" in openGroups) groupEnd(Group.HOME_LOGO)
 
+        if (shown == SettingsPage.App) groupHeading(Group.HOME_LAYOUT, open = "home_layout" in openGroups) { toggleGroup("home_layout") }
+
+        if (shown == SettingsPage.App && "home_layout" in openGroups) groupItem("home_layout", Group.HOME_LAYOUT) {
+            HomeLayoutSettingsSection()
+        }
+
+        if (shown == SettingsPage.App && "home_layout" in openGroups) groupEnd(Group.HOME_LAYOUT)
+
         if (shown == SettingsPage.App) groupHeading(Group.SYSTEM, open = "system" in openGroups) { toggleGroup("system") }
 
         if (shown == SettingsPage.App && "system" in openGroups) groupItem("system", Group.SYSTEM) {
@@ -1106,6 +1116,12 @@ fun SettingsScreen(
                     destructive = false,
                     icon = PhosphorIcons.Regular.TelegramLogo,
                 ) { uriHandler.openUri(TELEGRAM_COMMUNITY_URL) }
+                RowDivider()
+                ActionRow(
+                    stringResource(R.string.help_instagram, INSTAGRAM_USERNAME),
+                    destructive = false,
+                    icon = ImageVector.vectorResource(R.drawable.ic_instagram),
+                ) { uriHandler.openUri(INSTAGRAM_URL) }
                 RowDivider()
                 ActionRow(
                     stringResource(R.string.help_discussions),
@@ -2628,6 +2644,7 @@ private enum class Group(@StringRes val title: Int, @StringRes val summary: Int,
     ANIMATIONS(R.string.settings_group_animations, R.string.settings_group_animations_summary, PhosphorIcons.Regular.PlayCircle),
     WIDGETS(R.string.settings_group_widgets, R.string.settings_group_widgets_summary, PhosphorIcons.Regular.SquaresFour),
     HOME_LOGO(R.string.settings_group_home_logo, R.string.settings_group_home_logo_summary, PhosphorIcons.Regular.Cursor),
+    HOME_LAYOUT(R.string.settings_group_home_layout, R.string.settings_group_home_layout_summary, PhosphorIcons.Regular.ListBullets),
     SYSTEM(R.string.page_app_system, R.string.settings_group_system_summary, PhosphorIcons.Regular.GearSix),
     ABOUT(R.string.about, R.string.settings_group_about_summary, PhosphorIcons.Regular.Info),
     HELP(R.string.help_feedback, R.string.settings_group_help_summary, PhosphorIcons.Regular.Lifebuoy),
@@ -2954,4 +2971,6 @@ private const val TELEGRAM_USERNAME = "pikabhau"
 private const val TELEGRAM_URL = "https://t.me/pikabhau"
 private const val DISCUSSIONS_URL = "https://github.com/lullakhau/HexaGun/discussions"
 private const val TELEGRAM_COMMUNITY_URL = "https://t.me/+SAOhZ4HTFpMwNDJk"
+private const val INSTAGRAM_USERNAME = "angravated"
+private const val INSTAGRAM_URL = "https://www.instagram.com/angravated"
 private const val NEW_ISSUE_URL = "https://github.com/lullakhau/HexaGun/issues/new/choose"

@@ -460,6 +460,66 @@ class PreferencesStore(context: Context) {
             .apply()
     }
 
+    /** Reorderable sections shown on the Home screen. */
+    enum class HomeSection {
+        PLAY_AGAIN,
+        SHELVES,
+        ON_REPEAT,
+        JUMP_BACK_IN,
+        YOUR_PLAYLISTS,
+        NEW_RELEASES,
+        FROM_YOUR_ARTISTS,
+        TOP_ARTISTS,
+        ALL_TIME_FAVOURITES;
+
+        companion object {
+            val DEFAULT_ORDER: List<HomeSection> = listOf(
+                PLAY_AGAIN,
+                SHELVES,
+                ON_REPEAT,
+                JUMP_BACK_IN,
+                YOUR_PLAYLISTS,
+                NEW_RELEASES,
+                FROM_YOUR_ARTISTS,
+                TOP_ARTISTS,
+                ALL_TIME_FAVOURITES,
+            )
+
+            fun parse(raw: String?): List<HomeSection> {
+                if (raw.isNullOrBlank()) return DEFAULT_ORDER
+                val parsed = raw.split(',')
+                    .mapNotNull { token -> entries.firstOrNull { it.name == token.trim() } }
+                    .distinct()
+                val missing = DEFAULT_ORDER.filter { it !in parsed }
+                return parsed + missing
+            }
+        }
+    }
+
+    private val _homeSectionOrder = MutableStateFlow(
+        HomeSection.parse(prefs.getString(KEY_HOME_SECTION_ORDER, null)),
+    )
+    val homeSectionOrder: StateFlow<List<HomeSection>> = _homeSectionOrder.asStateFlow()
+
+    fun setHomeSectionOrder(order: List<HomeSection>) {
+        val normalized = (order.distinct() + HomeSection.DEFAULT_ORDER.filter { it !in order })
+        _homeSectionOrder.value = normalized
+        prefs.edit().putString(KEY_HOME_SECTION_ORDER, normalized.joinToString(",") { it.name }).apply()
+    }
+
+    fun moveHomeSection(section: HomeSection, delta: Int) {
+        val current = _homeSectionOrder.value.toMutableList()
+        val from = current.indexOf(section)
+        if (from == -1) return
+        val to = (from + delta).coerceIn(0, current.lastIndex)
+        if (to == from) return
+        current.removeAt(from)
+        current.add(to, section)
+        setHomeSectionOrder(current)
+    }
+
+    fun resetHomeSectionOrder() = setHomeSectionOrder(HomeSection.DEFAULT_ORDER)
+
     /** How YouTube Music's sound is chosen; see [youtubeQuality]. */
     enum class YouTubeQuality { AUTO, HIGH, LOW }
 
@@ -856,6 +916,7 @@ class PreferencesStore(context: Context) {
         const val KEY_HOME_LOGO_ACTION = "home_logo_tap6_action"
         const val KEY_HOME_LOGO_PLAYLIST_URI = "home_logo_tap6_playlist_uri"
         const val KEY_HOME_LOGO_PLAYLIST_NAME = "home_logo_tap6_playlist_name"
+        const val KEY_HOME_SECTION_ORDER = "home_section_order"
         const val KEY_PURE_BLACK = "pure_black"
         const val KEY_SERIF_ARTIST_NAMES = "serif_artist_names"
         const val KEY_LYRICS_FOLDER = "lyrics_folder"

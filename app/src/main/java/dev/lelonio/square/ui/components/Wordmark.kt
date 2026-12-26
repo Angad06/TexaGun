@@ -2,6 +2,7 @@ package dev.lelonio.square.ui.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -114,12 +116,24 @@ fun AppLockup(
      */
     plate: dev.lelonio.square.ui.glass.backdrop.Backdrop? = null,
     iconModifier: Modifier = Modifier,
+    onIconClick: (() -> Unit)? = null,
 ) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         if (plate == null) {
-            AppGlyph(iconSize, modifier = iconModifier)
+            AppGlyph(
+                iconSize,
+                modifier = if (onIconClick != null) {
+                    iconModifier.clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null,
+                        onClick = onIconClick,
+                    )
+                } else {
+                    iconModifier
+                },
+            )
         } else {
-            AppPlate(iconSize, plate, modifier = iconModifier)
+            AppPlate(iconSize, plate, modifier = iconModifier, onClick = onIconClick)
         }
         Spacer(Modifier.width(iconSize * 0.32f))
         SquareWordmark(nameHeight)
@@ -148,15 +162,16 @@ fun AppPlate(
     size: Dp,
     backdrop: dev.lelonio.square.ui.glass.backdrop.Backdrop,
     modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
 ) {
     val accent = dev.lelonio.square.ui.theme.SlidingAccent
     // The iOS 27 glass, its own edge and light, over the artwork behind the
     // page: that layer stands still while the page scrolls, so the pane is
     // not taken again on every frame of it.
     dev.lelonio.square.ui.glass.LiquidButton(
-        onClick = {},
+        onClick = onClick ?: {},
         backdrop = backdrop,
-        isInteractive = false,
+        isInteractive = onClick != null,
         modifier = modifier.size(size),
         contentHeight = size,
         contentPadding = 0.dp,

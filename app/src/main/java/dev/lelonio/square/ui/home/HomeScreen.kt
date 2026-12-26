@@ -27,11 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -212,9 +208,15 @@ fun HomeScreen(
     onWantWrapped: () -> Unit = {},
     /** An episode tile: played, not opened. */
     onPlayEpisode: (CatalogPlaylist, String) -> Unit = { _, _ -> },
-    /** Fired when the user taps the HexaGun logo 6 times quickly on Home. */
+    /** Fired when the user taps the round HexaGun logo icon on Home. */
     onHomeLogoTap6: () -> Unit = {},
 ) {
+    val homeContext = androidx.compose.ui.platform.LocalContext.current
+    val homePrefs = remember(homeContext) {
+        (homeContext.applicationContext as dev.lelonio.square.SquareApplication).preferences
+    }
+    val homeSectionOrder by homePrefs.homeSectionOrder.collectAsStateWithLifecycle()
+
     if (youtubeMode) {
         YouTubeHome(
             contentPadding = contentPadding,
@@ -236,6 +238,7 @@ fun HomeScreen(
             signedIn = youtubeSignedIn,
             onSignIn = onYouTubeSignIn,
             onHomeLogoTap6 = onHomeLogoTap6,
+            sectionOrder = homeSectionOrder,
         )
         return
     }
@@ -511,9 +514,13 @@ fun HomeScreen(
                 // API round trip a second or two behind, and without a
                 // placeholder the page arrived in two halves and shifted under
                 // whatever was being read.
-                run {
+                var hasRenderedSection = false
+                fun nextHeadingTop(): Dp = if (!hasRenderedSection) { hasRenderedSection = true; 12.dp } else 30.dp
+
+                fun emitShelves() {
                     // The Wrapped's own door, above its shelves.
                     if (filter == Feed.WRAPPED && wrapped.isNotEmpty()) {
+                        hasRenderedSection = true
                         item(key = "wrapped-hero") {
                             dev.lelonio.square.ui.components.Piece {
                                 WrappedHero(
@@ -535,6 +542,7 @@ fun HomeScreen(
                         ((shelvesLoading && filter == Feed.ALL) || (podcastsLoading && filter == Feed.PODCASTS) ||
                             (wrappedLoading && filter == Feed.WRAPPED))
                     ) {
+                        hasRenderedSection = true
                         items(SHELF_OUTLINES, key = { "shelf-outline-$it" }, contentType = { "skeleton" }) {
                             Box(Modifier.animateItem(fadeInSpec = null, placementSpec = null, fadeOutSpec = tween(200))) {
                                 SkeletonSection(tileWidth = 152.dp, tileHeight = 152.dp)
@@ -549,11 +557,10 @@ fun HomeScreen(
                     // Keyed by place as well as title: Spotify can send two rows
                     // with the same title, and a key used twice crashes the list.
                     visible.forEachIndexed { index, shelf ->
+                        val headingTop = nextHeadingTop()
                         item(key = "shelf-heading-$index-${shelf.title}", contentType = "shelf") {
                             Box(Modifier.animateItem(fadeInSpec = landing, placementSpec = null, fadeOutSpec = null)) {
-                                // The first sits just under the chips, which
-                                // carry the header's margin already.
-                                Heading(shelf.title, top = if (index == 0) 12.dp else 30.dp)
+                                Heading(shelf.title, top = headingTop)
                             }
                         }
                         item(key = "shelf-$index-${shelf.title}", contentType = "shelf") {
@@ -572,139 +579,151 @@ fun HomeScreen(
                     }
                 }
 
-                if (showForYou && feed.topTracks.isEmpty() && feed.loading) {
-                    item(contentType = "skeleton") {
-                        SkeletonSection(tileWidth = 152.dp, tileHeight = 152.dp)
-                    }
-                }
-
-                if (showForYou && feed.topTracks.isNotEmpty()) {
-                    item(contentType = Feed.FOR_YOU.name) { Heading(stringResource(R.string.on_repeat)) }
-                    item(contentType = Feed.FOR_YOU.name) {
-                        TrackRow(feed.topTracks) { index ->
-                            onPlayFeed(feed.topTracks, index, onRepeatLabel)
-                        }
-                    }
-                }
-
-                if (showForYou && feed.jumpBackIn.isEmpty() && feed.loading) {
-                    item(contentType = "skeleton") {
-                        SkeletonSection(tileWidth = 152.dp, tileHeight = 152.dp)
-                    }
-                }
-
-                if (showForYou && feed.jumpBackIn.isNotEmpty()) {
-                    item(contentType = Feed.FOR_YOU.name) { Heading(stringResource(R.string.jump_back_in)) }
-                    item(contentType = Feed.FOR_YOU.name) {
-                        Carousel(feed.jumpBackIn, key = { it.uri }) { item ->
-                            FeedTile(item) { onOpenItem(item) }
-                        }
-                    }
-                }
-
-                if (showLibrary) {
-                    item(contentType = "library") { Heading(stringResource(R.string.your_playlists)) }
-                    item(contentType = "library") {
-                        Carousel(
-                            playlists.take(if (showLibrary) LIBRARY_SIZE else CAROUSEL_SIZE),
-                            key = { it.uri },
-                        ) { playlist ->
-                            PlaylistTile(playlist) { onOpenPlaylist(playlist) }
-                        }
-                    }
-                }
-
-                if (showReleases && feed.newReleases.isEmpty() && feed.loading) {
-                    item(contentType = "skeleton") {
-                        SkeletonSection(tileWidth = 0.dp, tileHeight = 200.dp, card = true)
-                    }
-                }
-
-                if (showReleases && feed.newReleases.isNotEmpty()) {
-                    item(contentType = "releases") { Heading(stringResource(R.string.feed_releases)) }
-                    // Cards rather than another row of thumbnails. A carousel
-                    // says "here is a list, pick one"; this is meant to be
-                    // looked at, so each release gets the width of the page and
-                    // the cover carries it.
-                    items(
-                        feed.newReleases.distinctBy { it.uri }.take(FEED_SIZE),
-                        key = { it.uri },
-                        contentType = { "releases" },
-                    ) { item ->
-                        Piece { FeedCard(item) { onOpenItem(item) } }
-                    }
-                }
-
-                // Novità, but only from artists the account listens to. Sits
-                // under the catalogue-wide releases on purpose: it is the
-                // narrower of the two and the one worth reaching first.
-                if ((showReleases || showForYou) && feed.fromYourArtists.isNotEmpty()) {
-                    item(contentType = Feed.FOR_YOU.name) { Heading(stringResource(R.string.new_from_your_artists)) }
-                    item(contentType = Feed.FOR_YOU.name) {
-                        Carousel(feed.fromYourArtists, key = { it.uri }) { item ->
-                            FeedTile(item) { onOpenItem(item) }
-                        }
-                    }
-                }
-
-                if (showArtists && feed.topArtists.isEmpty() && feed.loading) {
-                    item(contentType = "skeleton") {
-                        SkeletonSection(tileWidth = 120.dp, tileHeight = 120.dp, round = true)
-                    }
-                }
-
-                if (showArtists && feed.topArtists.isNotEmpty()) {
-                    item(contentType = Feed.ARTISTS.name) { Heading(stringResource(R.string.listening_artists)) }
-                    // A grid rather than a carousel. A row shows three artists
-                    // and hides the rest behind a sideways scroll nobody makes
-                    // twice; the same list down the page is read at a glance.
-                    // Rows of a list rather than a nested grid, which cannot go
-                    // inside a scrolling column without being given a height.
-                    items(
-                        feed.topArtists.chunked(ARTIST_COLUMNS),
-                        key = { row -> row.first().uri },
-                        contentType = { Feed.ARTISTS.name },
-                    ) { row ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            row.forEach { artist ->
-                                ArtistCell(artist, Modifier.weight(1f)) { onOpenItem(artist) }
+                if (filter != Feed.ALL) {
+                    emitShelves()
+                } else {
+                    homeSectionOrder.forEach { section ->
+                        when (section) {
+                            dev.lelonio.square.data.PreferencesStore.HomeSection.SHELVES -> emitShelves()
+                            dev.lelonio.square.data.PreferencesStore.HomeSection.PLAY_AGAIN -> {
+                                if (recent.isNotEmpty()) {
+                                    val headingTop = nextHeadingTop()
+                                    item(key = "play-again-head", contentType = "library") {
+                                        Heading(stringResource(R.string.play_again), top = headingTop)
+                                    }
+                                    item(key = "play-again-row", contentType = "library") {
+                                        LazyRow(
+                                            contentPadding = PaddingValues(horizontal = 20.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            modifier = Modifier.padding(top = 14.dp),
+                                        ) {
+                                            itemsIndexed(recent, key = { _, track -> track.uri }) { index, track ->
+                                                TrackTile(track) { onPlayRecent(recent, index) }
+                                            }
+                                        }
+                                    }
+                                }
                             }
-                            // The last row keeps the others\' spacing instead of
-                            // stretching two artists across the page.
-                            repeat(ARTIST_COLUMNS - row.size) {
-                                Spacer(Modifier.weight(1f))
+                            dev.lelonio.square.data.PreferencesStore.HomeSection.ON_REPEAT -> {
+                                if (showForYou && feed.topTracks.isEmpty() && feed.loading) {
+                                    hasRenderedSection = true
+                                    item(contentType = "skeleton") {
+                                        SkeletonSection(tileWidth = 152.dp, tileHeight = 152.dp)
+                                    }
+                                }
+                                if (showForYou && feed.topTracks.isNotEmpty()) {
+                                    val headingTop = nextHeadingTop()
+                                    item(contentType = Feed.FOR_YOU.name) { Heading(stringResource(R.string.on_repeat), top = headingTop) }
+                                    item(contentType = Feed.FOR_YOU.name) {
+                                        TrackRow(feed.topTracks) { index ->
+                                            onPlayFeed(feed.topTracks, index, onRepeatLabel)
+                                        }
+                                    }
+                                }
                             }
-                        }
-                    }
-                }
-
-                if (recent.isNotEmpty() && filter == Feed.ALL) {
-                    item(contentType = "library") { Heading(stringResource(R.string.play_again)) }
-                    item(contentType = "library") {
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 20.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.padding(top = 14.dp),
-                        ) {
-                            itemsIndexed(recent, key = { _, track -> track.uri }) { index, track ->
-                                TrackTile(track) { onPlayRecent(recent, index) }
+                            dev.lelonio.square.data.PreferencesStore.HomeSection.JUMP_BACK_IN -> {
+                                if (showForYou && feed.jumpBackIn.isEmpty() && feed.loading) {
+                                    hasRenderedSection = true
+                                    item(contentType = "skeleton") {
+                                        SkeletonSection(tileWidth = 152.dp, tileHeight = 152.dp)
+                                    }
+                                }
+                                if (showForYou && feed.jumpBackIn.isNotEmpty()) {
+                                    val headingTop = nextHeadingTop()
+                                    item(contentType = Feed.FOR_YOU.name) { Heading(stringResource(R.string.jump_back_in), top = headingTop) }
+                                    item(contentType = Feed.FOR_YOU.name) {
+                                        Carousel(feed.jumpBackIn, key = { it.uri }) { item ->
+                                            FeedTile(item) { onOpenItem(item) }
+                                        }
+                                    }
+                                }
                             }
-                        }
-                    }
-                }
-
-                // Last, because it is the least of a surprise: everything above
-                // changes month to month, this is the account's own constants.
-                if (showForYou && feed.allTimeTracks.isNotEmpty()) {
-                    item(contentType = Feed.FOR_YOU.name) { Heading(stringResource(R.string.all_time_favourites)) }
-                    item(contentType = Feed.FOR_YOU.name) {
-                        TrackRow(feed.allTimeTracks) { index ->
-                            onPlayFeed(feed.allTimeTracks, index, classicsLabel)
+                            dev.lelonio.square.data.PreferencesStore.HomeSection.YOUR_PLAYLISTS -> {
+                                if (showLibrary) {
+                                    val headingTop = nextHeadingTop()
+                                    item(contentType = "library") { Heading(stringResource(R.string.your_playlists), top = headingTop) }
+                                    item(contentType = "library") {
+                                        Carousel(
+                                            playlists.take(if (showLibrary) LIBRARY_SIZE else CAROUSEL_SIZE),
+                                            key = { it.uri },
+                                        ) { playlist ->
+                                            PlaylistTile(playlist) { onOpenPlaylist(playlist) }
+                                        }
+                                    }
+                                }
+                            }
+                            dev.lelonio.square.data.PreferencesStore.HomeSection.NEW_RELEASES -> {
+                                if (showReleases && feed.newReleases.isEmpty() && feed.loading) {
+                                    hasRenderedSection = true
+                                    item(contentType = "skeleton") {
+                                        SkeletonSection(tileWidth = 0.dp, tileHeight = 200.dp, card = true)
+                                    }
+                                }
+                                if (showReleases && feed.newReleases.isNotEmpty()) {
+                                    val headingTop = nextHeadingTop()
+                                    item(contentType = "releases") { Heading(stringResource(R.string.feed_releases), top = headingTop) }
+                                    items(
+                                        feed.newReleases.distinctBy { it.uri }.take(FEED_SIZE),
+                                        key = { it.uri },
+                                        contentType = { "releases" },
+                                    ) { item ->
+                                        Piece { FeedCard(item) { onOpenItem(item) } }
+                                    }
+                                }
+                            }
+                            dev.lelonio.square.data.PreferencesStore.HomeSection.FROM_YOUR_ARTISTS -> {
+                                if ((showReleases || showForYou) && feed.fromYourArtists.isNotEmpty()) {
+                                    val headingTop = nextHeadingTop()
+                                    item(contentType = Feed.FOR_YOU.name) { Heading(stringResource(R.string.new_from_your_artists), top = headingTop) }
+                                    item(contentType = Feed.FOR_YOU.name) {
+                                        Carousel(feed.fromYourArtists, key = { it.uri }) { item ->
+                                            FeedTile(item) { onOpenItem(item) }
+                                        }
+                                    }
+                                }
+                            }
+                            dev.lelonio.square.data.PreferencesStore.HomeSection.TOP_ARTISTS -> {
+                                if (showArtists && feed.topArtists.isEmpty() && feed.loading) {
+                                    hasRenderedSection = true
+                                    item(contentType = "skeleton") {
+                                        SkeletonSection(tileWidth = 120.dp, tileHeight = 120.dp, round = true)
+                                    }
+                                }
+                                if (showArtists && feed.topArtists.isNotEmpty()) {
+                                    val headingTop = nextHeadingTop()
+                                    item(contentType = Feed.ARTISTS.name) { Heading(stringResource(R.string.listening_artists), top = headingTop) }
+                                    items(
+                                        feed.topArtists.chunked(ARTIST_COLUMNS),
+                                        key = { row -> row.first().uri },
+                                        contentType = { Feed.ARTISTS.name },
+                                    ) { row ->
+                                        Row(
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 20.dp, vertical = 8.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            row.forEach { artist ->
+                                                ArtistCell(artist, Modifier.weight(1f)) { onOpenItem(artist) }
+                                            }
+                                            repeat(ARTIST_COLUMNS - row.size) {
+                                                Spacer(Modifier.weight(1f))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            dev.lelonio.square.data.PreferencesStore.HomeSection.ALL_TIME_FAVOURITES -> {
+                                if (showForYou && feed.allTimeTracks.isNotEmpty()) {
+                                    val headingTop = nextHeadingTop()
+                                    item(contentType = Feed.FOR_YOU.name) { Heading(stringResource(R.string.all_time_favourites), top = headingTop) }
+                                    item(contentType = Feed.FOR_YOU.name) {
+                                        TrackRow(feed.allTimeTracks) { index ->
+                                            onPlayFeed(feed.allTimeTracks, index, classicsLabel)
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -868,12 +887,15 @@ private fun Header(
                 // collapses rather than leaving, because a bar with nothing in
                 // it says nothing about where you are.
                 val logoHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
-                val latestHold by androidx.compose.runtime.rememberUpdatedState(onHomeLogoTap6)
-                var logoHolding by remember { mutableStateOf(false) }
-                val logoScale by androidx.compose.animation.core.animateFloatAsState(
-                    targetValue = if (logoHolding) 0.90f else 1f,
-                    animationSpec = androidx.compose.animation.core.tween(if (logoHolding) 250 else 180),
-                    label = "logoHoldScale",
+                val latestTap by androidx.compose.runtime.rememberUpdatedState(onHomeLogoTap6)
+                var logoSpinTurns by remember { mutableStateOf(0) }
+                val logoRotation by androidx.compose.animation.core.animateFloatAsState(
+                    targetValue = logoSpinTurns * 360f,
+                    animationSpec = androidx.compose.animation.core.tween(
+                        durationMillis = 560,
+                        easing = androidx.compose.animation.core.FastOutSlowInEasing,
+                    ),
+                    label = "logoTapSpin",
                 )
                 AppLockup(
                     // Larger than the bare mark was: the glass around it is
@@ -882,53 +904,16 @@ private fun Header(
                     iconSize = 44.dp,
                     nameHeight = 22.dp,
                     plate = backdrop,
-                    iconModifier = Modifier
-                        .graphicsLayer {
-                            scaleX = logoScale
-                            scaleY = logoScale
-                        }
-                        .pointerInput(Unit) {
-                            awaitEachGesture {
-                                val down = awaitFirstDown(
-                                    requireUnconsumed = false,
-                                    pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial,
-                                )
-                                logoHolding = true
-                                val startMs = android.os.SystemClock.elapsedRealtime()
-                                val slop = viewConfiguration.touchSlop
-                                var triggered = false
-                                try {
-                                    while (true) {
-                                        val remaining = (3_000L - (android.os.SystemClock.elapsedRealtime() - startMs)).coerceAtLeast(0L)
-                                        if (remaining == 0L) {
-                                            triggered = true
-                                            break
-                                        }
-                                        val event = withTimeoutOrNull(remaining) {
-                                            awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
-                                        }
-                                        if (event == null) {
-                                            triggered = true
-                                            break
-                                        }
-                                        val change = event.changes.firstOrNull { it.id == down.id }
-                                        if (change == null || !change.pressed) break
-                                        val dx = change.position.x - down.position.x
-                                        val dy = change.position.y - down.position.y
-                                        if (dx * dx + dy * dy > slop * slop) break
-                                    }
-                                    if (triggered) {
-                                        logoHaptics.performHapticFeedback(
-                                            androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress,
-                                        )
-                                        latestHold()
-                                        waitForUpOrCancellation(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
-                                    }
-                                } finally {
-                                    logoHolding = false
-                                }
-                            }
-                        },
+                    iconModifier = Modifier.graphicsLayer {
+                        rotationZ = logoRotation
+                    },
+                    onIconClick = {
+                        logoSpinTurns += 1
+                        logoHaptics.performHapticFeedback(
+                            androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress,
+                        )
+                        latestTap()
+                    },
                     modifier = Modifier
                         .arrives("title")
                         .padding(top = 10.dp)
@@ -1672,6 +1657,7 @@ private fun YouTubeHome(
     signedIn: Boolean,
     onSignIn: () -> Unit,
     onHomeLogoTap6: () -> Unit = {},
+    sectionOrder: List<dev.lelonio.square.data.PreferencesStore.HomeSection> = dev.lelonio.square.data.PreferencesStore.HomeSection.DEFAULT_ORDER,
 ) {
     val empty = home.rows.isEmpty() && recent.isEmpty()
     if (empty) {
@@ -1781,6 +1767,30 @@ private fun YouTubeHome(
             }
         }
 
+        val playAgainFirst = sectionOrder.indexOf(dev.lelonio.square.data.PreferencesStore.HomeSection.PLAY_AGAIN) <=
+            sectionOrder.indexOf(dev.lelonio.square.data.PreferencesStore.HomeSection.SHELVES)
+
+        fun emitRecent(topDp: Dp) {
+            if (recent.isNotEmpty()) {
+                item(key = "recent-head") { Heading(stringResource(R.string.play_again), top = topDp) }
+                item(key = "recent") {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.padding(top = 14.dp),
+                    ) {
+                        itemsIndexed(recent, key = { _, track -> track.uri }) { index, track ->
+                            TrackTile(track) { onPlayRecent(recent, index) }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (playAgainFirst) {
+            emitRecent(topDp = 12.dp)
+        }
+
         // Whatever shelves YouTube sent, in its own order and under its own
         // titles. Not reshaped into a fixed set of rows: the page is different
         // signed in and signed out, and it changes on its own besides.
@@ -1837,21 +1847,8 @@ private fun YouTubeHome(
             }
         }
 
-        // Last: the rows above change on their own, this one only changes
-        // because the user did something.
-        if (recent.isNotEmpty()) {
-            item(key = "recent-head") { Heading(stringResource(R.string.play_again)) }
-            item(key = "recent") {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.padding(top = 14.dp),
-                ) {
-                    itemsIndexed(recent, key = { _, track -> track.uri }) { index, track ->
-                        TrackTile(track) { onPlayRecent(recent, index) }
-                    }
-                }
-            }
+        if (!playAgainFirst) {
+            emitRecent(topDp = 30.dp)
         }
         }
     }

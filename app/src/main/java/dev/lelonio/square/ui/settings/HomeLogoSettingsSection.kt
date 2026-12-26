@@ -43,7 +43,7 @@ import dev.lelonio.square.data.PreferencesStore
 import dev.lelonio.square.ui.theme.Ink
 import dev.lelonio.square.ui.theme.InkDim
 
-/** Settings section for the 6-tap HexaGun logo shortcut on the Home screen. */
+/** Settings section for the single-tap HexaGun logo shortcut on the Home screen. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun HomeLogoSettingsSection(
