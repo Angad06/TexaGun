@@ -2395,8 +2395,10 @@ fun PlayerScreen(
             }
         }
 
-        val artistAction: (() -> Unit)? = (state.artists.firstOrNull()?.let { it.uri to it.name }
-            ?: state.artistUri?.let { it to state.artist })?.let { (uri, name) ->
+        val artistTarget = state.artists.firstNotNullOfOrNull { a ->
+            a.uri?.takeIf { it.isNotBlank() }?.let { it to a.name }
+        } ?: state.artistUri?.takeIf { it.isNotBlank() }?.let { it to state.artist }
+        val artistAction: (() -> Unit)? = artistTarget?.let { (uri, name) ->
             {
                 onCollapse()
                 onOpenUri(uri, name)
