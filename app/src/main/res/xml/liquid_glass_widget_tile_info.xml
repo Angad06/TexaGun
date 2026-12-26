@@ -6,7 +6,7 @@
     android:minHeight="110dp"
     android:minResizeWidth="100dp"
     android:minResizeHeight="40dp"
-    android:previewLayout="@layout/widget_liquid_glass_tile"
+    android:previewImage="@drawable/preview_lg_tile"
     android:resizeMode="horizontal|vertical"
     android:targetCellWidth="2"
     android:targetCellHeight="2"

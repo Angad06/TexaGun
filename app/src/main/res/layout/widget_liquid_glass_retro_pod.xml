@@ -131,14 +131,24 @@
 
             <ImageView
                 android:id="@+id/lg_toggle"
-                android:layout_width="28dp"
-                android:layout_height="28dp"
-                android:layout_gravity="bottom|center_horizontal"
-                android:layout_marginBottom="6dp"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
+                android:layout_gravity="center"
                 android:contentDescription="@string/play"
-                android:padding="6dp"
+                android:padding="5.5dp"
                 android:src="@drawable/ic_pip_play"
                 android:tint="#FF374151" />
+
+            <ImageView
+                android:id="@+id/lg_shuffle"
+                android:layout_width="26dp"
+                android:layout_height="26dp"
+                android:layout_gravity="bottom|center_horizontal"
+                android:layout_marginBottom="6dp"
+                android:contentDescription="@string/shuffle"
+                android:padding="5dp"
+                android:src="@drawable/ic_widget_shuffle"
+                android:tint="#FF4B5563" />
         </FrameLayout>
     </LinearLayout>
 </FrameLayout>

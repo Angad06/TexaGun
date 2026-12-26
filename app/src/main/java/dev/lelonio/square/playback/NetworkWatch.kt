@@ -49,11 +49,17 @@ class NetworkWatch(context: Context, private val scope: CoroutineScope) {
 
     private val callback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
-            if (current?.first != network) current = network to connectivity?.getNetworkCapabilities(network)
+            if (current?.first != network) {
+                current = network to connectivity?.getNetworkCapabilities(network)
+                runCatching { com.metrolist.innertube.YouTube.resetNetwork() }
+            }
             recheck()
         }
         override fun onLost(network: Network) {
-            if (current?.first == network) current = null
+            if (current?.first == network) {
+                current = null
+                runCatching { com.metrolist.innertube.YouTube.resetNetwork() }
+            }
             recheck()
         }
         override fun onCapabilitiesChanged(

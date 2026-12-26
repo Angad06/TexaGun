@@ -342,6 +342,54 @@
                 android:resource="@xml/liquid_glass_widget_disc_info" />
         </receiver>
 
+        <receiver
+            android:name=".widget.LiquidGlassWidget$VinylSleeve"
+            android:exported="true"
+            android:label="@string/widget_liquid_vinyl_sleeve_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/liquid_glass_widget_vinyl_sleeve_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.LiquidGlassWidget$VinylSquare"
+            android:exported="true"
+            android:label="@string/widget_liquid_vinyl_square_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/liquid_glass_widget_vinyl_square_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.LiquidGlassWidget$VinylCard"
+            android:exported="true"
+            android:label="@string/widget_liquid_vinyl_card_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/liquid_glass_widget_vinyl_card_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.LiquidGlassWidget$VinylMini"
+            android:exported="true"
+            android:label="@string/widget_liquid_vinyl_mini_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/liquid_glass_widget_vinyl_mini_info" />
+        </receiver>
+
         <service
             android:name=".auth.LoginKeepAlive"
             android:exported="false"

@@ -37,16 +37,77 @@ import kotlin.io.encoding.ExperimentalEncodingApi
  */
 @OptIn(ExperimentalEncodingApi::class)
 class InnerTube {
-    private var httpClient = createClient()
+    private val connectionPool = okhttp3.ConnectionPool(
+        10, // maxIdleConnections
+        5, // keepAliveDuration
+        java.util.concurrent.TimeUnit.MINUTES
+    )
 
     private companion object {
         const val PLAYBACK_TELEMETRY_VER = "2"
+        const val CONNECT_TIMEOUT_SECONDS = 12L
+        const val IO_TIMEOUT_SECONDS = 25L
+    }
+
+    /**
+     * IPv4-first DNS resolver with lightweight DoH fallback (1.1.1.1 / 8.8.8.8).
+     *
+     * Fixes the common Wi-Fi failure where dual-stack routers advertise broken or
+     * firewalled IPv6 routes (causing hangs/timeouts on `music.youtube.com` while
+     * mobile data works) or where ISP DNS fails to resolve the host.
+     */
+    private val resilientDns = object : okhttp3.Dns {
+        override fun lookup(hostname: String): List<java.net.InetAddress> {
+            val system = try {
+                okhttp3.Dns.SYSTEM.lookup(hostname)
+            } catch (e: java.net.UnknownHostException) {
+                val doh = lookupDoh(hostname)
+                if (doh.isNotEmpty()) return doh
+                throw e
+            }
+            if (system.size <= 1) return system
+            val v4 = system.filterIsInstance<java.net.Inet4Address>()
+            val v6 = system.filter { it !is java.net.Inet4Address }
+            return if (v4.isNotEmpty()) v4 + v6 else system
+        }
+
+        private fun lookupDoh(hostname: String): List<java.net.InetAddress> {
+            val encoded = java.net.URLEncoder.encode(hostname, "UTF-8")
+            val endpoints = listOf(
+                "https://1.1.1.1/dns-query?name=$encoded&type=A",
+                "https://8.8.8.8/resolve?name=$encoded&type=A",
+            )
+            val ipRegex = Regex("\"data\"\\s*:\\s*\"(\\d{1,3}(?:\\.\\d{1,3}){3})\"")
+            for (url in endpoints) {
+                val found = runCatching {
+                    val conn = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+                        connectTimeout = 4_000
+                        readTimeout = 4_000
+                        setRequestProperty("Accept", "application/dns-json")
+                    }
+                    try {
+                        if (conn.responseCode !in 200..299) return@runCatching emptyList()
+                        val body = conn.inputStream.bufferedReader().use { it.readText() }
+                        ipRegex.findAll(body).mapNotNull { match ->
+                            runCatching { java.net.InetAddress.getByName(match.groupValues[1]) }.getOrNull()
+                        }.toList()
+                    } finally {
+                        conn.disconnect()
+                    }
+                }.getOrDefault(emptyList())
+                if (found.isNotEmpty()) return found
+            }
+            return emptyList()
+        }
     }
 
     var locale = YouTubeLocale(
         gl = Locale.getDefault().country,
         hl = Locale.getDefault().toLanguageTag()
     )
+
+    private var httpClient = createClient(http1Only = false)
+    private var http1Client: HttpClient? = null
     var visitorData: String? = null
     var dataSyncId: String? = null
     /**
@@ -69,7 +130,9 @@ class InnerTube {
         set(value) {
             field = value
             httpClient.close()
-            httpClient = createClient()
+            http1Client?.close()
+            http1Client = null
+            httpClient = createClient(http1Only = false)
         }
     
     var proxyAuth: String? = null
@@ -90,8 +153,17 @@ class InnerTube {
      */
     var cacheDir: java.io.File? = null
 
+    /** Drops pooled sockets after a Wi-Fi / mobile data transition or repeated stream errors. */
+    fun resetNetwork() {
+        runCatching { connectionPool.evictAll() }
+    }
+
+    private fun fallbackHttp1Client(): HttpClient = synchronized(this) {
+        http1Client ?: createClient(http1Only = true).also { http1Client = it }
+    }
+
     @OptIn(ExperimentalSerializationApi::class)
-    private fun createClient() = HttpClient(OkHttp) {
+    private fun createClient(http1Only: Boolean) = HttpClient(OkHttp) {
         expectSuccess = true
 
         install(ContentNegotiation) {
@@ -107,31 +179,30 @@ class InnerTube {
             deflate(0.8F)
         }
 
-        // Enhanced network configuration for better performance
+        // Enhanced network configuration for better performance & Wi-Fi reliability
         engine {
             config {
-                // Connection pool settings for better connection reuse
-                connectionPool(
-                    okhttp3.ConnectionPool(
-                        10, // maxIdleConnections
-                        5, // keepAliveDuration
-                        java.util.concurrent.TimeUnit.MINUTES
-                    )
+                dns(resilientDns)
+
+                // Connection pool shared so resetNetwork() evicts stale sockets after handoffs
+                connectionPool(connectionPool)
+
+                // Shorter timeouts fail dead IPv6/Wi-Fi sockets fast so retry/fallback kicks in
+                connectTimeout(CONNECT_TIMEOUT_SECONDS, java.util.concurrent.TimeUnit.SECONDS)
+                readTimeout(IO_TIMEOUT_SECONDS, java.util.concurrent.TimeUnit.SECONDS)
+                writeTimeout(IO_TIMEOUT_SECONDS, java.util.concurrent.TimeUnit.SECONDS)
+
+                // HTTP/1.1 fallback avoids broken HTTP/2 middleboxes on some home Wi-Fi routers
+                protocols(
+                    if (http1Only) listOf(okhttp3.Protocol.HTTP_1_1)
+                    else listOf(okhttp3.Protocol.HTTP_2, okhttp3.Protocol.HTTP_1_1)
                 )
-                
-                // Timeout configurations
-                connectTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
-                readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
-                writeTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
-                
-                // Enable HTTP/2 for better performance
-                protocols(listOf(okhttp3.Protocol.HTTP_2, okhttp3.Protocol.HTTP_1_1))
-                
+
                 // Retry on connection failure
                 retryOnConnectionFailure(true)
                 // but for what would then have been done twice.
                 addInterceptor(SendOnce())
-                
+
                 // Cache configuration for better performance
                 cache(
                     okhttp3.Cache(
@@ -145,12 +216,12 @@ class InnerTube {
                         maxSize = 50L * 1024L * 1024L // 50 MB
                     )
                 )
-                
+
                 // Apply proxy configuration
                 this@InnerTube.proxy?.let { proxyConfig ->
                     proxy(proxyConfig)
                 }
-                
+
                 // Apply proxy authentication
                 this@InnerTube.proxyAuth?.let { auth ->
                     proxyAuthenticator { _, response ->
@@ -164,23 +235,31 @@ class InnerTube {
 
         // Request timeout configuration
         install(HttpTimeout) {
-            requestTimeoutMillis = 60000
-            connectTimeoutMillis = 30000
-            socketTimeoutMillis = 60000
+            requestTimeoutMillis = IO_TIMEOUT_SECONDS * 1000L
+            connectTimeoutMillis = CONNECT_TIMEOUT_SECONDS * 1000L
+            socketTimeoutMillis = IO_TIMEOUT_SECONDS * 1000L
         }
 
         defaultRequest {
             url(YouTubeClient.API_URL_YOUTUBE_MUSIC)
             header("Accept", "application/json")
-            header("Accept-Language", "en-US,en;q=0.9")
+            val hl = locale.hl.takeIf { it.isNotBlank() } ?: "en-US"
+            val lang = hl.substringBefore('-').ifBlank { "en" }
+            header(
+                "Accept-Language",
+                if (lang.equals("en", ignoreCase = true)) "$hl,en;q=0.9"
+                else "$hl,$lang;q=0.9,en-US;q=0.8,en;q=0.7"
+            )
             // Cache-Control is intentionally omitted: OkHttp and the server
             // negotiate caching through ETag / Cache-Control response headers.
-            // Sending "no-cache" here would bypass the 50 MB disk cache on
-            // every single request, which is exactly what was happening before.
         }
     }
 
-    private fun HttpRequestBuilder.ytClient(client: YouTubeClient, setLogin: Boolean = false) {
+    private fun HttpRequestBuilder.ytClient(
+        client: YouTubeClient,
+        setLogin: Boolean = false,
+        includeVisitor: Boolean = true,
+    ) {
         contentType(ContentType.Application.Json)
         headers {
             append("X-Goog-Api-Format-Version", "1")
@@ -188,7 +267,9 @@ class InnerTube {
             append("X-YouTube-Client-Version", client.clientVersion)
             append("X-Origin", YouTubeClient.ORIGIN_YOUTUBE_MUSIC)
             append("Referer", YouTubeClient.REFERER_YOUTUBE_MUSIC)
-            visitorData?.let { append("X-Goog-Visitor-Id", it) }
+            if (includeVisitor) {
+                visitorData?.let { append("X-Goog-Visitor-Id", it) }
+            }
             if (setLogin && client.loginSupported) {
                 cookie?.let { cookie ->
                     append("cookie", cookie)
@@ -236,6 +317,7 @@ class InnerTube {
             } catch (e: IOException) {
                 attempt++
                 if (attempt >= maxAttempts) throw e
+                resetNetwork()
                 delay(currentDelay)
                 currentDelay = (currentDelay * factor).toLong()
             }
@@ -264,27 +346,72 @@ class InnerTube {
         }
     }
 
+    @Volatile
+    private var anonymousBlockedUntilMs: Long = 0L
+
+    fun noteAnonymousSoftBlocked() {
+        anonymousBlockedUntilMs = System.currentTimeMillis() + 3 * 60_000L
+    }
+
+    val isAnonymousSearchBlocked: Boolean
+        get() = System.currentTimeMillis() < anonymousBlockedUntilMs
+
+    val hasLoginCookie: Boolean
+        get() = !cookie.isNullOrBlank()
+
     suspend fun search(
         client: YouTubeClient,
         query: String? = null,
         params: String? = null,
         continuation: String? = null,
-    ) = withRetry {
-        httpClient.post("search") {
-            ytClient(client, setLogin = false)
-            setBody(
-                SearchBody(
-                    context = client.toContext(
-                        locale,
-                        visitorData,
-                        null
-                    ),
-                    query = query,
-                    params = params
+        forceLogin: Boolean = false,
+    ): HttpResponse {
+        val useLoginFirst = forceLogin || (hasLoginCookie && isAnonymousSearchBlocked)
+
+        suspend fun runOnce(http: HttpClient, useVisitor: Boolean, useLogin: Boolean): HttpResponse =
+            http.post("search") {
+                ytClient(client, setLogin = useLogin, includeVisitor = useVisitor)
+                setBody(
+                    SearchBody(
+                        context = client.toContext(
+                            locale,
+                            if (useVisitor) visitorData else null,
+                            if (useLogin) dataSyncId else null
+                        ),
+                        query = query,
+                        params = params
+                    )
                 )
-            )
-            parameter("continuation", continuation)
-            parameter("ctoken", continuation)
+                parameter("continuation", continuation)
+                parameter("ctoken", continuation)
+            }
+
+        return try {
+            runOnce(httpClient, useVisitor = true, useLogin = useLoginFirst)
+        } catch (e: ClientRequestException) {
+            val code = e.response.status.value
+            if (code == 429 || code == 403 || code == 400) {
+                if (!useLoginFirst && hasLoginCookie) {
+                    noteAnonymousSoftBlocked()
+                    runOnce(httpClient, useVisitor = false, useLogin = true)
+                } else if (!visitorData.isNullOrBlank()) {
+                    runOnce(fallbackHttp1Client(), useVisitor = false, useLogin = useLoginFirst)
+                } else {
+                    throw e
+                }
+            } else {
+                throw e
+            }
+        } catch (_: IOException) {
+            resetNetwork()
+            delay(350L)
+            try {
+                runOnce(fallbackHttp1Client(), useVisitor = false, useLogin = useLoginFirst || hasLoginCookie)
+            } catch (_: IOException) {
+                resetNetwork()
+                delay(700L)
+                runOnce(fallbackHttp1Client(), useVisitor = false, useLogin = useLoginFirst || hasLoginCookie)
+            }
         }
     }
 

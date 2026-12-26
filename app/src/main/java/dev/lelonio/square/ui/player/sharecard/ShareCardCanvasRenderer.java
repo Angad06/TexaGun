@@ -604,7 +604,116 @@ final class ShareCardCanvasRenderer {
                 break;
             }
         }
+        drawHexaGunLogo(canvas, design);
         if (creditBlock != null) creditBlock.draw(canvas);
+    }
+
+    /**
+     * Draws the official HexaGun interlocking hexagon spiral + 7-bar waveform logo
+     * in the upper-right corner of every share-card design, matching light paper vs dark cards.
+     */
+    private static void drawHexaGunLogo(Canvas canvas, Design design) {
+        float cx;
+        float cy;
+        float size;
+        int color;
+        switch (design) {
+            case POLAROID:
+                cx = W - POLAROID_IN - 30f;
+                cy = POLAROID_PAPER_Y + 35f;
+                size = 50f;
+                color = Color.argb(215, 36, 36, 40);
+                break;
+            case TICKET:
+                cx = W - 170f - 28f;
+                cy = 188f;
+                size = 52f;
+                color = Color.argb(210, 56, 52, 46);
+                break;
+            case GLASS:
+                cx = W - GLASS_IN - 30f;
+                cy = 275f;
+                size = 56f;
+                color = Color.argb(215, 255, 255, 255);
+                break;
+            case POSTER:
+                cx = W - 92f;
+                cy = 96f;
+                size = 58f;
+                color = Color.argb(225, 255, 255, 255);
+                break;
+            default:
+                cx = W - 96f;
+                cy = 104f;
+                size = 58f;
+                color = Color.argb(215, 255, 255, 255);
+                break;
+        }
+
+        float scale = size / 256f;
+        canvas.save();
+        canvas.translate(cx - size * 0.5f, cy - size * 0.5f);
+        canvas.scale(scale, scale);
+
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        p.setStrokeJoin(Paint.Join.ROUND);
+
+        // Soft shadow on dark/glass cards for legibility over bright album art.
+        if (!onPaper(design)) {
+            p.setShadowLayer(12f, 0f, 3f, Color.argb(120, 0, 0, 0));
+        }
+
+        p.setColor(color);
+        p.setStrokeWidth(14.92f);
+
+        Path hex = new Path();
+        // Outer rounded hexagon (matches res/drawable/ic_app_mark.xml).
+        hex.moveTo(109.98f, 29.86f);
+        hex.quadTo(128.00f, 19.46f, 146.02f, 29.86f);
+        hex.lineTo(203.98f, 63.33f);
+        hex.quadTo(222.00f, 73.73f, 222.00f, 94.53f);
+        hex.lineTo(222.00f, 161.47f);
+        hex.quadTo(222.00f, 182.27f, 203.98f, 192.67f);
+        hex.lineTo(146.02f, 226.14f);
+        hex.quadTo(128.00f, 236.54f, 109.98f, 226.14f);
+        hex.lineTo(52.02f, 192.67f);
+        hex.quadTo(34.00f, 182.27f, 34.00f, 161.47f);
+        hex.lineTo(34.00f, 94.53f);
+        hex.quadTo(34.00f, 73.73f, 52.02f, 63.33f);
+        hex.close();
+        // Inner interlocking spiral arms.
+        hex.moveTo(87.27f, 42.98f);
+        hex.lineTo(167.95f, 89.56f);
+        hex.quadTo(181.26f, 97.25f, 181.26f, 112.62f);
+        hex.lineTo(181.26f, 143.38f);
+        hex.quadTo(181.26f, 158.75f, 167.95f, 166.44f);
+        hex.lineTo(128.00f, 189.50f);
+        hex.moveTo(168.73f, 213.02f);
+        hex.lineTo(88.05f, 166.44f);
+        hex.quadTo(74.74f, 158.75f, 74.74f, 143.38f);
+        hex.lineTo(74.74f, 111.09f);
+        hex.quadTo(74.74f, 97.25f, 86.72f, 90.33f);
+        hex.lineTo(101.37f, 81.87f);
+        canvas.drawPath(hex, p);
+
+        // 7-bar center waveform.
+        p.setStrokeWidth(5.88f);
+        float[][] bars = {
+                {94.62f, 123.70f, 132.30f},
+                {105.75f, 116.24f, 139.76f},
+                {116.87f, 108.55f, 147.45f},
+                {128.00f, 98.15f, 157.85f},
+                {139.13f, 108.55f, 147.45f},
+                {150.25f, 116.24f, 139.76f},
+                {161.38f, 123.70f, 132.30f},
+        };
+        for (float[] bar : bars) {
+            canvas.drawLine(bar[0], bar[1], bar[0], bar[2], p);
+        }
+
+        canvas.restore();
     }
 
     private static final float CREDIT_GAP = 28f;

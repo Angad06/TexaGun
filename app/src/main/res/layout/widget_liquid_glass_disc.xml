@@ -33,8 +33,9 @@
                 android:id="@+id/lg_vinyl_spinner"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
+                android:animateFirstView="true"
                 android:autoStart="true"
-                android:flipInterval="4500"
+                android:flipInterval="12000"
                 android:inAnimation="@anim/lg_disc_spin_in"
                 android:outAnimation="@anim/lg_disc_spin_out">
 

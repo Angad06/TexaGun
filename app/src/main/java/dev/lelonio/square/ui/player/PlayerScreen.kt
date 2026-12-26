@@ -3802,9 +3802,16 @@ private fun LyricsStage(
                 credit = credit,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(horizontal = 24.dp, vertical = 4.dp),
+                    .padding(horizontal = 52.dp, vertical = 4.dp),
             )
         }
+        dev.lelonio.square.ui.components.AppGlyph(
+            size = 20.dp,
+            tint = GlassInk.copy(alpha = 0.68f),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 6.dp, end = 20.dp),
+        )
 
         if (query != null && !loading && !optionsOpen) {
             LyricsSourceChip(

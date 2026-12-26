@@ -6,7 +6,7 @@
     android:minHeight="110dp"
     android:minResizeWidth="90dp"
     android:minResizeHeight="40dp"
-    android:previewLayout="@layout/widget_liquid_glass_lyrics_mini"
+    android:previewImage="@drawable/preview_lg_lyrics_mini"
     android:resizeMode="horizontal|vertical"
     android:targetCellWidth="2"
     android:targetCellHeight="2"

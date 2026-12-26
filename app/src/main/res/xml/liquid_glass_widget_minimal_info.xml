@@ -6,7 +6,7 @@
     android:minHeight="110dp"
     android:minResizeWidth="100dp"
     android:minResizeHeight="40dp"
-    android:previewLayout="@layout/widget_liquid_glass_card"
+    android:previewImage="@drawable/preview_lg_minimal"
     android:resizeMode="horizontal|vertical"
     android:targetCellWidth="4"
     android:targetCellHeight="2"

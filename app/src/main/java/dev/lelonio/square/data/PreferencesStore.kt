@@ -267,6 +267,20 @@ class PreferencesStore(context: Context) {
     /** Placement preset for the control buttons on Liquid Glass player widgets. */
     enum class WidgetButtonPlacement { ROW, SPLIT, RIGHT_CLUSTER }
 
+    /** Action triggered when the user taps the HexaGun logo on Home 6 times quickly. */
+    enum class HomeLogoTapAction {
+        OFF,
+        REFRESH,
+        OPEN_PLAYLIST,
+        SHUFFLE_LIKED,
+        OPEN_LYRICS,
+        OPEN_SEARCH,
+        OPEN_SETTINGS,
+        TOGGLE_OFFLINE,
+        SWITCH_SOURCE,
+        SLEEP_TIMER_30,
+    }
+
     private val _widgetTintOpacity = MutableStateFlow(prefs.getFloat(KEY_WIDGET_TINT_OPACITY, 0.22f))
     val widgetTintOpacity: StateFlow<Float> = _widgetTintOpacity.asStateFlow()
     fun setWidgetTintOpacity(value: Float) {
@@ -297,6 +311,14 @@ class PreferencesStore(context: Context) {
         val v = value.coerceIn(14f, 36f)
         _widgetCornerRadiusDp.value = v
         prefs.edit().putFloat(KEY_WIDGET_CORNER_DP, v).apply()
+    }
+
+    private val _widgetTextScale = MutableStateFlow(prefs.getFloat(KEY_WIDGET_TEXT_SCALE, 1.0f))
+    val widgetTextScale: StateFlow<Float> = _widgetTextScale.asStateFlow()
+    fun setWidgetTextScale(value: Float) {
+        val v = value.coerceIn(0.65f, 1.45f)
+        _widgetTextScale.value = v
+        prefs.edit().putFloat(KEY_WIDGET_TEXT_SCALE, v).apply()
     }
 
     private val _widgetShowLyrics = MutableStateFlow(prefs.getBoolean(KEY_WIDGET_SHOW_LYRICS, true))
@@ -398,6 +420,7 @@ class PreferencesStore(context: Context) {
         setWidgetRimIntensity(1.15f)
         setWidgetDispersion(1.2f)
         setWidgetCornerRadiusDp(28f)
+        setWidgetTextScale(1.0f)
         setWidgetShowLyrics(true)
         setWidgetLyricGlow(1.15f)
         setWidgetLyricAnimate(true)
@@ -411,6 +434,91 @@ class PreferencesStore(context: Context) {
         setWidgetShowOpenLyrics(true)
         setWidgetButtonPlacement(WidgetButtonPlacement.ROW)
     }
+
+    private val _homeLogoTapAction = MutableStateFlow(
+        HomeLogoTapAction.entries.firstOrNull { it.name == prefs.getString(KEY_HOME_LOGO_ACTION, null) }
+            ?: HomeLogoTapAction.REFRESH,
+    )
+    val homeLogoTapAction: StateFlow<HomeLogoTapAction> = _homeLogoTapAction.asStateFlow()
+    fun setHomeLogoTapAction(value: HomeLogoTapAction) {
+        _homeLogoTapAction.value = value
+        prefs.edit().putString(KEY_HOME_LOGO_ACTION, value.name).apply()
+    }
+
+    private val _homeLogoPlaylistUri = MutableStateFlow(prefs.getString(KEY_HOME_LOGO_PLAYLIST_URI, null))
+    val homeLogoPlaylistUri: StateFlow<String?> = _homeLogoPlaylistUri.asStateFlow()
+
+    private val _homeLogoPlaylistName = MutableStateFlow(prefs.getString(KEY_HOME_LOGO_PLAYLIST_NAME, null))
+    val homeLogoPlaylistName: StateFlow<String?> = _homeLogoPlaylistName.asStateFlow()
+
+    fun setHomeLogoPlaylist(uri: String, name: String) {
+        _homeLogoPlaylistUri.value = uri
+        _homeLogoPlaylistName.value = name
+        prefs.edit()
+            .putString(KEY_HOME_LOGO_PLAYLIST_URI, uri)
+            .putString(KEY_HOME_LOGO_PLAYLIST_NAME, name)
+            .apply()
+    }
+
+    /** Reorderable sections shown on the Home screen. */
+    enum class HomeSection {
+        PLAY_AGAIN,
+        SHELVES,
+        ON_REPEAT,
+        JUMP_BACK_IN,
+        YOUR_PLAYLISTS,
+        NEW_RELEASES,
+        FROM_YOUR_ARTISTS,
+        TOP_ARTISTS,
+        ALL_TIME_FAVOURITES;
+
+        companion object {
+            val DEFAULT_ORDER: List<HomeSection> = listOf(
+                PLAY_AGAIN,
+                SHELVES,
+                ON_REPEAT,
+                JUMP_BACK_IN,
+                YOUR_PLAYLISTS,
+                NEW_RELEASES,
+                FROM_YOUR_ARTISTS,
+                TOP_ARTISTS,
+                ALL_TIME_FAVOURITES,
+            )
+
+            fun parse(raw: String?): List<HomeSection> {
+                if (raw.isNullOrBlank()) return DEFAULT_ORDER
+                val parsed = raw.split(',')
+                    .mapNotNull { token -> entries.firstOrNull { it.name == token.trim() } }
+                    .distinct()
+                val missing = DEFAULT_ORDER.filter { it !in parsed }
+                return parsed + missing
+            }
+        }
+    }
+
+    private val _homeSectionOrder = MutableStateFlow(
+        HomeSection.parse(prefs.getString(KEY_HOME_SECTION_ORDER, null)),
+    )
+    val homeSectionOrder: StateFlow<List<HomeSection>> = _homeSectionOrder.asStateFlow()
+
+    fun setHomeSectionOrder(order: List<HomeSection>) {
+        val normalized = (order.distinct() + HomeSection.DEFAULT_ORDER.filter { it !in order })
+        _homeSectionOrder.value = normalized
+        prefs.edit().putString(KEY_HOME_SECTION_ORDER, normalized.joinToString(",") { it.name }).apply()
+    }
+
+    fun moveHomeSection(section: HomeSection, delta: Int) {
+        val current = _homeSectionOrder.value.toMutableList()
+        val from = current.indexOf(section)
+        if (from == -1) return
+        val to = (from + delta).coerceIn(0, current.lastIndex)
+        if (to == from) return
+        current.removeAt(from)
+        current.add(to, section)
+        setHomeSectionOrder(current)
+    }
+
+    fun resetHomeSectionOrder() = setHomeSectionOrder(HomeSection.DEFAULT_ORDER)
 
     /** How YouTube Music's sound is chosen; see [youtubeQuality]. */
     enum class YouTubeQuality { AUTO, HIGH, LOW }
@@ -792,6 +900,7 @@ class PreferencesStore(context: Context) {
         const val KEY_WIDGET_RIM_INTENSITY = "widget_lg_rim_intensity"
         const val KEY_WIDGET_DISPERSION = "widget_lg_dispersion"
         const val KEY_WIDGET_CORNER_DP = "widget_lg_corner_dp"
+        const val KEY_WIDGET_TEXT_SCALE = "widget_lg_text_scale"
         const val KEY_WIDGET_SHOW_LYRICS = "widget_lg_show_lyrics"
         const val KEY_WIDGET_LYRIC_GLOW = "widget_lg_lyric_glow"
         const val KEY_WIDGET_LYRIC_ANIMATE = "widget_lg_lyric_animate"
@@ -804,6 +913,10 @@ class PreferencesStore(context: Context) {
         const val KEY_WIDGET_SHOW_SKIP = "widget_lg_show_skip"
         const val KEY_WIDGET_SHOW_OPEN_LYRICS = "widget_lg_show_open_lyrics"
         const val KEY_WIDGET_BUTTON_PLACEMENT = "widget_lg_button_placement"
+        const val KEY_HOME_LOGO_ACTION = "home_logo_tap6_action"
+        const val KEY_HOME_LOGO_PLAYLIST_URI = "home_logo_tap6_playlist_uri"
+        const val KEY_HOME_LOGO_PLAYLIST_NAME = "home_logo_tap6_playlist_name"
+        const val KEY_HOME_SECTION_ORDER = "home_section_order"
         const val KEY_PURE_BLACK = "pure_black"
         const val KEY_SERIF_ARTIST_NAMES = "serif_artist_names"
         const val KEY_LYRICS_FOLDER = "lyrics_folder"

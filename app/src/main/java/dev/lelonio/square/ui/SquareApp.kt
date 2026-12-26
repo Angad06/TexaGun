@@ -2246,6 +2246,83 @@ fun SquareApp(
                                     preferences.setBackend(dev.lelonio.square.backend.BackendId.YOUTUBE_MUSIC)
                                 },
                                 onOpenSettings = { navController.openSettings() },
+                                onHomeLogoTap6 = {
+                                    when (preferences.homeLogoTapAction.value) {
+                                        dev.lelonio.square.data.PreferencesStore.HomeLogoTapAction.OFF -> Unit
+                                        dev.lelonio.square.data.PreferencesStore.HomeLogoTapAction.REFRESH -> {
+                                            viewModel.refresh()
+                                            viewModel.loadYouTubeHome(force = true)
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                context.getString(R.string.home_logo_triggered_refresh),
+                                                android.widget.Toast.LENGTH_SHORT,
+                                            ).show()
+                                        }
+                                        dev.lelonio.square.data.PreferencesStore.HomeLogoTapAction.OPEN_PLAYLIST -> {
+                                            val uri = preferences.homeLogoPlaylistUri.value
+                                            val name = preferences.homeLogoPlaylistName.value.orEmpty()
+                                            if (uri.isNullOrBlank()) {
+                                                android.widget.Toast.makeText(
+                                                    context,
+                                                    context.getString(R.string.home_logo_triggered_no_playlist),
+                                                    android.widget.Toast.LENGTH_SHORT,
+                                                ).show()
+                                            } else {
+                                                openList(dev.lelonio.square.data.CatalogPlaylist(uri = uri, name = name))
+                                            }
+                                        }
+                                        dev.lelonio.square.data.PreferencesStore.HomeLogoTapAction.SHUFFLE_LIKED -> {
+                                            val likedUri = if (backend == dev.lelonio.square.backend.BackendId.YOUTUBE_MUSIC) {
+                                                "youtube:playlist:LM"
+                                            } else {
+                                                "spotify:collection:tracks"
+                                            }
+                                            openList(dev.lelonio.square.data.CatalogPlaylist(uri = likedUri, name = context.getString(R.string.liked_songs)))
+                                        }
+                                        dev.lelonio.square.data.PreferencesStore.HomeLogoTapAction.OPEN_LYRICS -> {
+                                            runCatching {
+                                                context.startActivity(
+                                                    android.content.Intent(context, dev.lelonio.square.ui.MainActivity::class.java)
+                                                        .setAction(dev.lelonio.square.widget.LiquidGlassWidget.ACTION_OPEN_LYRICS)
+                                                        .addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP or android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                                                )
+                                            }
+                                        }
+                                        dev.lelonio.square.data.PreferencesStore.HomeLogoTapAction.OPEN_SEARCH -> {
+                                            navController.switchTab(Routes.SEARCH)
+                                        }
+                                        dev.lelonio.square.data.PreferencesStore.HomeLogoTapAction.OPEN_SETTINGS -> {
+                                            navController.openSettings()
+                                        }
+                                        dev.lelonio.square.data.PreferencesStore.HomeLogoTapAction.TOGGLE_OFFLINE -> {
+                                            val dl = (context.applicationContext as dev.lelonio.square.SquareApplication).downloadSettings
+                                            val next = !dl.offlineMode.value
+                                            dl.setOfflineMode(next)
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                context.getString(
+                                                    if (next) R.string.home_logo_triggered_offline_on else R.string.home_logo_triggered_offline_off,
+                                                ),
+                                                android.widget.Toast.LENGTH_SHORT,
+                                            ).show()
+                                        }
+                                        dev.lelonio.square.data.PreferencesStore.HomeLogoTapAction.SWITCH_SOURCE -> {
+                                            preferences.setBackend(
+                                                if (backend == dev.lelonio.square.backend.BackendId.SPOTIFY)
+                                                    dev.lelonio.square.backend.BackendId.YOUTUBE_MUSIC
+                                                else dev.lelonio.square.backend.BackendId.SPOTIFY,
+                                            )
+                                        }
+                                        dev.lelonio.square.data.PreferencesStore.HomeLogoTapAction.SLEEP_TIMER_30 -> {
+                                            dev.lelonio.square.playback.SleepTimer.inMinutes(30)
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                context.getString(R.string.home_logo_triggered_sleep),
+                                                android.widget.Toast.LENGTH_SHORT,
+                                            ).show()
+                                        }
+                                    }
+                                },
                                 friends = friends,
                                 onOpenFriends = {
                                     friendsOpen = true

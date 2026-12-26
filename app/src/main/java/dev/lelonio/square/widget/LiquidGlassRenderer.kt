@@ -83,7 +83,7 @@ internal object LiquidGlassRenderer {
     private data class VinylKey(
         val artworkKey: String,
         val size: Int,
-        val fullCover: Boolean,
+        val styleId: Int,
     )
 
     private data class LyricKey(
@@ -105,7 +105,7 @@ internal object LiquidGlassRenderer {
     private val coverCache = lruCache<CoverKey, Bitmap>(8)
     private val discCache = lruCache<DiscKey, Bitmap>(16)
     private val padCache = lruCache<PadKey, Bitmap>(8)
-    private val vinylCache = lruCache<VinylKey, Bitmap>(6)
+    private val vinylCache = lruCache<VinylKey, Bitmap>(10)
     private val lyricCache = lruCache<LyricKey, Bitmap>(14)
     private val accentCache = lruCache<String, LiquidGlassOptics.AccentPair>(12)
 
@@ -261,13 +261,14 @@ internal object LiquidGlassRenderer {
         minTextSizePx: Float,
         colorRgb: Int,
         glowIntensity: Float,
+        textScale: Float = 1.0f,
     ): Bitmap {
         val w = widthPx.coerceAtLeast(80)
         val h = heightPx.coerceAtLeast(32)
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return createBitmap(w, h)
 
-        val key = LyricKey(trimmed, w, h, colorRgb, (glowIntensity * 100f).toInt(), 0)
+        val key = LyricKey(trimmed, w, h, colorRgb, (glowIntensity * 100f).toInt(), (textScale * 100f).toInt())
         synchronized(lyricCache) {
             lyricCache[key]?.takeIf { !it.isRecycled }?.let { return it }
         }
@@ -285,7 +286,10 @@ internal object LiquidGlassRenderer {
             isSubpixelText = true
         }
 
-        var size = maxTextSizePx.coerceAtLeast(minTextSizePx)
+        val ts = textScale.coerceIn(0.65f, 1.45f)
+        val effMax = (maxTextSizePx * ts).coerceAtLeast(minTextSizePx * 0.65f)
+        val effMin = (minTextSizePx * ts).coerceAtLeast(6f)
+        var size = effMax.coerceAtLeast(effMin)
         var layout: StaticLayout
         while (true) {
             paint.textSize = size
@@ -294,8 +298,8 @@ internal object LiquidGlassRenderer {
                 .setIncludePad(false)
                 .setLineSpacing(0f, 1.08f)
                 .build()
-            if (layout.height <= availH || size <= minTextSizePx) break
-            size = (size - 0.85f).coerceAtLeast(minTextSizePx)
+            if (layout.height <= availH || size <= effMin) break
+            size = (size - 0.85f).coerceAtLeast(effMin)
         }
 
         val drawX = padX
@@ -328,11 +332,13 @@ internal object LiquidGlassRenderer {
         density: Float,
         colorRgb: Int,
         glowIntensity: Float,
+        textScale: Float = 1.0f,
     ): Bitmap {
         val w = widthPx.coerceAtLeast(120)
         val h = heightPx.coerceAtLeast(72)
         val curr = currentLine.trim()
-        val key = LyricKey("${prevLine.orEmpty()}\n$curr\n${nextLine.orEmpty()}", w, h, colorRgb, (glowIntensity * 100f).toInt(), 1)
+        val ts = textScale.coerceIn(0.65f, 1.45f)
+        val key = LyricKey("${prevLine.orEmpty()}\n$curr\n${nextLine.orEmpty()}", w, h, colorRgb, (glowIntensity * 100f).toInt(), (ts * 100f).toInt() + 1000)
         synchronized(lyricCache) {
             lyricCache[key]?.takeIf { !it.isRecycled }?.let { return it }
         }
@@ -346,7 +352,7 @@ internal object LiquidGlassRenderer {
         val b = colorRgb and 0xFF
 
         val sidePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = 11.5f * density
+            textSize = 11.5f * density * ts
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
             color = Color.argb(118, r, g, b)
             isSubpixelText = true
@@ -357,8 +363,8 @@ internal object LiquidGlassRenderer {
         }
 
         val currMaxH = h * 0.48f
-        var currSize = 17.5f * density
-        val minCurr = 10f * density
+        var currSize = 17.5f * density * ts
+        val minCurr = (10f * density * ts).coerceAtLeast(6f * density)
         var currLayout: StaticLayout
         while (true) {
             currPaint.textSize = currSize
@@ -622,19 +628,35 @@ internal object LiquidGlassRenderer {
         return out
     }
 
+    enum class VinylStyle(val id: Int) {
+        CLASSIC(0),
+        FULL_COVER_DISC(1),
+        LARGE_ART(2),
+        SLEEVE_LABEL(3),
+    }
+
     /**
-     * Renders a crisp vinyl record with concentric grooves, specular sheen wedge,
-     * album-art center label, and center spindle hole. Sized compactly so it can
-     * spin smoothly at 60 FPS inside a `ViewFlipper` linear `<rotate>` animation.
+     * Renders a crisp vinyl record or circular album-art disc with concentric grooves,
+     * specular sheen wedge, center label/album art, and spindle hole.
      */
     fun vinylRecord(
         artworkKey: String?,
         cover: Bitmap?,
         sizePx: Int,
         fullCoverDisc: Boolean = false,
+        style: VinylStyle = if (fullCoverDisc) VinylStyle.FULL_COVER_DISC else VinylStyle.CLASSIC,
+        labelTitle: String? = null,
+        labelArtist: String? = null,
     ): Bitmap {
-        val s = sizePx.coerceIn(64, 220)
-        val key = VinylKey(artworkKey.orEmpty().ifBlank { "__idle_vinyl__" }, s, fullCoverDisc)
+        val s = sizePx.coerceIn(64, 260)
+        val validCover = cover?.takeIf { !it.isRecycled && it.width > 0 && it.height > 0 }
+        val effectiveKey = when {
+            style == VinylStyle.SLEEVE_LABEL ->
+                "${artworkKey.orEmpty()}|${labelTitle.orEmpty()}|${labelArtist.orEmpty()}|${if (validCover != null) 1 else 0}"
+            validCover != null -> artworkKey.orEmpty().ifBlank { "__cover_vinyl__" }
+            else -> "__idle_vinyl__"
+        }
+        val key = VinylKey(effectiveKey, s, style.id)
         synchronized(vinylCache) {
             vinylCache[key]?.takeIf { !it.isRecycled }?.let { return it }
         }
@@ -643,53 +665,76 @@ internal object LiquidGlassRenderer {
         val c = s * 0.5f
         val r = c - 1.5f
 
-        if (fullCoverDisc) {
-            // Pop-out circular album-art disc (inspo #6) with spindle hole & edge sheen.
-            val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-            canvas.drawCircle(c, c, r, maskPaint)
-            maskPaint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
-            if (cover != null) {
-                canvas.drawBitmap(centreCrop(cover, s, s), 0f, 0f, maskPaint)
+        if (style == VinylStyle.FULL_COVER_DISC) {
+            // Pop-out circular album-art disc with spindle hole & edge sheen.
+            // Use drawCircle directly (never drawPaint!) so the silhouette is always a true circle.
+            if (validCover != null) {
+                val discTmp = createBitmap(s, s)
+                val dCanvas = Canvas(discTmp)
+                val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                dCanvas.drawCircle(c, c, r, maskPaint)
+                maskPaint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+                dCanvas.drawBitmap(centreCrop(validCover, s, s), 0f, 0f, maskPaint)
+                maskPaint.xfermode = null
+                canvas.drawBitmap(discTmp, 0f, 0f, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+                discTmp.recycle()
             } else {
-                canvas.drawPaint(Paint().apply {
-                    shader = LinearGradient(0f, 0f, s.toFloat(), s.toFloat(), Color.rgb(0x46, 0x4B, 0x56), Color.rgb(0x1E, 0x20, 0x26), Shader.TileMode.CLAMP)
-                })
+                canvas.drawCircle(
+                    c, c, r,
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        shader = LinearGradient(0f, 0f, s.toFloat(), s.toFloat(), Color.rgb(0x46, 0x4B, 0x56), Color.rgb(0x1E, 0x20, 0x26), Shader.TileMode.CLAMP)
+                    },
+                )
+                val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    this.style = Paint.Style.STROKE
+                    strokeWidth = max(0.8f, s * 0.008f)
+                    color = Color.argb(30, 255, 255, 255)
+                }
+                canvas.drawCircle(c, c, r * 0.72f, ringPaint)
+                canvas.drawCircle(c, c, r * 0.52f, ringPaint)
             }
-            maskPaint.xfermode = null
 
-            // Glossy diagonal sheen & rim.
             canvas.drawCircle(
                 c, c, r,
                 Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     shader = SweepGradient(
                         c, c,
                         intArrayOf(
+                            Color.argb(56, 255, 255, 255), Color.TRANSPARENT,
                             Color.argb(46, 255, 255, 255), Color.TRANSPARENT,
-                            Color.argb(38, 255, 255, 255), Color.TRANSPARENT,
-                            Color.argb(46, 255, 255, 255),
+                            Color.argb(56, 255, 255, 255),
                         ),
                         null,
                     )
                 },
             )
-            // Center spindle hole.
-            canvas.drawCircle(c, c, r * 0.12f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(210, 255, 255, 255) })
-            canvas.drawCircle(c, c, r * 0.085f, Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) })
+            canvas.drawCircle(c, c, r, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                this.style = Paint.Style.STROKE
+                strokeWidth = 1.6f
+                color = Color.argb(135, 255, 255, 255)
+            })
+            canvas.drawCircle(c, c, r * 0.145f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(215, 255, 255, 255) })
+            canvas.drawCircle(c, c, r * 0.095f, Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) })
         } else {
-            // Classic black grooved vinyl record with center album-art label (inspo #5).
-            canvas.drawCircle(c, c, r, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(0x12, 0x12, 0x16) })
+            // Classic black grooved vinyl record with center label/album art.
+            canvas.drawCircle(c, c, r, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(0x10, 0x10, 0x14) })
 
+            val labelRatio = when (style) {
+                VinylStyle.LARGE_ART -> 0.67f
+                VinylStyle.SLEEVE_LABEL -> 0.44f
+                else -> 0.54f
+            }
+            val startR = r * (labelRatio + 0.03f)
+            val endR = r * 0.96f
             val groovePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
+                this.style = Paint.Style.STROKE
                 strokeWidth = max(0.8f, s * 0.006f)
             }
-            val startR = r * 0.56f
-            val endR = r * 0.96f
-            val rings = 11
+            val rings = if (style == VinylStyle.LARGE_ART) 8 else 11
             for (i in 0..rings) {
                 val t = i.toFloat() / rings
                 val gr = startR + (endR - startR) * t
-                groovePaint.color = Color.argb(if (i % 2 == 0) 36 else 18, 255, 255, 255)
+                groovePaint.color = Color.argb(if (i % 2 == 0) 40 else 20, 255, 255, 255)
                 canvas.drawCircle(c, c, gr, groovePaint)
             }
 
@@ -701,10 +746,10 @@ internal object LiquidGlassRenderer {
                         c, c,
                         intArrayOf(
                             Color.argb(0, 255, 255, 255),
-                            Color.argb(72, 255, 255, 255),
+                            Color.argb(78, 255, 255, 255),
                             Color.argb(0, 255, 255, 255),
                             Color.argb(0, 255, 255, 255),
-                            Color.argb(56, 255, 255, 255),
+                            Color.argb(62, 255, 255, 255),
                             Color.argb(0, 255, 255, 255),
                         ),
                         floatArrayOf(0f, 0.14f, 0.28f, 0.5f, 0.64f, 0.78f),
@@ -712,35 +757,70 @@ internal object LiquidGlassRenderer {
                 },
             )
 
-            // Center album-art label.
-            val labelR = r * 0.54f
-            val labelOut = createBitmap((labelR * 2).toInt().coerceAtLeast(16), (labelR * 2).toInt().coerceAtLeast(16))
-            val lCanvas = Canvas(labelOut)
-            val lSize = labelOut.width
-            val lPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-            lCanvas.drawCircle(lSize * 0.5f, lSize * 0.5f, lSize * 0.5f, lPaint)
-            lPaint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
-            if (cover != null) {
-                lCanvas.drawBitmap(centreCrop(cover, lSize, lSize), 0f, 0f, lPaint)
+            val labelR = r * labelRatio
+            if (style == VinylStyle.SLEEVE_LABEL) {
+                val accent = if (validCover != null) accentsFor(validCover, artworkKey).primaryRgb else 0x8BA5BE
+                val lr = (accent shr 16) and 0xFF
+                val lg = (accent shr 8) and 0xFF
+                val lb = accent and 0xFF
+                val paperR = (lr * 0.55f + 245f * 0.45f).toInt().coerceIn(0, 255)
+                val paperG = (lg * 0.55f + 245f * 0.45f).toInt().coerceIn(0, 255)
+                val paperB = (lb * 0.55f + 245f * 0.45f).toInt().coerceIn(0, 255)
+                canvas.drawCircle(c, c, labelR, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(paperR, paperG, paperB) })
+                canvas.drawCircle(c, c, labelR * 0.88f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    this.style = Paint.Style.STROKE
+                    strokeWidth = max(0.8f, s * 0.006f)
+                    color = Color.argb(55, 20, 22, 28)
+                })
+                val txtPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                    textAlign = Paint.Align.CENTER
+                    typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                    color = Color.argb(195, 24, 26, 32)
+                    textSize = max(5f, labelR * 0.21f)
+                }
+                val tLine = labelTitle.orEmpty().trim().take(12)
+                if (tLine.isNotEmpty()) canvas.drawText(tLine, c, c - labelR * 0.30f, txtPaint)
+                val aLine = labelArtist.orEmpty().trim().take(14)
+                if (aLine.isNotEmpty()) {
+                    txtPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+                    txtPaint.color = Color.argb(150, 24, 26, 32)
+                    txtPaint.textSize = max(4.5f, labelR * 0.17f)
+                    canvas.drawText(aLine, c, c + labelR * 0.44f, txtPaint)
+                }
             } else {
-                lCanvas.drawColor(Color.rgb(0x4E, 0x52, 0x5D))
+                val lSize = (labelR * 2f).toInt().coerceAtLeast(16)
+                val labelOut = createBitmap(lSize, lSize)
+                val lCanvas = Canvas(labelOut)
+                val lPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                lCanvas.drawCircle(lSize * 0.5f, lSize * 0.5f, lSize * 0.5f, lPaint)
+                lPaint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+                if (validCover != null) {
+                    lCanvas.drawBitmap(centreCrop(validCover, lSize, lSize), 0f, 0f, lPaint)
+                } else {
+                    lCanvas.drawCircle(lSize * 0.5f, lSize * 0.5f, lSize * 0.5f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.rgb(0x4E, 0x52, 0x5D)
+                    })
+                }
+                lPaint.xfermode = null
+                canvas.drawBitmap(labelOut, c - lSize * 0.5f, c - lSize * 0.5f, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+                labelOut.recycle()
             }
-            canvas.drawBitmap(labelOut, c - lSize * 0.5f, c - lSize * 0.5f, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
-            labelOut.recycle()
 
             // Crisp metallic rim & center spindle.
             canvas.drawCircle(c, c, r, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
+                this.style = Paint.Style.STROKE
                 strokeWidth = 1.6f
                 color = Color.argb(120, 255, 255, 255)
             })
             canvas.drawCircle(c, c, labelR, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
+                this.style = Paint.Style.STROKE
                 strokeWidth = 1.2f
                 color = Color.argb(95, 255, 255, 255)
             })
-            canvas.drawCircle(c, c, r * 0.065f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(0x16, 0x16, 0x1C) })
-            canvas.drawCircle(c, c, r * 0.04f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(200, 255, 255, 255) })
+            if (style != VinylStyle.LARGE_ART) {
+                canvas.drawCircle(c, c, r * 0.065f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(0x16, 0x16, 0x1C) })
+                canvas.drawCircle(c, c, r * 0.04f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(200, 255, 255, 255) })
+            }
         }
 
         synchronized(vinylCache) { vinylCache[key] = out }
@@ -964,11 +1044,22 @@ internal object LiquidGlassRenderer {
     }
 
     private fun centreCrop(source: Bitmap, width: Int, height: Int): Bitmap {
-        val scale = max(width.toFloat() / source.width, height.toFloat() / source.height)
-        val w = (width / scale).toInt().coerceIn(1, source.width)
-        val h = (height / scale).toInt().coerceIn(1, source.height)
-        val x = (source.width - w) / 2
-        val y = (source.height - h) / 2
-        return Bitmap.createBitmap(source, x, y, w, h).scale(width, height, filter = true)
+        val safe = if (source.config == Bitmap.Config.HARDWARE) {
+            source.copy(Bitmap.Config.ARGB_8888, false)
+        } else {
+            source
+        }
+        val sw = safe.width.coerceAtLeast(1)
+        val sh = safe.height.coerceAtLeast(1)
+        val scale = max(width.toFloat() / sw, height.toFloat() / sh)
+        val w = (width / scale).toInt().coerceIn(1, sw)
+        val h = (height / scale).toInt().coerceIn(1, sh)
+        val x = (sw - w) / 2
+        val y = (sh - h) / 2
+        val cropped = Bitmap.createBitmap(safe, x, y, w, h)
+        val scaled = cropped.scale(width, height, filter = true)
+        if (cropped !== safe && cropped !== scaled) cropped.recycle()
+        if (safe !== source && safe !== scaled) safe.recycle()
+        return scaled
     }
 }
