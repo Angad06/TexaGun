@@ -1179,8 +1179,7 @@ object SoloistEngine {
                 val merged = if (pending.isEmpty()) {
                     upcoming
                 } else {
-                    val at = upcoming.indexOfFirst { it.source != "queue" }.let { if (it < 0) upcoming.size else it }
-                    upcoming.take(at) + pending + upcoming.drop(at)
+                    pending + upcoming
                 }
                 _state.update { it.copy(previous = previous, upcoming = merged) }
                 Log.i(TAG, "queue: ${previous.size} before, ${upcoming.size} next (${upcoming.take(3).joinToString { it.source + " " + it.song.name }})")
@@ -1560,16 +1559,15 @@ object SoloistEngine {
             entry.copy(uid = safeUid, source = "queue")
         }
         val inFlight = optimisticEntries.map { InFlightAdd(it, createdAt = nowMs) }
-        inFlightAdds.addAll(inFlight)
+        inFlightAdds.addAll(0, inFlight)
         optimisticEntries.forEach {
             queuedByHand.add(it.song.uri)
             queuedByHandAt[it.song.uri] = nowMs
         }
         // Optimistic immediate UI update before the Connect WebSocket round-trip finishes.
+        // Newest queued song goes straight to index 0 so it plays next (LIFO).
         _state.update { current ->
-            val at = current.upcoming.indexOfFirst { it.source != "queue" }
-                .let { if (it < 0) current.upcoming.size else it }
-            current.copy(upcoming = current.upcoming.take(at) + optimisticEntries + current.upcoming.drop(at))
+            current.copy(upcoming = optimisticEntries + current.upcoming)
         }
         connectWork.execute {
             // Wait briefly for a prior setQueue to be reflected by queue_changed so rapid
@@ -1587,9 +1585,8 @@ object SoloistEngine {
             val sent = if (!priorPending) {
                 val now = whole()
                 val baseUpcoming = now.upcoming.filterNot(::isOptimistic)
-                val at = baseUpcoming.indexOfFirst { it.source != "queue" }.let { if (it < 0) baseUpcoming.size else it }
                 val payloads = optimisticEntries.map { it.copy(uid = "", source = "queue") }
-                val next = baseUpcoming.take(at) + payloads + baseUpcoming.drop(at)
+                val next = payloads + baseUpcoming
                 setQueue(now.previous.reversed(), next, edit = false)
             } else {
                 false
@@ -1958,6 +1955,11 @@ object SoloistEngine {
 
     /** Shows a queue edited here until Soloist reports it, which it does a moment later. */
     fun expectQueue(next: List<QueueEntry>) {
+        if (inFlightAdds.isNotEmpty()) {
+            val keptUids = next.mapTo(HashSet()) { it.uid }
+            val dropped = inFlightAdds.filter { it.entry.uid !in keptUids }
+            if (dropped.isNotEmpty()) inFlightAdds.removeAll(dropped.toSet())
+        }
         _state.update { it.copy(upcoming = next) }
     }
 

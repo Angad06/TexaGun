@@ -1021,12 +1021,12 @@ half4 main(float2 fragCoord) {
         }
 
     } else {
-        float dispersionStrength = uChromaticAberration * 0.5;
+        float dispersionStrength = clamp(uChromaticAberration * 0.35, 0.0, 0.14);
         float2 redOffset = displacement * (1.0 + dispersionStrength);
         float2 blueOffset = displacement * (1.0 - dispersionStrength);
-        float2 redUV = screenUV + redOffset * invTexSize;
-        float2 greenUV = screenUV + displacement * invTexSize;
-        float2 blueUV = screenUV + blueOffset * invTexSize;
+        float2 redUV = clamp(screenUV + redOffset * invTexSize, float2(0.001), float2(0.999));
+        float2 greenUV = clamp(screenUV + displacement * invTexSize, float2(0.001), float2(0.999));
+        float2 blueUV = clamp(screenUV + blueOffset * invTexSize, float2(0.001), float2(0.999));
         float red = textureBilinear(redUV, physTexSize, invTexSize).r;
         float4 greenSample = textureBilinear(greenUV, physTexSize, invTexSize);
         float blue = textureBilinear(blueUV, physTexSize, invTexSize).b;

@@ -252,7 +252,7 @@ enum class GlassComponent {
 internal const val LENS_MAX_DP = 48f
 
 /** How far the bend may go for each unit of depth; see the lens in liquidGlass. */
-private const val MAX_BEND_PER_DEPTH = 2.5f
+private const val MAX_BEND_PER_DEPTH = 1.15f
 
 /**
  * How much of a pane's shorter side the lens may approach, per edge.
@@ -1124,9 +1124,13 @@ fun GlassEffectConfig.toLiquidGlassSettings(
     ).copy(alpha = surfaceOpacity.coerceIn(0f, 1f))
     val liquid = style != GlassStyle.BLUR
     return dev.lelonio.square.ui.glass.morph.LiquidGlassSettings(
-        refractiveIndex = if (liquid) 1f + lensAmount.coerceIn(0f, 1f) * 0.2f else 1f,
-        thickness = if (liquid) (lensHeight * LENS_MAX_DP).coerceAtLeast(1f) else 1f,
-        chromaticAberration = if (liquid && chromaticAberration) 4f * DISPERSION_SHARE else 0f,
+        refractiveIndex = if (liquid) 1f + lensAmount.coerceIn(0f, 1f) * 0.14f else 1f,
+        thickness = if (liquid) (lensHeight.coerceIn(0f, 1f) * 28f).coerceAtLeast(1f) else 1f,
+        chromaticAberration = if (liquid && chromaticAberration) {
+            (4f * DISPERSION_SHARE * dispersionStrength.coerceIn(0f, 3f)).coerceIn(0f, 0.22f)
+        } else {
+            0f
+        },
         lightIntensity = if (liquid) highlightOpacity.coerceIn(0f, 1f) else 0f,
         blur = (blurRadius * blurScale).coerceAtLeast(minBlur),
         ambientStrength = 0.1f,
@@ -1137,7 +1141,7 @@ fun GlassEffectConfig.toLiquidGlassSettings(
 }
 
 /** The dispersion colour splitting stands for, as a share of upstream's 0–100 %. */
-private const val DISPERSION_SHARE = 0.10f
+private const val DISPERSION_SHARE = 0.025f
 
 /** A finger on a glass surface: where, in its own pixels, and how far pressed (0..1). */
 @androidx.compose.runtime.Immutable
@@ -1158,18 +1162,22 @@ fun ios27Settings(light: Boolean, config: GlassEffectConfig): dev.lelonio.square
     }
     val d = GlassEffectConfig()
     fun ratio(value: Float, default: Float) = if (default > 0f) (value / default).coerceAtLeast(0f) else 1f
-    val frost = base.frost * ratio(config.blurRadius, d.blurRadius)
+    val frost = (base.frost * ratio(config.blurRadius, d.blurRadius)).coerceIn(0f, 24f)
     val film = base.glassColor.alpha * ratio(config.surfaceOpacity, d.surfaceOpacity)
     val tuned = base.copy(
         saturation = (config.vibrancy / d.vibrancy).coerceIn(0f, 2.5f) * base.saturation,
         frost = frost,
         frostOpacity = (base.frostOpacity * config.frostOpacityScale.coerceIn(0f, 1.5f)).coerceIn(0f, 1f),
-        thickness = (base.thickness * ratio(config.lensHeight, d.lensHeight)).coerceAtLeast(1f),
-        refractiveIndex = 1f + (base.refractiveIndex - 1f) * ratio(config.lensAmount, d.lensAmount),
+        thickness = (base.thickness * ratio(config.lensHeight, d.lensHeight)).coerceIn(1f, 36f),
+        refractiveIndex = (1f + (base.refractiveIndex - 1f) * ratio(config.lensAmount, d.lensAmount)).coerceIn(1f, 1.24f),
         glassColor = tinted(base.glassColor, config).copy(alpha = film.coerceIn(0f, 1f)),
         lightAngle = if (config.lightAngleDeg >= 0f) Math.toRadians(config.lightAngleDeg.toDouble()).toFloat() else base.lightAngle,
         rimLight = base.rimLight * ratio(config.highlightOpacity, d.highlightOpacity),
-        chromaticAberration = if (config.chromaticAberration) 4f * DISPERSION_SHARE * config.dispersionStrength.coerceIn(0f, 3f) else 0f,
+        chromaticAberration = if (config.chromaticAberration) {
+            (4f * DISPERSION_SHARE * config.dispersionStrength.coerceIn(0f, 3f)).coerceIn(0f, 0.22f)
+        } else {
+            0f
+        },
         edgeAbsorption = base.edgeAbsorption * config.edgeAbsorptionScale.coerceIn(0f, 3f) * (if (config.depthEffect) 2f else 1f),
         bodyShade = ((if (base.bodyShade > 0f) base.bodyShade else 0.16f) * config.bodyShadeScale.coerceIn(0f, 2.5f)).coerceIn(0f, 0.9f),
     )
@@ -1182,7 +1190,8 @@ fun ios27Settings(light: Boolean, config: GlassEffectConfig): dev.lelonio.square
         tuned
     }
     if (config.frost) return material
-    return material.copy(frost = 0f, blur = maxOf(material.blur, frost * 0.25f))
+    val fallbackBlur = if (config.blurRadius > 0f) maxOf(material.blur, frost * 0.35f, 4f) else material.blur
+    return material.copy(frost = 0f, blur = fallbackBlur)
 }
 
 /**

@@ -2158,10 +2158,7 @@ class SoloistPlayer(
                     )
                 }
                 editFullList { after ->
-                    val at = after.indexOfFirst {
-                        it.mediaMetadata.extras?.getBoolean(dev.lelonio.square.ui.EXTRA_PLAY_NEXT) != true
-                    }.let { if (it < 0) after.size else it }
-                    after.take(at) + chosen + after.drop(at)
+                    chosen + after
                 }
                 SoloistEngine.addToQueueEntries(queuedEntries)
                 state = SoloistEngine.state.value

@@ -177,7 +177,73 @@ internal fun QueueList(
         ?: current?.contextLabel.orEmpty()
 
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.padding(vertical = 8.dp), state = listState) {
+        Column(Modifier.fillMaxSize()) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 18.dp, end = 12.dp, top = 6.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(R.string.queue),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = GlassInk,
+                    modifier = Modifier.weight(1f),
+                )
+                if (actions.editable && !selecting && upcoming.isNotEmpty()) {
+                    GlassSurface(
+                        backdrop = backdrop,
+                        shape = RoundedCornerShape(50),
+                        blurScale = 1.4f,
+                        minBlurDp = 16f,
+                        surfaceColor = Color(0x991A1A22),
+                    ) {
+                        Row(
+                            Modifier
+                                .border(0.75.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(50))
+                                .pressable(
+                                    onClick = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        val toClear = if (queuedCount > 0) {
+                                            upcoming.mapIndexedNotNull { at, (_, it) ->
+                                                (firstUpcomingIndex + at).takeIf { _ -> it.queued }
+                                            }
+                                        } else {
+                                            upcoming.indices.map { firstUpcomingIndex + it }
+                                        }
+                                        actions.onRemove(toClear)
+                                    },
+                                    pressedScale = 0.93f,
+                                )
+                                .padding(horizontal = 14.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(
+                                PhosphorIcons.Regular.Trash,
+                                contentDescription = null,
+                                tint = GlassInk,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                stringResource(R.string.queue_clear),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = GlassInk,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+
+            LazyColumn(
+                Modifier
+                    .weight(1f)
+                    .padding(vertical = 4.dp),
+                state = listState,
+            ) {
             if (current != null) {
                 item(key = "now-heading") { Heading(stringResource(R.string.queue_now_playing)) }
                 item(key = "now-current") {
@@ -192,17 +258,7 @@ internal fun QueueList(
                 val previous = upcoming.getOrNull(position - 1)?.second
                 if (entry.queued && (previous == null || !previous.queued)) {
                     item(key = "queued-heading") {
-                        Heading(
-                            stringResource(R.string.queue_next_in_queue),
-                            action = if (actions.editable && !selecting) stringResource(R.string.queue_clear) else null,
-                            onAction = {
-                                actions.onRemove(
-                                    upcoming.mapIndexedNotNull { at, (_, it) ->
-                                        (firstUpcomingIndex + at).takeIf { _ -> it.queued }
-                                    },
-                                )
-                            },
-                        )
+                        Heading(stringResource(R.string.queue_next_in_queue))
                     }
                 }
                 // Also where the playlist is over and something else goes on.
@@ -304,6 +360,7 @@ internal fun QueueList(
 
             // Room for the bars that float over the bottom of the list.
             item(key = "end") { Box(Modifier.padding(bottom = if (selecting || actions.onUndo != null) 104.dp else 8.dp)) }
+            }
         }
 
         // Several selected: move up, move down, remove, or cancel — Liquid Glass Edit queue bar.
