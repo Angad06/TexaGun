@@ -2,6 +2,7 @@ package dev.lelonio.square.ui.player
 
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.widget.Toast
@@ -41,6 +42,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,6 +64,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -77,9 +80,7 @@ import com.adamglin.phosphoricons.regular.Playlist
 import com.adamglin.phosphoricons.regular.QrCode
 import com.adamglin.phosphoricons.regular.Queue
 import com.adamglin.phosphoricons.regular.ShareNetwork
-import com.adamglin.phosphoricons.regular.Sparkle
 import com.adamglin.phosphoricons.regular.User
-import com.adamglin.phosphoricons.regular.Users
 import com.adamglin.phosphoricons.regular.VinylRecord
 import com.adamglin.phosphoricons.regular.X
 import com.google.zxing.BarcodeFormat
@@ -87,6 +88,13 @@ import com.google.zxing.qrcode.QRCodeWriter
 import dev.lelonio.square.R
 import dev.lelonio.square.playback.SleepTimer
 import dev.lelonio.square.ui.glass.pressable
+import dev.lelonio.square.ui.player.sharecard.CodeArt
+import dev.lelonio.square.ui.player.sharecard.CodeView
+import dev.lelonio.square.ui.player.sharecard.ShareCardExporter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
 
 private val SheetSurfaceTop = Color(0xEC181822)
 private val SheetSurfaceBottom = Color(0xF5101016)
@@ -109,8 +117,6 @@ fun TrackOptionsSheet(
     onGoToQueue: () -> Unit,
     onGoToAlbum: (() -> Unit)?,
     onGoToArtist: (() -> Unit)?,
-    onExploreSongDna: () -> Unit,
-    onStartJam: (() -> Unit)?,
     onToggleBlocked: () -> Unit,
     onToggleExcludeTaste: () -> Unit,
     onGoToRadio: (() -> Unit)?,
@@ -300,25 +306,6 @@ fun TrackOptionsSheet(
                                 onClick = {
                                     onDismiss()
                                     onGoToArtist()
-                                },
-                            )
-                        }
-                        OptionRow(
-                            icon = PhosphorIcons.Regular.Sparkle,
-                            label = stringResource(R.string.track_opt_song_dna),
-                            badge = stringResource(R.string.track_opt_beta),
-                            onClick = {
-                                onDismiss()
-                                onExploreSongDna()
-                            },
-                        )
-                        if (onStartJam != null) {
-                            OptionRow(
-                                icon = PhosphorIcons.Regular.Users,
-                                label = stringResource(R.string.track_opt_start_jam),
-                                onClick = {
-                                    onDismiss()
-                                    onStartJam()
                                 },
                             )
                         }
@@ -596,10 +583,25 @@ private fun SpotifyCodeDialog(
     val isSpotifyTrack = mediaId != null && mediaId.startsWith("spotify:")
     val scannableUrl = remember(mediaId) {
         if (isSpotifyTrack) {
-            "https://scannables.scdn.co/uri/plain/png/101015/white/640/${Uri.encode(mediaId)}"
+            "https://scannables.scdn.co/uri/plain/png/000000/white/640/$mediaId"
         } else {
             null
         }
+    }
+    var codeArt by remember(scannableUrl) { mutableStateOf<CodeArt?>(null) }
+    val httpClient = remember { OkHttpClient() }
+    LaunchedEffect(scannableUrl) {
+        val url = scannableUrl ?: return@LaunchedEffect
+        val parsed = withContext(Dispatchers.IO) {
+            runCatching {
+                httpClient.newCall(Request.Builder().url(url).get().build()).execute().use { resp ->
+                    val stream = resp.body?.byteStream() ?: return@use null
+                    val bmp = BitmapFactory.decodeStream(stream) ?: return@use null
+                    ShareCardExporter.codeArt(bmp, false)
+                }
+            }.getOrNull()
+        }
+        if (parsed != null) codeArt = parsed
     }
     val qrPayload = shareLink ?: mediaId.orEmpty()
     val qrBitmap = remember(qrPayload, isSpotifyTrack) {
@@ -651,16 +653,33 @@ private fun SpotifyCodeDialog(
             Spacer(Modifier.height(18.dp))
 
             if (scannableUrl != null) {
-                AsyncImage(
-                    model = scannableUrl,
-                    contentDescription = stringResource(R.string.track_opt_spotify_code),
-                    contentScale = ContentScale.FillWidth,
-                    modifier = Modifier
+                Box(
+                    Modifier
                         .fillMaxWidth()
-                        .height(72.dp)
+                        .height(74.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFF101015)),
-                )
+                        .background(Color(0xFF0A0A0F))
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AndroidView(
+                        factory = { ctx ->
+                            CodeView(ctx, null, false).apply {
+                                play(60L)
+                                setOnClickListener { play(0L) }
+                            }
+                        },
+                        update = { view ->
+                            codeArt?.let { art ->
+                                if (view.tag !== art) {
+                                    view.tag = art
+                                    view.setArt(art)
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             } else if (qrBitmap != null) {
                 Image(
                     bitmap = qrBitmap.asImageBitmap(),

@@ -4289,7 +4289,17 @@ fun SquareApp(
                                     playback.mediaId?.let {
                                         {
                                             p.currentMediaItem?.let { current ->
-                                                p.addMediaItem(current)
+                                                val extras = android.os.Bundle(current.mediaMetadata.extras ?: android.os.Bundle.EMPTY).apply {
+                                                    putBoolean(dev.lelonio.square.ui.EXTRA_PLAY_NEXT, true)
+                                                }
+                                                val queuedItem = current.buildUpon()
+                                                    .setMediaMetadata(
+                                                        current.mediaMetadata.buildUpon()
+                                                            .setExtras(extras)
+                                                            .build(),
+                                                    )
+                                                    .build()
+                                                p.addMediaItem(queuedItem)
                                             }
                                             Unit
                                         }

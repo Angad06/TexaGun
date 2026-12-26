@@ -106,7 +106,11 @@ class QueueActions(
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun QueueList(queue: List<QueueEntry>, actions: QueueActions) {
+internal fun QueueList(
+    queue: List<QueueEntry>,
+    actions: QueueActions,
+    backdrop: dev.lelonio.square.ui.glass.backdrop.Backdrop,
+) {
     if (queue.isEmpty()) {
         EmptyPanel(stringResource(R.string.queue_empty))
         return
@@ -295,10 +299,10 @@ internal fun QueueList(queue: List<QueueEntry>, actions: QueueActions) {
             }
 
             // Room for the bars that float over the bottom of the list.
-            item(key = "end") { Box(Modifier.padding(bottom = if (selecting || actions.onUndo != null) 88.dp else 8.dp)) }
+            item(key = "end") { Box(Modifier.padding(bottom = if (selecting || actions.onUndo != null) 104.dp else 8.dp)) }
         }
 
-        // Several selected: move up, move down, remove, or cancel — Spotify Edit queue style.
+        // Several selected: move up, move down, remove, or cancel — Liquid Glass Edit queue bar.
         AnimatedVisibility(
             visible = selecting,
             enter = slideInVertically { it } + fadeIn(spring(stiffness = Spring.StiffnessMediumLow)),
@@ -333,6 +337,7 @@ internal fun QueueList(queue: List<QueueEntry>, actions: QueueActions) {
                 }
             }
             QueueEditBar(
+                backdrop = backdrop,
                 countLabel = pluralStringResource(R.plurals.queue_selected, selected.size, selected.size),
                 canMoveUp = canMoveUp,
                 canMoveDown = canMoveDown,
@@ -354,6 +359,7 @@ internal fun QueueList(queue: List<QueueEntry>, actions: QueueActions) {
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
             ActionBar(
+                backdrop = backdrop,
                 label = stringResource(R.string.queue_removed),
                 actions = listOf(stringResource(R.string.queue_undo) to { actions.onUndo?.invoke(); Unit }),
             )
@@ -511,12 +517,11 @@ private fun SwipeAway(enabled: Boolean, onSwiped: () -> Unit, content: @Composab
     ) { content() }
 }
 
-private val DarkGlassBarColor = Color(0xE216161D)
-private val DarkGlassBarBorder = Color.White.copy(alpha = 0.16f)
 private val QueueRemoveTint = Color(0xFFFF6B6B)
 
 @Composable
 private fun QueueEditBar(
+    backdrop: dev.lelonio.square.ui.glass.backdrop.Backdrop,
     countLabel: String,
     canMoveUp: Boolean,
     canMoveDown: Boolean,
@@ -525,82 +530,87 @@ private fun QueueEditBar(
     onMoveDown: () -> Unit,
     onRemove: () -> Unit,
 ) {
-    Row(
+    Box(
         Modifier
             .padding(horizontal = 12.dp, vertical = 10.dp)
-            .fillMaxWidth()
-            .shadow(16.dp, RoundedCornerShape(24.dp), ambientColor = Color.Black, spotColor = Color.Black)
-            .clip(RoundedCornerShape(24.dp))
-            .background(DarkGlassBarColor)
-            .border(1.dp, DarkGlassBarBorder, RoundedCornerShape(24.dp))
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+            .fillMaxWidth(),
     ) {
-        Box(
-            Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.10f))
-                .pressable(onCancel, pressedScale = 0.90f),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                PhosphorIcons.Regular.X,
-                contentDescription = stringResource(R.string.cancel),
-                tint = Color.White,
-                modifier = Modifier.size(16.dp),
-            )
-        }
-        Text(
-            countLabel,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = Color.White.copy(alpha = 0.90f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        GlassSurface(
+            backdrop = backdrop,
+            shape = RoundedCornerShape(50),
+            blurScale = 1.6f,
+            minBlurDp = 22f,
+            surfaceColor = Color(0xCC1A1A22),
             modifier = Modifier
-                .padding(start = 8.dp)
-                .weight(1f),
-        )
-        QueueBarButton(
-            icon = PhosphorIcons.Regular.CaretUp,
-            contentDescription = stringResource(R.string.queue_move_up),
-            enabled = canMoveUp,
-            tint = Color.White,
-            onClick = onMoveUp,
-        )
-        QueueBarButton(
-            icon = PhosphorIcons.Regular.CaretDown,
-            contentDescription = stringResource(R.string.queue_move_down),
-            enabled = canMoveDown,
-            tint = Color.White,
-            onClick = onMoveDown,
-        )
-        Spacer(Modifier.width(2.dp))
-        Row(
-            Modifier
-                .clip(RoundedCornerShape(50))
-                .background(QueueRemoveTint.copy(alpha = 0.16f))
-                .border(0.75.dp, QueueRemoveTint.copy(alpha = 0.32f), RoundedCornerShape(50))
-                .pressable(onRemove, pressedScale = 0.93f)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                .fillMaxWidth()
+                .shadow(18.dp, RoundedCornerShape(50), ambientColor = Color.Black, spotColor = Color.Black),
         ) {
-            Icon(
-                PhosphorIcons.Regular.Trash,
-                contentDescription = null,
-                tint = QueueRemoveTint,
-                modifier = Modifier.size(15.dp),
-            )
-            Text(
-                stringResource(R.string.queue_remove),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = QueueRemoveTint,
-                maxLines = 1,
-            )
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .border(0.75.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(50))
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                QueueBarButton(
+                    icon = PhosphorIcons.Regular.X,
+                    contentDescription = stringResource(R.string.cancel),
+                    enabled = true,
+                    tint = GlassInk,
+                    onClick = onCancel,
+                )
+                Text(
+                    countLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = GlassInk,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .padding(start = 6.dp)
+                        .weight(1f),
+                )
+                QueueBarButton(
+                    icon = PhosphorIcons.Regular.CaretUp,
+                    contentDescription = stringResource(R.string.queue_move_up),
+                    enabled = canMoveUp,
+                    tint = GlassInk,
+                    onClick = onMoveUp,
+                )
+                QueueBarButton(
+                    icon = PhosphorIcons.Regular.CaretDown,
+                    contentDescription = stringResource(R.string.queue_move_down),
+                    enabled = canMoveDown,
+                    tint = GlassInk,
+                    onClick = onMoveDown,
+                )
+                Spacer(Modifier.width(2.dp))
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(QueueRemoveTint.copy(alpha = 0.20f))
+                        .border(0.75.dp, QueueRemoveTint.copy(alpha = 0.42f), RoundedCornerShape(50))
+                        .pressable(onRemove, pressedScale = 0.93f)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Icon(
+                        PhosphorIcons.Regular.Trash,
+                        contentDescription = null,
+                        tint = QueueRemoveTint,
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Text(
+                        stringResource(R.string.queue_remove),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = QueueRemoveTint,
+                        maxLines = 1,
+                    )
+                }
+            }
         }
     }
 }
@@ -617,54 +627,73 @@ private fun QueueBarButton(
         Modifier
             .size(36.dp)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = if (enabled) 0.10f else 0.04f))
+            .background(Color.White.copy(alpha = if (enabled) 0.14f else 0.05f))
+            .border(0.75.dp, Color.White.copy(alpha = if (enabled) 0.24f else 0.08f), CircleShape)
             .then(if (enabled) Modifier.pressable(onClick, pressedScale = 0.90f) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             icon,
             contentDescription = contentDescription,
-            tint = tint.copy(alpha = if (enabled) 1f else 0.32f),
+            tint = tint.copy(alpha = if (enabled) 1f else 0.34f),
             modifier = Modifier.size(17.dp),
         )
     }
 }
 
 @Composable
-private fun ActionBar(label: String, actions: List<Pair<String, () -> Unit>>) {
-    Row(
+private fun ActionBar(
+    backdrop: dev.lelonio.square.ui.glass.backdrop.Backdrop,
+    label: String,
+    actions: List<Pair<String, () -> Unit>>,
+) {
+    Box(
         Modifier
             .padding(horizontal = 14.dp, vertical = 10.dp)
-            .fillMaxWidth()
-            .shadow(16.dp, RoundedCornerShape(22.dp), ambientColor = Color.Black, spotColor = Color.Black)
-            .clip(RoundedCornerShape(22.dp))
-            .background(DarkGlassBarColor)
-            .border(1.dp, DarkGlassBarBorder, RoundedCornerShape(22.dp))
-            .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+            .fillMaxWidth(),
     ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = Color.White,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        actions.forEach { (text, onClick) ->
-            Text(
-                text,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = Color.White,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(Color.White.copy(alpha = 0.12f))
-                    .pressable(onClick, pressedScale = 0.94f)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-            )
+        GlassSurface(
+            backdrop = backdrop,
+            shape = RoundedCornerShape(50),
+            blurScale = 1.6f,
+            minBlurDp = 22f,
+            surfaceColor = Color(0xCC1A1A22),
+            modifier = Modifier
+                .fillMaxWidth()
+                .shadow(18.dp, RoundedCornerShape(50), ambientColor = Color.Black, spotColor = Color.Black),
+        ) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .border(0.75.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(50))
+                    .padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = GlassInk,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                actions.forEach { (text, onClick) ->
+                    Text(
+                        text,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = GlassInk,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.White.copy(alpha = 0.16f))
+                            .border(0.75.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(50))
+                            .pressable(onClick, pressedScale = 0.94f)
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                    )
+                }
+            }
         }
     }
 }

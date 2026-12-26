@@ -35,14 +35,14 @@ import timber.log.Timber;
  *
  * Ported and adapted from amarinne/spicy-ex (AGPL-3.0).
  */
-final class ShareCardExporter {
+public final class ShareCardExporter {
     private static final String TAG = "ShareCardExporter";
 
     private ShareCardExporter() { }
 
     private static final Map<Bitmap, CodeArt> CODE_ART = new WeakHashMap<>();
 
-    static CodeArt codeArt(Bitmap code, boolean paper) {
+    public static CodeArt codeArt(Bitmap code, boolean paper) {
         synchronized (CODE_ART) {
             CodeArt known = CODE_ART.get(code);
             if (known != null) return known;

@@ -1229,13 +1229,19 @@ class PlaybackService : MediaLibraryService() {
     private fun noteLibrespotQuality() {
         if (playerKind != PlayerKind.SPOTIFY) return
         scope.launch {
-            kotlinx.coroutines.delay(600)
-            if (playerKind == PlayerKind.SPOTIFY) {
-                StreamQuality.librespot(
-                    NativeBridge.playingKbps,
-                    downloadedHere(player.currentMediaItem?.mediaId),
-                    NativeBridge.playingCodec,
-                )
+            for (waitMs in longArrayOf(400L, 900L, 1_500L)) {
+                kotlinx.coroutines.delay(waitMs)
+                if (playerKind != PlayerKind.SPOTIFY) return@launch
+                val kbps = NativeBridge.playingKbps
+                val codec = NativeBridge.playingCodec
+                if (kbps > 0 || codec.isNotEmpty()) {
+                    StreamQuality.librespot(
+                        kbps,
+                        downloadedHere(player.currentMediaItem?.mediaId),
+                        codec,
+                    )
+                    if (kbps > 0) return@launch
+                }
             }
         }
     }

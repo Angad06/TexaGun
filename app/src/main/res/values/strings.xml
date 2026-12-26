@@ -1085,4 +1085,5 @@
     <string name="track_opt_credits">View song credits</string>
     <string name="track_opt_spotify_code">Show Spotify Code</string>
     <string name="track_opt_share_link">Share link</string>
+    <string name="about_share_releases">Share releases page</string>
 </resources>

@@ -569,14 +569,42 @@ object SoloistEngine {
 
     /**
      * The quality chosen in Square, written where Soloist reads it: told at
-     * once, it takes it from its next song. Not yet running, it is written
-     * once Soloist has said which device it is; see [syncQuality].
+     * once, and when [reloadCurrent] is true, re-opens the current song at its
+     * current position so the new quality is fetched immediately instead of
+     * waiting for the next track.
      */
-    fun setQuality(context: Context, level: Int) {
+    fun setQuality(
+        context: Context,
+        level: Int,
+        reloadCurrent: Boolean = false,
+        positionMs: Long = 0L,
+        paused: Boolean = false,
+    ) {
         prefs(context).edit().putInt("quality", level).apply()
+        codec = null
+        bitrate = null
+        StreamQuality.expectLevel(level)
         val device = deviceId ?: return
+        val currentState = _state.value
+        val currentUri = currentState.uri
+        val currentContext = currentState.contextUri
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             PlaybackSettings.setQuality(device, level)
+            if (reloadCurrent && currentUri != null && currentUri.startsWith("spotify:")) {
+                // Give Spotify's playback-settings write a moment to propagate to Soloist.
+                kotlinx.coroutines.delay(350)
+                val pos = positionMs.coerceAtLeast(0L)
+                val reloaded = if (currentContext != null &&
+                    currentContext.startsWith("spotify:") &&
+                    currentContext != LIST_CONTEXT &&
+                    !currentContext.startsWith("spotify:track:")
+                ) {
+                    playSpotifyContext(currentContext, currentUri, pos, paused)
+                } else {
+                    playTrack(currentUri, pos, paused)
+                }
+                Log.i(TAG, "quality $level applied; reloaded $currentUri at ${pos}ms (ok=$reloaded)")
+            }
         }
     }
 
@@ -1214,10 +1242,17 @@ object SoloistEngine {
             // three songs, then ten, then the rest, and sent back as three it
             // was a queue of three songs.
             val now = whole()
-            val stale = now.upcoming.filter { it.source == "queue" && !isOwn(it) }
+            val nowMs = System.currentTimeMillis()
+            val stale = now.upcoming.filter {
+                it.source == "queue" && !isOwn(it) &&
+                    (nowMs - (queuedByHandAt[it.song.uri] ?: 0L) > HAND_QUEUE_PROTECT_MS)
+            }
             if (stale.isEmpty()) return@thread
             val kept = now.upcoming - stale.toSet()
-            stale.forEach { queuedByHand.remove(it.song.uri) }
+            stale.forEach {
+                queuedByHand.remove(it.song.uri)
+                queuedByHandAt.remove(it.song.uri)
+            }
             Log.i(TAG, "hand queue taken out after a list came over: ${stale.size} songs")
             if (setQueue(now.previous.reversed(), kept)) expectQueue(kept)
         }
@@ -1493,22 +1528,52 @@ object SoloistEngine {
 
     /** A track into Soloist's own queue, played after the current one. */
     fun addToQueue(uri: String): Unit {
-        queuedByHand.add(uri)
-        // As Spotify's app queues a song: the whole queue sent back with it
-        // after what was queued before, ahead of the context's songs.
+        addToQueueEntries(
+            listOf(
+                QueueEntry(
+                    uid = "",
+                    source = "queue",
+                    song = Song(uri = uri, name = "", artists = emptyList(), album = "", coverUrl = null, durationMs = 0),
+                ),
+            ),
+        )
+    }
+
+    /** Inserts full-metadata tracks into the queue immediately and syncs them with Soloist. */
+    fun addToQueueEntries(added: List<QueueEntry>) {
+        if (added.isEmpty()) return
+        val nowMs = System.currentTimeMillis()
+        added.forEach {
+            queuedByHand.add(it.song.uri)
+            queuedByHandAt[it.song.uri] = nowMs
+        }
+        // Optimistic immediate UI update before the Connect WebSocket round-trip finishes.
+        _state.update { current ->
+            val at = current.upcoming.indexOfFirst { it.source != "queue" }
+                .let { if (it < 0) current.upcoming.size else it }
+            current.copy(upcoming = current.upcoming.take(at) + added + current.upcoming.drop(at))
+        }
         connectWork.execute {
             val now = whole()
             val upcoming = now.upcoming
             val at = upcoming.indexOfFirst { it.source != "queue" }.let { if (it < 0) upcoming.size else it }
-            val added = QueueEntry(uid = "", source = "queue", song = Song(uri = uri, name = "", artists = emptyList(), album = "", coverUrl = null, durationMs = 0))
-            if (!setQueue(now.previous.reversed(), upcoming.take(at) + added + upcoming.drop(at), edit = false)) {
-                command("add_to_queue", "uri" to uri)
+            val payloads = added.map { it.copy(uid = "", source = "queue") }
+            val next = upcoming.take(at) + payloads + upcoming.drop(at)
+            if (setQueue(now.previous.reversed(), next, edit = false)) {
+                expectQueue(upcoming.take(at) + added + upcoming.drop(at))
+                askQueue()
+            } else {
+                added.forEach { command("add_to_queue", "uri" to it.song.uri) }
             }
         }
     }
 
     /** Songs put in the queue by hand, never smart shuffle's however Soloist labels them. */
     val queuedByHand: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf())
+
+    /** Timestamps of when each URI was queued by hand, so song switches never wipe fresh queue items. */
+    private val queuedByHandAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val HAND_QUEUE_PROTECT_MS = 10 * 60_000L
 
     /** Repeat as Spotify's app sets it: one `set_options`, the song's repeat with the context's on. */
     fun setRepeat(mode: String) {

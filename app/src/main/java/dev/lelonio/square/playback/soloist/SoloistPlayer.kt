@@ -2143,8 +2143,28 @@ class SoloistPlayer(
             // Songs queued by hand: Soloist's own queue, which is Spotify's,
             // where Spotify puts them: after the song and what is queued.
             if (chosen.isNotEmpty()) {
-                editFullList { after -> chosen + after }
-                chosen.map { it.mediaId }.forEach(SoloistEngine::addToQueue)
+                val queuedEntries = chosen.map { item ->
+                    SoloistEngine.QueueEntry(
+                        uid = SoloistEngine.ownUid(),
+                        source = "queue",
+                        song = SoloistEngine.Song(
+                            uri = item.mediaId,
+                            name = item.mediaMetadata.title?.toString().orEmpty(),
+                            artists = listOfNotNull(item.mediaMetadata.artist?.toString()?.let { it to null }),
+                            album = item.mediaMetadata.albumTitle?.toString().orEmpty(),
+                            coverUrl = item.mediaMetadata.artworkUri?.toString(),
+                            durationMs = item.mediaMetadata.durationMs ?: 0,
+                        ),
+                    )
+                }
+                editFullList { after ->
+                    val at = after.indexOfFirst {
+                        it.mediaMetadata.extras?.getBoolean(dev.lelonio.square.ui.EXTRA_PLAY_NEXT) != true
+                    }.let { if (it < 0) after.size else it }
+                    after.take(at) + chosen + after.drop(at)
+                }
+                SoloistEngine.addToQueueEntries(queuedEntries)
+                state = SoloistEngine.state.value
             }
             // The rest (autoplay, the DJ's next page) go on at the end as the
             // list's own songs. Queued, they were "queued" to Spotify, fifty

@@ -173,14 +173,14 @@ final class CodeSlot {
     }
 }
 
-final class CodeArt {
-    final Bitmap ink;
-    final Rect logo;
-    final float[] barLeft, barRight, barTop, barBottom;
-    final float midY, tallest;
-    final int color;
+public final class CodeArt {
+    public final Bitmap ink;
+    public final Rect logo;
+    public final float[] barLeft, barRight, barTop, barBottom;
+    public final float midY, tallest;
+    public final int color;
 
-    CodeArt(Bitmap ink, Rect logo, float[] barLeft, float[] barRight,
+    public CodeArt(Bitmap ink, Rect logo, float[] barLeft, float[] barRight,
             float[] barTop, float[] barBottom, int color) {
         this.ink = ink;
         this.logo = logo;

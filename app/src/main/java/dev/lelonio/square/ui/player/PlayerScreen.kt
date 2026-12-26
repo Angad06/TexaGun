@@ -1862,7 +1862,7 @@ fun PlayerScreen(
                                 }
 
                                 Stage.QUEUE -> Box(Modifier.fillMaxSize()) {
-                                    QueueList(queue, queueActions)
+                                    QueueList(queue, queueActions, panelBackdrop)
                                 }
 
                                 Stage.DEVICES -> Box(
@@ -1972,7 +1972,7 @@ fun PlayerScreen(
                                         if (!blurKnown) blurKnown = true
                                     }
                                 },
-                            contentAlignment = Alignment.CenterStart,
+                            contentAlignment = Alignment.Center,
                         ) {
                         val hasSpotifyVideo = videoFileId != null
                         val canSwitchVideo = hasSpotifyVideo || onWatchVideo != null
@@ -1982,68 +1982,41 @@ fun PlayerScreen(
                             .collectAsStateWithLifecycle()
                         val fromDownload by dev.lelonio.square.playback.StreamQuality.downloaded
                             .collectAsStateWithLifecycle()
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                        // Left-aligned Liquid Glass "Switch to video" pill right above the title card (Spotify layout).
+                        // Compact left-aligned "Switch to video" pill so the OGG/audio quality pill stays dead-center.
                         androidx.compose.animation.AnimatedVisibility(
                             visible = canSwitchVideo && !panelOpen && !sideways,
                             enter = fadeIn(tween(260)) + scaleIn(tween(260), initialScale = 0.9f),
                             exit = fadeOut(tween(180)) + scaleOut(tween(180), targetScale = 0.92f),
+                            modifier = Modifier.align(Alignment.CenterStart),
                         ) {
                             LiquidButton(
                                 onClick = switchVideoAction,
                                 backdrop = upperBackdrop,
-                                contentHeight = 40.dp,
-                                contentPadding = 16.dp,
+                                contentHeight = 32.dp,
+                                contentPadding = 10.dp,
                             ) {
                                 Icon(
                                     if (isWatchingVideo) PhosphorIcons.Regular.MusicNotes
                                     else PhosphorIcons.Regular.MonitorPlay,
                                     contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
+                                    modifier = Modifier.size(14.dp),
                                 )
                                 Text(
                                     stringResource(
                                         if (isWatchingVideo) R.string.switch_to_audio
                                         else R.string.switch_to_video,
                                     ),
-                                    style = MaterialTheme.typography.labelLarge,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
                                 )
                             }
                         }
-                        Spacer(Modifier.weight(1f))
-                        // The speed, one tap a step, on an episode.
-                        androidx.compose.animation.AnimatedVisibility(
-                            visible = !panelOpen && !sideways &&
-                                dev.lelonio.square.data.SpotifyPodcasts.isPodcast(state.mediaId),
-                            enter = fadeIn(tween(260)) + scaleIn(tween(260), initialScale = 0.9f),
-                            exit = fadeOut(tween(180)) + scaleOut(tween(180), targetScale = 0.92f),
-                        ) {
-                            LiquidButton(
-                                onClick = { onSpeed(nextSpeed(state.speed)) },
-                                backdrop = upperBackdrop,
-                                contentHeight = 40.dp,
-                                contentPadding = 16.dp,
-                            ) {
-                                Icon(
-                                    PhosphorIcons.Regular.Gauge,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Text(
-                                    speedLabel(state.speed),
-                                    style = MaterialTheme.typography.labelLarge,
-                                )
-                            }
-                        }
-                        // What Soloist streams the song as, and the button that picks it.
+                        // Always centered: current audio quality pill (OGG / FLAC).
                         androidx.compose.animation.AnimatedVisibility(
                             visible = streamLabel != null && !panelOpen && !sideways,
                             enter = fadeIn(tween(260)) + scaleIn(tween(260), initialScale = 0.9f),
                             exit = fadeOut(tween(180)) + scaleOut(tween(180), targetScale = 0.92f),
+                            modifier = Modifier.align(Alignment.Center),
                         ) {
                             dev.lelonio.square.ui.components.GlassPullDownButton(
                                 icon = if (fromDownload) PhosphorIcons.Bold.ArrowCircleDown else PhosphorIcons.Bold.Waveform,
@@ -2054,12 +2027,36 @@ fun PlayerScreen(
                                 onAnchor = { qualityAnchor = it },
                                 backdrop = upperBackdrop,
                                 trigger = qualityTrigger,
-                                buttonSize = 40.dp,
-                                labelStyle = MaterialTheme.typography.labelLarge,
-                                iconSize = 18.dp,
+                                buttonSize = 36.dp,
+                                labelStyle = MaterialTheme.typography.labelMedium,
+                                iconSize = 16.dp,
                                 ink = LocalContentColor.current,
                             )
                         }
+                        // Episode speed button, right-aligned so it never shifts the center pill.
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = !panelOpen && !sideways &&
+                                dev.lelonio.square.data.SpotifyPodcasts.isPodcast(state.mediaId),
+                            enter = fadeIn(tween(260)) + scaleIn(tween(260), initialScale = 0.9f),
+                            exit = fadeOut(tween(180)) + scaleOut(tween(180), targetScale = 0.92f),
+                            modifier = Modifier.align(Alignment.CenterEnd),
+                        ) {
+                            LiquidButton(
+                                onClick = { onSpeed(nextSpeed(state.speed)) },
+                                backdrop = upperBackdrop,
+                                contentHeight = 32.dp,
+                                contentPadding = 10.dp,
+                            ) {
+                                Icon(
+                                    PhosphorIcons.Regular.Gauge,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    speedLabel(state.speed),
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                            }
                         }
                         }
 
@@ -2372,7 +2369,13 @@ fun PlayerScreen(
                         onClick = {
                             qualityOpen = false
                             if (level != currentQuality) {
-                                dev.lelonio.square.playback.soloist.SoloistEngine.setQuality(qualityContext, level)
+                                dev.lelonio.square.playback.soloist.SoloistEngine.setQuality(
+                                    context = qualityContext,
+                                    level = level,
+                                    reloadCurrent = true,
+                                    positionMs = positionMs.value,
+                                    paused = !state.wantsPlay,
+                                )
                             }
                         },
                     )
@@ -2388,7 +2391,12 @@ fun PlayerScreen(
                         selected = quality == chosen,
                         onClick = {
                             qualityOpen = false
-                            if (quality != chosen) store.set(quality)
+                            if (quality != chosen) {
+                                store.set(quality)
+                                dev.lelonio.square.playback.StreamQuality.expectKbps(
+                                    if (quality == dev.lelonio.square.data.Quality.Auto) store.automatic() else quality.kbps,
+                                )
+                            }
                         },
                     )
                 }
@@ -2420,18 +2428,6 @@ fun PlayerScreen(
             onGoToQueue = { panel = PlayerPanel.QUEUE },
             onGoToAlbum = onOpenAlbum,
             onGoToArtist = artistAction,
-            onExploreSongDna = {
-                onWantCredits(state.mediaId)
-                panel = PlayerPanel.INFO
-            },
-            onStartJam = if (connectAvailable) {
-                {
-                    onOpenDevices()
-                    panel = PlayerPanel.DEVICES
-                }
-            } else {
-                null
-            },
             onToggleBlocked = { onToggleBlockedTrack?.invoke() },
             onToggleExcludeTaste = { onToggleExcludedTaste?.invoke() },
             onGoToRadio = onRadio,
