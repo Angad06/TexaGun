@@ -1982,36 +1982,31 @@ fun PlayerScreen(
                             .collectAsStateWithLifecycle()
                         val fromDownload by dev.lelonio.square.playback.StreamQuality.downloaded
                             .collectAsStateWithLifecycle()
-                        // Compact left-aligned "Switch to video" pill so the OGG/audio quality pill stays dead-center.
+                        // Icon-only Liquid Glass "Switch to video / audio" button on the left so OGG stays clean and centered.
                         androidx.compose.animation.AnimatedVisibility(
                             visible = canSwitchVideo && !panelOpen && !sideways,
                             enter = fadeIn(tween(260)) + scaleIn(tween(260), initialScale = 0.9f),
                             exit = fadeOut(tween(180)) + scaleOut(tween(180), targetScale = 0.92f),
                             modifier = Modifier.align(Alignment.CenterStart),
                         ) {
-                            LiquidButton(
-                                onClick = switchVideoAction,
+                            RoundGlassButton(
                                 backdrop = upperBackdrop,
-                                contentHeight = 32.dp,
-                                contentPadding = 10.dp,
+                                size = 40.dp,
+                                onClick = switchVideoAction,
                             ) {
                                 Icon(
                                     if (isWatchingVideo) PhosphorIcons.Regular.MusicNotes
                                     else PhosphorIcons.Regular.MonitorPlay,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                                Text(
-                                    stringResource(
+                                    contentDescription = stringResource(
                                         if (isWatchingVideo) R.string.switch_to_audio
                                         else R.string.switch_to_video,
                                     ),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    maxLines = 1,
+                                    tint = panelTint(isWatchingVideo),
+                                    modifier = Modifier.size(18.dp),
                                 )
                             }
                         }
-                        // Always centered: current audio quality pill (OGG / FLAC).
+                        // Restored original OGG / FLAC audio quality pill size and styling, centered.
                         androidx.compose.animation.AnimatedVisibility(
                             visible = streamLabel != null && !panelOpen && !sideways,
                             enter = fadeIn(tween(260)) + scaleIn(tween(260), initialScale = 0.9f),
@@ -2027,9 +2022,9 @@ fun PlayerScreen(
                                 onAnchor = { qualityAnchor = it },
                                 backdrop = upperBackdrop,
                                 trigger = qualityTrigger,
-                                buttonSize = 36.dp,
-                                labelStyle = MaterialTheme.typography.labelMedium,
-                                iconSize = 16.dp,
+                                buttonSize = 40.dp,
+                                labelStyle = MaterialTheme.typography.labelLarge,
+                                iconSize = 18.dp,
                                 ink = LocalContentColor.current,
                             )
                         }
@@ -2044,17 +2039,17 @@ fun PlayerScreen(
                             LiquidButton(
                                 onClick = { onSpeed(nextSpeed(state.speed)) },
                                 backdrop = upperBackdrop,
-                                contentHeight = 32.dp,
-                                contentPadding = 10.dp,
+                                contentHeight = 40.dp,
+                                contentPadding = 16.dp,
                             ) {
                                 Icon(
                                     PhosphorIcons.Regular.Gauge,
                                     contentDescription = null,
-                                    modifier = Modifier.size(14.dp),
+                                    modifier = Modifier.size(18.dp),
                                 )
                                 Text(
                                     speedLabel(state.speed),
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.labelLarge,
                                 )
                             }
                         }

@@ -1543,7 +1543,13 @@ object SoloistEngine {
     fun addToQueueEntries(added: List<QueueEntry>) {
         if (added.isEmpty()) return
         val nowMs = System.currentTimeMillis()
-        added.forEach {
+        // Assign unique optimistic UIDs so the background sync strips them before rebuilding set_queue.
+        val optimisticEntries = added.map { entry ->
+            val optUid = entry.uid.ifEmpty { ownUid() }
+            entry.copy(uid = optUid, source = "queue")
+        }
+        val optUids = optimisticEntries.mapTo(HashSet()) { it.uid }
+        optimisticEntries.forEach {
             queuedByHand.add(it.song.uri)
             queuedByHandAt[it.song.uri] = nowMs
         }
@@ -1551,19 +1557,20 @@ object SoloistEngine {
         _state.update { current ->
             val at = current.upcoming.indexOfFirst { it.source != "queue" }
                 .let { if (it < 0) current.upcoming.size else it }
-            current.copy(upcoming = current.upcoming.take(at) + added + current.upcoming.drop(at))
+            current.copy(upcoming = current.upcoming.take(at) + optimisticEntries + current.upcoming.drop(at))
         }
         connectWork.execute {
             val now = whole()
-            val upcoming = now.upcoming
-            val at = upcoming.indexOfFirst { it.source != "queue" }.let { if (it < 0) upcoming.size else it }
-            val payloads = added.map { it.copy(uid = "", source = "queue") }
-            val next = upcoming.take(at) + payloads + upcoming.drop(at)
+            // Remove our optimistic entries if whole() returned local state before Soloist replied.
+            val baseUpcoming = now.upcoming.filterNot { it.uid in optUids }
+            val at = baseUpcoming.indexOfFirst { it.source != "queue" }.let { if (it < 0) baseUpcoming.size else it }
+            val payloads = optimisticEntries.map { it.copy(uid = "", source = "queue") }
+            val next = baseUpcoming.take(at) + payloads + baseUpcoming.drop(at)
             if (setQueue(now.previous.reversed(), next, edit = false)) {
-                expectQueue(upcoming.take(at) + added + upcoming.drop(at))
+                expectQueue(baseUpcoming.take(at) + optimisticEntries + baseUpcoming.drop(at))
                 askQueue()
             } else {
-                added.forEach { command("add_to_queue", "uri" to it.song.uri) }
+                optimisticEntries.forEach { command("add_to_queue", "uri" to it.song.uri) }
             }
         }
     }

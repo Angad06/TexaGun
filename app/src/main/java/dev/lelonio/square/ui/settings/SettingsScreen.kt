@@ -1128,12 +1128,6 @@ fun SettingsScreen(
                 ) { uriHandler.openUri(TELEGRAM_URL) }
                 RowDivider()
                 ActionRow(
-                    stringResource(R.string.telegram_community),
-                    destructive = false,
-                    icon = PhosphorIcons.Regular.TelegramLogo,
-                ) { uriHandler.openUri(TELEGRAM_COMMUNITY_URL) }
-                RowDivider()
-                ActionRow(
                     stringResource(R.string.help_instagram, INSTAGRAM_USERNAME),
                     destructive = false,
                     icon = ImageVector.vectorResource(R.drawable.ic_instagram),

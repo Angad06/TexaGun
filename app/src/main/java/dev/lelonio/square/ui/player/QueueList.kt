@@ -127,7 +127,6 @@ internal fun QueueList(
     fun keyOf(position: Int) = "${queue[position].uri}#${occurrences[position]}"
 
     val currentPosition = queue.indexOfFirst { it.isCurrent }
-    val history = queue.filter { it.played }
     val current = queue.getOrNull(currentPosition)
 
     // The upcoming tracks as this screen holds them while one is being
@@ -137,6 +136,12 @@ internal fun QueueList(
             queue.indices.filter { it > currentPosition && !queue[it].played }.map { keyOf(it) to queue[it] },
         )
     }
+    var lastTrackUri by remember { mutableStateOf(current?.uri) }
+    val trackJustChanged = lastTrackUri != current?.uri
+    LaunchedEffect(current?.uri) {
+        lastTrackUri = current?.uri
+    }
+
     var dragging by remember { mutableStateOf<String?>(null) }
     var selected by remember { mutableStateOf(emptySet<String>()) }
     LaunchedEffect(upcoming) {
@@ -152,17 +157,15 @@ internal fun QueueList(
     // Closed mid-drag, the sheet would otherwise stay unable to close.
     DisposableEffect(Unit) { onDispose { dismissLock.value = false } }
 
-    val listState = rememberLazyListState(
-        initialFirstVisibleItemIndex = if (history.isNotEmpty()) history.size + 1 else 0,
-    )
-    LaunchedEffect(current?.uri, history.size) {
-        listState.scrollToItem(if (history.isNotEmpty()) history.size + 1 else 0)
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = 0)
+    LaunchedEffect(current?.uri) {
+        listState.scrollToItem(0)
     }
     val reorder = rememberReorderableLazyListState(listState) { from, to ->
         val fromAt = upcoming.indexOfFirst { it.first == from.key }
         val toAt = upcoming.indexOfFirst { it.first == to.key }
-        // Only among the upcoming tracks: headings, the playing track and the
-        // history are not places a track can be dropped.
+        // Only among the upcoming tracks: headings and the playing track
+        // are not places a track can be dropped.
         if (fromAt < 0 || toAt < 0) return@rememberReorderableLazyListState
         upcoming = upcoming.toMutableList().apply { add(toAt, removeAt(fromAt)) }
     }
@@ -175,26 +178,20 @@ internal fun QueueList(
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.padding(vertical = 8.dp), state = listState) {
-            if (history.isNotEmpty()) {
-                item(key = "history-heading") { Heading(stringResource(R.string.queue_history)) }
-                items(queue.indices.filter { queue[it].played }, key = { "played:" + keyOf(it) }) { at ->
-                    TrackRow(queue[at], actions, selected = false, selecting = false, onLongPress = null, trailing = {})
-                }
-            }
-
             if (current != null) {
                 item(key = "now-heading") { Heading(stringResource(R.string.queue_now_playing)) }
-                item(key = "now:" + keyOf(currentPosition)) {
+                item(key = "now-current") {
                     TrackRow(current, actions, selected = false, selecting = false, onLongPress = null, trailing = {})
                 }
             }
 
+            var contextSection = 0
             upcoming.forEachIndexed { position, (key, entry) ->
                 // A heading where a section starts: the hand-queued tracks
                 // first, then what follows from the playlist.
                 val previous = upcoming.getOrNull(position - 1)?.second
                 if (entry.queued && (previous == null || !previous.queued)) {
-                    item(key = "queued-heading-$position") {
+                    item(key = "queued-heading") {
                         Heading(
                             stringResource(R.string.queue_next_in_queue),
                             action = if (actions.editable && !selecting) stringResource(R.string.queue_clear) else null,
@@ -213,7 +210,8 @@ internal fun QueueList(
                     entry.contextLabel.isEmpty()
                 if (!entry.queued && (previous == null || previous.queued || over)) {
                     val label = if (over) "" else contextLabel
-                    item(key = "context-heading-$position") {
+                    val headingKey = "context-heading-${contextSection++}"
+                    item(key = headingKey) {
                         Heading(
                             if (label.isNotEmpty()) {
                                 stringResource(R.string.queue_next_from, label)
@@ -237,10 +235,16 @@ internal fun QueueList(
                         reorder,
                         key = key,
                         modifier = Modifier.animateItem(
-                            placementSpec = spring(
-                                stiffness = Spring.StiffnessMediumLow,
-                                dampingRatio = Spring.DampingRatioNoBouncy,
-                            ),
+                            fadeInSpec = null,
+                            fadeOutSpec = null,
+                            placementSpec = if (trackJustChanged) {
+                                null
+                            } else {
+                                spring(
+                                    stiffness = Spring.StiffnessMediumLow,
+                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                )
+                            },
                         ),
                     ) { isDragging ->
                         // Lifted on a tinted card of its own: a shadow under a
