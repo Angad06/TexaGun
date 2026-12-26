@@ -5646,7 +5646,11 @@ private fun BackdropLight(palette: androidx.compose.runtime.State<List<Color>>, 
 /** [SquareTheme] in the song's accent, read here so that its caller is not composed again for it. */
 @Composable
 private fun AccentTheme(accent: androidx.compose.runtime.State<Color?>, content: @Composable () -> Unit) {
-    SquareTheme(seed = accent.value, content = content)
+    androidx.compose.runtime.CompositionLocalProvider(
+        dev.lelonio.square.ui.components.LocalPlayingArtTint provides accent,
+    ) {
+        SquareTheme(seed = accent.value, content = content)
+    }
 }
 
 /** The most the accent waits for the catalogue's picture; see [rememberSettledAccent]. */

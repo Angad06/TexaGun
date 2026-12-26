@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,12 +30,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -51,19 +56,25 @@ import com.adamglin.phosphoricons.regular.Trash
 import dev.lelonio.square.R
 import dev.lelonio.square.ui.glass.backdrop.Backdrop
 import dev.lelonio.square.ui.player.GlassSurface
-import dev.lelonio.square.ui.theme.Accent
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 /**
- * Spotify-style horizontal swipe wrapper with Liquid Glass action pills.
+ * Holds the currently playing song's artwork color (or `null` when nothing is playing),
+ * read only while actively swiping so song changes never recompose idle list rows.
+ */
+val LocalPlayingArtTint = staticCompositionLocalOf<State<Color?>> {
+    mutableStateOf(null)
+}
+
+/**
+ * Spotify-style horizontal swipe wrapper with art-tinted Liquid Glass action pills.
  *
  * - Swipe **right** (`offset > 0`): Add to Queue ([onQueue]), or remove ([onRemove]) if [onQueue] is null.
  * - Swipe **left** (`offset < 0`): Add to Playlist ([onAddToPlaylist]).
  *
- * The Liquid Glass pill is only composed while a swipe is active (`offset != 0`)
- * and clips dynamically to the exposed gap so the row remains transparent over
- * artwork backgrounds with zero idle scroll overhead.
+ * Pills dynamically tint to match the currently playing artwork (or neutral grey when
+ * nothing is playing) and render only while dragging (`offset != 0`) for zero idle cost.
  */
 @Composable
 fun SwipeToQueue(
@@ -78,6 +89,7 @@ fun SwipeToQueue(
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
+    val playingArtTintState = LocalPlayingArtTint.current
 
     val queueNow by rememberUpdatedState(onQueue)
     val playlistNow by rememberUpdatedState(onAddToPlaylist)
@@ -131,16 +143,27 @@ fun SwipeToQueue(
         if (dragging) {
             val isRight = swipingRight
             val isRemoveOnly = isRight && onQueue == null && onRemove != null
-            val baseTint = when {
-                isRemoveOnly -> MaterialTheme.colorScheme.error
-                isRight -> QueueSwipeTint
-                else -> PlaylistSwipeTint
+            val rawArt = playingArtTintState.value
+            val artTint = remember(rawArt) {
+                if (rawArt != null && rawArt.isSpecified) {
+                    val lum = rawArt.luminance()
+                    when {
+                        // Keep dark artwork tints vibrant enough to show through frosted glass.
+                        lum < 0.08f -> lerp(rawArt, Color.White, 0.28f)
+                        // Slightly temper very bright tints so white icons/text stay crisp.
+                        lum > 0.65f -> lerp(rawArt, Color(0xFF1F1F26), 0.35f)
+                        else -> rawArt
+                    }
+                } else {
+                    NeutralGlassGrey
+                }
             }
-            val accentBlend = if (isRemoveOnly) baseTint else androidx.compose.ui.graphics.lerp(baseTint, Accent, 0.25f)
-            val fillAlpha = 0.42f + 0.30f * progress
-            val borderAlpha = if (armed) 0.62f else 0.32f
+            val pillTint = if (isRemoveOnly) MaterialTheme.colorScheme.error else artTint
+            val baseAlpha = (0.18f + 0.24f * progress).coerceIn(0f, 0.46f)
+            val rimTopAlpha = if (armed) 0.78f else 0.48f
+            val rimBottomAlpha = if (armed) 0.34f else 0.18f
             val revealWidthDp = with(density) { abs(offset.value).toDp() }
-            val shape = RoundedCornerShape(16.dp)
+            val shape = RoundedCornerShape(18.dp)
 
             val pillContent: @Composable () -> Unit = {
                 Box(
@@ -150,18 +173,19 @@ fun SwipeToQueue(
                         .background(
                             Brush.verticalGradient(
                                 listOf(
-                                    Color.White.copy(alpha = if (armed) 0.22f else 0.12f),
-                                    accentBlend.copy(alpha = fillAlpha),
-                                    accentBlend.copy(alpha = (fillAlpha + 0.14f).coerceAtMost(0.92f)),
+                                    Color.White.copy(alpha = if (armed) 0.28f else 0.16f),
+                                    pillTint.copy(alpha = baseAlpha),
+                                    pillTint.copy(alpha = (baseAlpha + 0.18f).coerceAtMost(0.62f)),
                                 ),
                             ),
                         )
                         .border(
-                            width = if (armed) 1.dp else 0.75.dp,
+                            width = if (armed) 1.dp else 0.8.dp,
                             brush = Brush.verticalGradient(
                                 listOf(
-                                    Color.White.copy(alpha = borderAlpha),
-                                    accentBlend.copy(alpha = borderAlpha * 0.65f),
+                                    Color.White.copy(alpha = rimTopAlpha),
+                                    pillTint.copy(alpha = rimTopAlpha * 0.45f),
+                                    Color.White.copy(alpha = rimBottomAlpha),
                                 ),
                             ),
                             shape = shape,
@@ -174,7 +198,7 @@ fun SwipeToQueue(
                         modifier = Modifier
                             .padding(horizontal = 10.dp)
                             .graphicsLayer {
-                                alpha = (0.35f + 0.65f * progress).coerceIn(0f, 1f)
+                                alpha = (0.40f + 0.60f * progress).coerceIn(0f, 1f)
                                 scaleX = iconScale
                                 scaleY = iconScale
                             },
@@ -224,9 +248,9 @@ fun SwipeToQueue(
                     GlassSurface(
                         backdrop = backdrop,
                         shape = shape,
-                        blurScale = 1.2f,
-                        minBlurDp = 12f,
-                        surfaceColor = accentBlend.copy(alpha = fillAlpha),
+                        blurScale = 1.6f,
+                        minBlurDp = 16f,
+                        surfaceColor = pillTint.copy(alpha = baseAlpha),
                         modifier = pillModifier,
                     ) {
                         pillContent()
@@ -304,5 +328,4 @@ fun SwipeToQueue(
 
 private val THRESHOLD = 76.dp
 private val MAX_DRAG = 136.dp
-private val QueueSwipeTint = Color(0xFF7C6CF6)
-private val PlaylistSwipeTint = Color(0xFF8B6DF8)
+private val NeutralGlassGrey = Color(0xFF8E8E98)
