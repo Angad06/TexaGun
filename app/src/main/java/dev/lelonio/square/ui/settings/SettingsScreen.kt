@@ -343,6 +343,7 @@ fun SettingsScreen(
             EqualizerPage(
                 contentPadding = contentPadding,
                 header = { heading(shown) },
+                backdrop = backdrop,
             )
         }
         return@body

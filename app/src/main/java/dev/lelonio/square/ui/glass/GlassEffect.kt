@@ -48,6 +48,20 @@ import dev.lelonio.square.ui.glass.backdrop.shadow.Shadow
  * preferences in the settings and distributed through
  * [LocalGlassEffectConfig].
  */
+/** Which Liquid Glass shader engine renders every surface in the app. */
+enum class GlassEngine(val key: String) {
+    /** Existing stock Liquid Glass engine (Kyant0 / liquid_glass_widgets base). */
+    STOCK("stock"),
+    /** iOS 27 face-model Liquid Glass with frosted cloud layer. */
+    IOS27("ios27"),
+    /** southstar21-patches convex t^5*(4-3t) bend engine with Milk, Rim glint, and Edge options. */
+    SOUTHSTAR21("southstar21");
+
+    companion object {
+        fun fromKey(key: String?): GlassEngine? = entries.firstOrNull { it.key == key }
+    }
+}
+
 @Stable
 data class GlassEffectConfig(
     val globalEnabled: Boolean = true,
@@ -58,6 +72,8 @@ data class GlassEffectConfig(
     val lensHeight: Float = 0.4f,
     /** 0..1, mapped to 0..[LENS_MAX_DP] dp of lens refraction amount. 0.6 = 60%. */
     val lensAmount: Float = 0.6f,
+    /** Active rendering engine; kept in sync with [ios27] for backwards compatibility. */
+    val engine: GlassEngine = GlassEngine.IOS27,
     /**
      * The glass is liquid_glass_widgets' iOS 27 material, `ios27Light` or
      * `ios27Dark` with the page, rather than the sliders below.
@@ -100,6 +116,20 @@ data class GlassEffectConfig(
     val edgeAbsorptionScale: Float = 1f,
     /** Multiplier for dark body shade over bright backdrops (0..2.5, 1 = preset). */
     val bodyShadeScale: Float = 1f,
+    /** southstar21: milk wash mixed into glass (0..1). */
+    val southstarMilk: Float = 0.22f,
+    /** southstar21: rim glint specular intensity (0..1.5). */
+    val southstarGlint: Float = 0.65f,
+    /** southstar21: shrink top/bottom blur to a thin edge lip. */
+    val edgeOnlyBlur: Boolean = false,
+    /** southstar21: keep top blur lip below status bar when edge-only blur is enabled. */
+    val thinTopEdge: Boolean = false,
+    /** southstar21: corner roundness for sheets and menus in dp (12..40). */
+    val sheetRoundnessDp: Float = 28f,
+    /** southstar21: render glass pill buttons inside sheets and menus. */
+    val glassSheetButtons: Boolean = true,
+    /** southstar21: render glass background on search and text input fields. */
+    val glassTextFields: Boolean = true,
     /**
      * [Color.Unspecified] means adaptive, which is the default.
      *
@@ -587,6 +617,7 @@ fun Modifier.liquidGlass(
     // and stretched back up, the rim came out soft and doubled. It is drawn
     // at full resolution, as upstream draws it.
     val upstreamCapable = LiquidGlassRenderer.enabled &&
+        config.engine != GlassEngine.SOUTHSTAR21 &&
         config.style != GlassStyle.BLUR && applyEdgeEffects
     // Made smaller while a page travels: a reflection in motion shows no
     // detail, and each of its passes costs a quarter as much.
@@ -816,15 +847,32 @@ fun Modifier.liquidGlass(
 
     val backdrop = if (upstreamSettings.clear) ClearBackdrop else sampled
 
+    val southstar = config.engine == GlassEngine.SOUTHSTAR21 &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        !plainBlur && applyEdgeEffects
     val effectsBlock: BackdropEffectScope.() -> Unit = remember(
         chainSaturation,
         chainBlurPx,
+        blurPx,
         applyEdgeEffects,
         plainBlur,
         lensHeightPx,
         lensAmountPx,
         config.depthEffect,
         config.chromaticAberration,
+        config.dispersionStrength,
+        config.bodyShadeScale,
+        config.edgeAbsorptionScale,
+        config.highlightOpacity,
+        config.lightAngleDeg,
+        config.southstarMilk,
+        config.southstarGlint,
+        config.surfaceOpacity,
+        config.tintHue,
+        config.tintStrength,
+        config.engine,
+        southstar,
+        saturation,
         upstream,
         sharedBlur,
         upstreamSettings,
@@ -834,7 +882,40 @@ fun Modifier.liquidGlass(
         lightPage,
         eased,
     ) {
-        if (upstream) {
+        if (southstar) {
+            {
+                if (blurPx > 0f && !clear) blur(blurPx)
+                val baseWash = if (lightPage) Color.White else Color(0xFF14141A)
+                val washRgb = tinted(baseWash, config)
+                val milkAlpha = ((config.southstarMilk * 0.65f) + (config.surfaceOpacity * 0.35f)).coerceIn(0f, 0.92f)
+                val angleRad = if (config.lightAngleDeg >= 0f) {
+                    Math.toRadians(config.lightAngleDeg.toDouble()).toFloat()
+                } else {
+                    (-Math.PI / 2).toFloat()
+                }
+                val dispPx = if (config.chromaticAberration) {
+                    (lensAmountPx * 0.22f * config.dispersionStrength.coerceIn(0f, 3f)).coerceIn(0f, 18f)
+                } else {
+                    0f
+                }
+                dev.lelonio.square.ui.glass.southstar.southstarGlassMaterial(
+                    bezelPx = lensHeightPx.coerceAtLeast(8f),
+                    strengthPx = lensAmountPx.coerceAtLeast(0f),
+                    dispersionPx = dispPx,
+                    saturation = saturation,
+                    washColor = washRgb.copy(alpha = milkAlpha),
+                    bodyShade = (0.20f * config.bodyShadeScale.coerceIn(0f, 2.5f)).coerceIn(0f, 0.9f),
+                    edgeShade = (0.14f * config.edgeAbsorptionScale.coerceIn(0f, 3f) * (if (config.depthEffect) 1.6f else 1f)).coerceIn(0f, 0.8f),
+                    rimIntensity = (config.highlightOpacity * 1.4f).coerceIn(0f, 1.8f),
+                    glint = config.southstarGlint.coerceIn(0f, 1.8f),
+                    lightAngleRad = angleRad,
+                )
+                if (eased) holdRefreshMillis = EASED_FRAME_MS
+                if (barsMoving()) holdRefreshMillis = BARS_HOLD_MS
+                backdropShown = barsShown
+                backdropGround = ground
+            }
+        } else if (upstream) {
             {
                 val share = sharesCapture
                 if (upstreamBlurPx > 0f && !share) blur(upstreamBlurPx)
@@ -1146,7 +1227,7 @@ fun ios27Settings(light: Boolean, config: GlassEffectConfig): dev.lelonio.square
         rimLight = base.rimLight * ratio(config.highlightOpacity, d.highlightOpacity),
         chromaticAberration = if (config.chromaticAberration) 4f * DISPERSION_SHARE * config.dispersionStrength.coerceIn(0f, 3f) else 0f,
         edgeAbsorption = base.edgeAbsorption * config.edgeAbsorptionScale.coerceIn(0f, 3f) * (if (config.depthEffect) 2f else 1f),
-        bodyShade = (base.bodyShade * config.bodyShadeScale.coerceIn(0f, 2.5f)).coerceIn(0f, 1f),
+        bodyShade = ((if (base.bodyShade > 0f) base.bodyShade else 0.16f) * config.bodyShadeScale.coerceIn(0f, 2.5f)).coerceIn(0f, 0.9f),
     )
     val material = if (config.sheet) {
         tuned.copy(

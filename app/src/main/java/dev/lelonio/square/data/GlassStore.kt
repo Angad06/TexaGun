@@ -131,11 +131,115 @@ class GlassStore(private val context: Context) {
 
     fun setBodyShadeScale(value: Float) = putFloat(KEY_BODY_SHADE, value)
 
-    fun setIos27(value: Boolean) = putBoolean(KEY_IOS27, value)
+    fun setEngine(engine: dev.lelonio.square.ui.glass.GlassEngine) {
+        prefs.edit()
+            .putString(KEY_ENGINE, engine.key)
+            .putBoolean(KEY_IOS27, engine == dev.lelonio.square.ui.glass.GlassEngine.IOS27)
+            .apply()
+        _config.value = read()
+    }
+
+    fun setIos27(value: Boolean) = setEngine(
+        if (value) dev.lelonio.square.ui.glass.GlassEngine.IOS27
+        else dev.lelonio.square.ui.glass.GlassEngine.STOCK,
+    )
 
     fun setFrost(value: Boolean) = putBoolean(KEY_FROST, value)
 
     fun setBarBlur(value: Boolean) = putBoolean(KEY_BAR_BLUR, value)
+
+    fun setSouthstarMilk(value: Float) = putFloat(KEY_SOUTHSTAR_MILK, value)
+
+    fun setSouthstarGlint(value: Float) = putFloat(KEY_SOUTHSTAR_GLINT, value)
+
+    fun setEdgeOnlyBlur(value: Boolean) = putBoolean(KEY_EDGE_ONLY_BLUR, value)
+
+    fun setThinTopEdge(value: Boolean) = putBoolean(KEY_THIN_TOP_EDGE, value)
+
+    fun setSheetRoundnessDp(value: Float) = putFloat(KEY_SHEET_ROUNDNESS, value)
+
+    fun setGlassSheetButtons(value: Boolean) = putBoolean(KEY_GLASS_SHEET_BUTTONS, value)
+
+    fun setGlassTextFields(value: Boolean) = putBoolean(KEY_GLASS_TEXT_FIELDS, value)
+
+    /** One-tap Glass Studio presets inspired by southstar21-patches. */
+    fun applyStudioPreset(preset: String) {
+        val edit = prefs.edit()
+        when (preset) {
+            "clear" -> {
+                edit.putString(KEY_ENGINE, dev.lelonio.square.ui.glass.GlassEngine.IOS27.key)
+                    .putBoolean(KEY_IOS27, true)
+                    .putBoolean(KEY_FROST, false)
+                    .putFloat(KEY_BLUR, 2f)
+                    .putFloat(KEY_FROST_OPACITY, 0.25f)
+                    .putFloat(KEY_FILM, 0.14f)
+                    .putFloat(KEY_BODY_SHADE, 0.2f)
+                    .putFloat(KEY_VIBRANCY, 1.4f)
+                    .putFloat(KEY_RIM, 0.85f)
+                    .putFloat(KEY_LENS_HEIGHT, 0.55f)
+                    .putFloat(KEY_LENS_AMOUNT, 0.72f)
+                    .putBoolean(KEY_DISPERSION, true)
+                    .putFloat(KEY_DISPERSION_STRENGTH, 1.1f)
+            }
+            "frost" -> {
+                edit.putString(KEY_ENGINE, dev.lelonio.square.ui.glass.GlassEngine.IOS27.key)
+                    .putBoolean(KEY_IOS27, true)
+                    .putBoolean(KEY_FROST, true)
+                    .putFloat(KEY_BLUR, 14f)
+                    .putFloat(KEY_FROST_OPACITY, 1.25f)
+                    .putFloat(KEY_FILM, 0.42f)
+                    .putFloat(KEY_BODY_SHADE, 0.65f)
+                    .putFloat(KEY_VIBRANCY, 1.1f)
+                    .putFloat(KEY_RIM, 0.65f)
+                    .putBoolean(KEY_DISPERSION, false)
+            }
+            "crystal" -> {
+                edit.putString(KEY_ENGINE, dev.lelonio.square.ui.glass.GlassEngine.STOCK.key)
+                    .putBoolean(KEY_IOS27, false)
+                    .putBoolean(KEY_FROST, false)
+                    .putFloat(KEY_BLUR, 4f)
+                    .putFloat(KEY_FILM, 0.18f)
+                    .putFloat(KEY_BODY_SHADE, 0.15f)
+                    .putFloat(KEY_VIBRANCY, 1.55f)
+                    .putFloat(KEY_RIM, 0.95f)
+                    .putFloat(KEY_LENS_HEIGHT, 0.70f)
+                    .putFloat(KEY_LENS_AMOUNT, 0.85f)
+                    .putBoolean(KEY_DISPERSION, true)
+                    .putFloat(KEY_DISPERSION_STRENGTH, 1.6f)
+            }
+            "smoked" -> {
+                edit.putString(KEY_ENGINE, dev.lelonio.square.ui.glass.GlassEngine.IOS27.key)
+                    .putBoolean(KEY_IOS27, true)
+                    .putBoolean(KEY_FROST, true)
+                    .putFloat(KEY_BLUR, 10f)
+                    .putFloat(KEY_FROST_OPACITY, 0.9f)
+                    .putFloat(KEY_FILM, 0.48f)
+                    .putFloat(KEY_BODY_SHADE, 1.85f)
+                    .putFloat(KEY_EDGE_ABSORPTION, 1.65f)
+                    .putFloat(KEY_VIBRANCY, 0.95f)
+                    .putFloat(KEY_RIM, 0.55f)
+            }
+            "southstar21" -> {
+                edit.putString(KEY_ENGINE, dev.lelonio.square.ui.glass.GlassEngine.SOUTHSTAR21.key)
+                    .putBoolean(KEY_IOS27, false)
+                    .putBoolean(KEY_FROST, true)
+                    .putFloat(KEY_BLUR, 8f)
+                    .putFloat(KEY_SOUTHSTAR_MILK, 0.24f)
+                    .putFloat(KEY_SOUTHSTAR_GLINT, 0.85f)
+                    .putFloat(KEY_FILM, 0.22f)
+                    .putFloat(KEY_BODY_SHADE, 0.80f)
+                    .putFloat(KEY_EDGE_ABSORPTION, 1.25f)
+                    .putFloat(KEY_VIBRANCY, 1.35f)
+                    .putFloat(KEY_RIM, 0.80f)
+                    .putFloat(KEY_LENS_HEIGHT, 0.65f)
+                    .putFloat(KEY_LENS_AMOUNT, 0.72f)
+                    .putBoolean(KEY_DISPERSION, true)
+                    .putFloat(KEY_DISPERSION_STRENGTH, 1.25f)
+            }
+        }
+        edit.apply()
+        _config.value = read()
+    }
 
     /**
      * Dev builds, from adb: the glass in another style until the app starts
@@ -255,7 +359,22 @@ class GlassStore(private val context: Context) {
             lightAngleDeg = prefs.getFloat(KEY_LIGHT_ANGLE, base.lightAngleDeg),
             edgeAbsorptionScale = prefs.getFloat(KEY_EDGE_ABSORPTION, base.edgeAbsorptionScale),
             bodyShadeScale = prefs.getFloat(KEY_BODY_SHADE, base.bodyShadeScale),
-            ios27 = prefs.getBoolean(KEY_IOS27, base.ios27),
+            engine = dev.lelonio.square.ui.glass.GlassEngine.fromKey(prefs.getString(KEY_ENGINE, null))
+                ?: if (prefs.getBoolean(KEY_IOS27, base.ios27)) {
+                    dev.lelonio.square.ui.glass.GlassEngine.IOS27
+                } else {
+                    dev.lelonio.square.ui.glass.GlassEngine.STOCK
+                },
+            ios27 = prefs.getString(KEY_ENGINE, null)?.let {
+                it == dev.lelonio.square.ui.glass.GlassEngine.IOS27.key
+            } ?: prefs.getBoolean(KEY_IOS27, base.ios27),
+            southstarMilk = prefs.getFloat(KEY_SOUTHSTAR_MILK, base.southstarMilk),
+            southstarGlint = prefs.getFloat(KEY_SOUTHSTAR_GLINT, base.southstarGlint),
+            edgeOnlyBlur = prefs.getBoolean(KEY_EDGE_ONLY_BLUR, base.edgeOnlyBlur),
+            thinTopEdge = prefs.getBoolean(KEY_THIN_TOP_EDGE, base.thinTopEdge),
+            sheetRoundnessDp = prefs.getFloat(KEY_SHEET_ROUNDNESS, base.sheetRoundnessDp),
+            glassSheetButtons = prefs.getBoolean(KEY_GLASS_SHEET_BUTTONS, base.glassSheetButtons),
+            glassTextFields = prefs.getBoolean(KEY_GLASS_TEXT_FIELDS, base.glassTextFields),
             // Not on a mid-range phone unless asked for: the frost costs about
             // as much again as the rest of the glass, and a plain blur stands
             // in for it with little to tell them apart. See DeviceTier.
@@ -313,6 +432,14 @@ class GlassStore(private val context: Context) {
         const val KEY_LIGHT_ANGLE = "light_angle"
         const val KEY_EDGE_ABSORPTION = "edge_absorption"
         const val KEY_BODY_SHADE = "body_shade"
+        const val KEY_ENGINE = "engine"
+        const val KEY_SOUTHSTAR_MILK = "southstar_milk"
+        const val KEY_SOUTHSTAR_GLINT = "southstar_glint"
+        const val KEY_EDGE_ONLY_BLUR = "edge_only_blur"
+        const val KEY_THIN_TOP_EDGE = "thin_top_edge"
+        const val KEY_SHEET_ROUNDNESS = "sheet_roundness"
+        const val KEY_GLASS_SHEET_BUTTONS = "glass_sheet_buttons"
+        const val KEY_GLASS_TEXT_FIELDS = "glass_text_fields"
         const val KEY_IOS27 = "ios27"
         const val KEY_FROST = "frost"
         const val KEY_BAR_BLUR = "bar_blur"

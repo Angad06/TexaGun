@@ -73,7 +73,11 @@ import kotlin.math.roundToInt
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun EqualizerPage(contentPadding: PaddingValues, header: @Composable () -> Unit) {
+fun EqualizerPage(
+    contentPadding: PaddingValues,
+    header: @Composable () -> Unit,
+    backdrop: dev.lelonio.square.ui.glass.backdrop.Backdrop,
+) {
     val route by AudioRoute.current.collectAsStateWithLifecycle()
     val curves by Equalizer.curves.collectAsStateWithLifecycle()
     val names by Equalizer.names.collectAsStateWithLifecycle()
@@ -150,13 +154,18 @@ fun EqualizerPage(contentPadding: PaddingValues, header: @Composable () -> Unit)
                             color = InkDim,
                         )
                     }
-                    PlainSlider(
-                        value = curve.preamp,
-                        range = -Equalizer.RANGE_DB..Equalizer.RANGE_DB,
-                        onChange = { Equalizer.setPreamp(editing, it) },
+                    dev.lelonio.square.ui.glass.LiquidSlider(
+                        value = { curve.preamp.coerceIn(-Equalizer.RANGE_DB, Equalizer.RANGE_DB) },
+                        onValueChange = { Equalizer.setPreamp(editing, it) },
+                        valueRange = -Equalizer.RANGE_DB..Equalizer.RANGE_DB,
+                        visibilityThreshold = 0.05f,
+                        backdrop = backdrop,
+                        accentColor = settingsAccent(),
+                        trackColor = Ink.copy(alpha = 0.20f),
                         modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
                         label = stringResource(R.string.eq_preamp),
-                        reading = decibels(curve.preamp),
+                        reading = { decibels(curve.preamp) },
+                        inList = true,
                     )
                 }
                 SettingsDivider()

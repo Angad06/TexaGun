@@ -1134,9 +1134,12 @@ half4 main(float2 fragCoord) {
         finalColor.rgb = mix(finalColor.rgb, float3(1.0),
                              clamp(uWhiten, 0.0, 1.0) * whitenGate * (1.0 - hairline));
     }
-    if (!useFaceModel && uBodyShade > 0.0) {
+    if (uBodyShade > 0.001 && hairline < 0.999) {
         float shadeLuma = dot(finalColor.rgb, LUMA_WEIGHTS);
-        finalColor.rgb *= 1.0 - uBodyShade * shadeLuma * shadeLuma;
+        float shadeFactor = useFaceModel
+            ? clamp(uBodyShade * (0.28 + 0.72 * shadeLuma), 0.0, 0.92)
+            : clamp(uBodyShade * shadeLuma * shadeLuma, 0.0, 0.95);
+        finalColor.rgb *= (1.0 - shadeFactor);
     }
 
     float baseScale = 40.0 * max(0.1, uEdgeConfig.z);
