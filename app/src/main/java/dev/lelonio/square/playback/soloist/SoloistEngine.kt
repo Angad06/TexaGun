@@ -1171,7 +1171,18 @@ object SoloistEngine {
             "queue_changed" -> {
                 val previous = entries(event.optJSONArray("previous"))
                 val upcoming = entries(event.optJSONArray("upcoming"))
-                _state.update { it.copy(previous = previous, upcoming = upcoming) }
+                val version = queueVersion.incrementAndGet()
+                val nowMs = System.currentTimeMillis()
+                val expired = inFlightAdds.filter { it.sentAtVersion < version || nowMs - it.createdAt > 15_000L }
+                if (expired.isNotEmpty()) inFlightAdds.removeAll(expired.toSet())
+                val pending = inFlightAdds.map { it.entry }
+                val merged = if (pending.isEmpty()) {
+                    upcoming
+                } else {
+                    val at = upcoming.indexOfFirst { it.source != "queue" }.let { if (it < 0) upcoming.size else it }
+                    upcoming.take(at) + pending + upcoming.drop(at)
+                }
+                _state.update { it.copy(previous = previous, upcoming = merged) }
                 Log.i(TAG, "queue: ${previous.size} before, ${upcoming.size} next (${upcoming.take(3).joinToString { it.source + " " + it.song.name }})")
                 dropStaleHandQueue(previous, upcoming)
                 // A broadcast is cut at ten either way; the whole of it is asked
@@ -1235,7 +1246,7 @@ object SoloistEngine {
     private fun dropStaleHandQueue(previous: List<QueueEntry>, upcoming: List<QueueEntry>) {
         if (System.currentTimeMillis() > handQueueStaleUntil) return
         if (!_state.value.active) return
-        if (upcoming.none { it.source == "queue" && !isOwn(it) }) return
+        if (upcoming.none { it.source == "queue" && !isOwn(it) && !isOptimistic(it) }) return
         handQueueStaleUntil = 0
         thread(name = "soloist-hand-queue") {
             // The whole queue, once it has all come: Soloist says the first
@@ -1244,7 +1255,7 @@ object SoloistEngine {
             val now = whole()
             val nowMs = System.currentTimeMillis()
             val stale = now.upcoming.filter {
-                it.source == "queue" && !isOwn(it) &&
+                it.source == "queue" && !isOwn(it) && !isOptimistic(it) &&
                     (nowMs - (queuedByHandAt[it.song.uri] ?: 0L) > HAND_QUEUE_PROTECT_MS)
             }
             if (stale.isEmpty()) return@thread
@@ -1258,10 +1269,10 @@ object SoloistEngine {
         }
     }
 
-    /** The whole queue, not the ten a broadcast carries. At most once a second. */
-    fun askQueue() {
+    /** The whole queue, not the ten a broadcast carries. At most once a second unless [force] is true. */
+    fun askQueue(force: Boolean = false) {
         val now = System.currentTimeMillis()
-        if (now - queueAsked < 1000) return
+        if (!force && now - queueAsked < 1000) return
         queueAsked = now
         command("get_queue", "limit" to 0)
     }
@@ -1543,12 +1554,13 @@ object SoloistEngine {
     fun addToQueueEntries(added: List<QueueEntry>) {
         if (added.isEmpty()) return
         val nowMs = System.currentTimeMillis()
-        // Assign unique optimistic UIDs so the background sync strips them before rebuilding set_queue.
+        // Use a dedicated optimistic UID prefix (never OWN_UID, which dropOwnLeftovers deletes).
         val optimisticEntries = added.map { entry ->
-            val optUid = entry.uid.ifEmpty { ownUid() }
-            entry.copy(uid = optUid, source = "queue")
+            val safeUid = if (entry.uid.isEmpty() || isOwn(entry)) optUid() else entry.uid
+            entry.copy(uid = safeUid, source = "queue")
         }
-        val optUids = optimisticEntries.mapTo(HashSet()) { it.uid }
+        val inFlight = optimisticEntries.map { InFlightAdd(it, createdAt = nowMs) }
+        inFlightAdds.addAll(inFlight)
         optimisticEntries.forEach {
             queuedByHand.add(it.song.uri)
             queuedByHandAt[it.song.uri] = nowMs
@@ -1560,20 +1572,53 @@ object SoloistEngine {
             current.copy(upcoming = current.upcoming.take(at) + optimisticEntries + current.upcoming.drop(at))
         }
         connectWork.execute {
-            val now = whole()
-            // Remove our optimistic entries if whole() returned local state before Soloist replied.
-            val baseUpcoming = now.upcoming.filterNot { it.uid in optUids }
-            val at = baseUpcoming.indexOfFirst { it.source != "queue" }.let { if (it < 0) baseUpcoming.size else it }
-            val payloads = optimisticEntries.map { it.copy(uid = "", source = "queue") }
-            val next = baseUpcoming.take(at) + payloads + baseUpcoming.drop(at)
-            if (setQueue(now.previous.reversed(), next, edit = false)) {
-                expectQueue(baseUpcoming.take(at) + optimisticEntries + baseUpcoming.drop(at))
-                askQueue()
+            // Wait briefly for a prior setQueue to be reflected by queue_changed so rapid
+            // consecutive adds never overwrite each other.
+            val prevVer = lastSetQueueVersion
+            if (prevVer >= 0L && System.currentTimeMillis() - lastSetQueueAt < 1_500L) {
+                val deadline = System.currentTimeMillis() + 800L
+                while (queueVersion.get() <= prevVer && System.currentTimeMillis() < deadline) {
+                    Thread.sleep(60)
+                }
+            }
+            val priorPending = prevVer >= 0L &&
+                System.currentTimeMillis() - lastSetQueueAt < 1_500L &&
+                queueVersion.get() <= prevVer
+            val sent = if (!priorPending) {
+                val now = whole()
+                val baseUpcoming = now.upcoming.filterNot(::isOptimistic)
+                val at = baseUpcoming.indexOfFirst { it.source != "queue" }.let { if (it < 0) baseUpcoming.size else it }
+                val payloads = optimisticEntries.map { it.copy(uid = "", source = "queue") }
+                val next = baseUpcoming.take(at) + payloads + baseUpcoming.drop(at)
+                setQueue(now.previous.reversed(), next, edit = false)
             } else {
+                false
+            }
+            if (!sent) {
                 optimisticEntries.forEach { command("add_to_queue", "uri" to it.song.uri) }
             }
+            val ver = queueVersion.get()
+            lastSetQueueVersion = ver
+            lastSetQueueAt = System.currentTimeMillis()
+            inFlight.forEach { it.sentAtVersion = ver }
+            askQueue(force = true)
         }
     }
+
+    private class InFlightAdd(
+        val entry: QueueEntry,
+        val createdAt: Long,
+        @Volatile var sentAtVersion: Long = Long.MAX_VALUE,
+    )
+
+    private val queueVersion = java.util.concurrent.atomic.AtomicLong(0L)
+    private val inFlightAdds = java.util.concurrent.CopyOnWriteArrayList<InFlightAdd>()
+    @Volatile private var lastSetQueueVersion = -1L
+    @Volatile private var lastSetQueueAt = 0L
+
+    private const val OPT_UID = "0pt9c0de"
+    private fun optUid() = OPT_UID + java.util.UUID.randomUUID().toString().replace("-", "").take(8)
+    private fun isOptimistic(entry: QueueEntry) = entry.uid.startsWith(OPT_UID)
 
     /** Songs put in the queue by hand, never smart shuffle's however Soloist labels them. */
     val queuedByHand: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf())
@@ -1858,7 +1903,7 @@ object SoloistEngine {
             entries.forEach { entry ->
                 // A song being queued now, as Spotify's app adds one: its
                 // URI and the mark, no uid; Soloist gives it one.
-                if (entry.uid.isEmpty()) {
+                if (entry.uid.isEmpty() || isOptimistic(entry)) {
                     put(JSONObject().put("uri", entry.song.uri).put("metadata", JSONObject().put("is_queued", "true")))
                     return@forEach
                 }

@@ -2145,7 +2145,7 @@ class SoloistPlayer(
             if (chosen.isNotEmpty()) {
                 val queuedEntries = chosen.map { item ->
                     SoloistEngine.QueueEntry(
-                        uid = SoloistEngine.ownUid(),
+                        uid = "",
                         source = "queue",
                         song = SoloistEngine.Song(
                             uri = item.mediaId,

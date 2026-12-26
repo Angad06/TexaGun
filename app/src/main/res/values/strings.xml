@@ -1089,21 +1089,12 @@
     <string name="glass_engine_label">Glass engine</string>
     <string name="glass_engine_stock">Stock</string>
     <string name="glass_engine_ios27">iOS 27</string>
-    <string name="glass_engine_southstar21">southstar21</string>
     <string name="glass_preset_clear">Clear</string>
     <string name="glass_preset_frost">Frost</string>
     <string name="glass_preset_crystal">Crystal</string>
     <string name="glass_preset_smoked">Smoked</string>
     <string name="glass_group_optics">Optics &amp; Material</string>
     <string name="glass_group_lighting">Refraction &amp; Lighting</string>
-    <string name="glass_group_southstar">southstar21 Extras</string>
-    <string name="glass_southstar_milk">Milk wash</string>
-    <string name="glass_southstar_glint">Rim glint</string>
-    <string name="glass_edge_only">Edge-only blur</string>
-    <string name="glass_thin_top_edge">Thin top edge</string>
-    <string name="glass_sheet_roundness">Sheet roundness</string>
-    <string name="glass_sheet_buttons">Glass buttons in sheets</string>
-    <string name="glass_text_fields">Glass text fields</string>
     <string name="glass_preview_dark">Dark</string>
     <string name="glass_preview_light">Light</string>
 </resources>

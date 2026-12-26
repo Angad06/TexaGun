@@ -259,18 +259,6 @@ fun GlassPage(backdrop: Backdrop, contentPadding: PaddingValues, header: @Compos
                                 onChange = store::setFrostOpacityScale,
                             )
                         }
-                        if (config.engine == dev.lelonio.square.ui.glass.GlassEngine.SOUTHSTAR21) {
-                            SettingsDivider()
-                            GlassSlider(
-                                label = stringResource(R.string.glass_southstar_milk),
-                                icon = PhosphorIcons.Regular.Drop,
-                                value = config.southstarMilk,
-                                range = 0f..1f,
-                                readout = { "${(it * 100).roundToInt()}%" },
-                                backdrop = backdrop,
-                                onChange = store::setSouthstarMilk,
-                            )
-                        }
                         SettingsDivider()
                         GlassSlider(
                             label = stringResource(R.string.glass_body_shade),
@@ -333,18 +321,6 @@ fun GlassPage(backdrop: Backdrop, contentPadding: PaddingValues, header: @Compos
                             backdrop = backdrop,
                             onChange = store::setHighlightOpacity,
                         )
-                        if (config.engine == dev.lelonio.square.ui.glass.GlassEngine.SOUTHSTAR21) {
-                            SettingsDivider()
-                            GlassSlider(
-                                label = stringResource(R.string.glass_southstar_glint),
-                                icon = PhosphorIcons.Regular.Sun,
-                                value = config.southstarGlint,
-                                range = 0f..1.5f,
-                                readout = { "${(it * 100).roundToInt()}%" },
-                                backdrop = backdrop,
-                                onChange = store::setSouthstarGlint,
-                            )
-                        }
                         SettingsDivider()
                         GlassSlider(
                             label = stringResource(R.string.glass_edge_shade),
@@ -423,58 +399,7 @@ fun GlassPage(backdrop: Backdrop, contentPadding: PaddingValues, header: @Compos
                 }
             }
 
-            // 6. southstar21 Extras
-            if (liquid) {
-                item("southstar_extras") {
-                    SettingsSection(stringResource(R.string.glass_group_southstar)) {
-                        GlassSwitch(
-                            label = stringResource(R.string.glass_edge_only),
-                            icon = PhosphorIcons.Regular.ArrowsInLineHorizontal,
-                            checked = config.edgeOnlyBlur,
-                            backdrop = backdrop,
-                            onChange = store::setEdgeOnlyBlur,
-                        )
-                        if (config.edgeOnlyBlur) {
-                            SettingsDivider()
-                            GlassSwitch(
-                                label = stringResource(R.string.glass_thin_top_edge),
-                                icon = PhosphorIcons.Regular.Rows,
-                                checked = config.thinTopEdge,
-                                backdrop = backdrop,
-                                onChange = store::setThinTopEdge,
-                            )
-                        }
-                        SettingsDivider()
-                        GlassSlider(
-                            label = stringResource(R.string.glass_sheet_roundness),
-                            icon = PhosphorIcons.Regular.Aperture,
-                            value = config.sheetRoundnessDp,
-                            range = 12f..40f,
-                            readout = { "${it.roundToInt()} dp" },
-                            backdrop = backdrop,
-                            onChange = store::setSheetRoundnessDp,
-                        )
-                        SettingsDivider()
-                        GlassSwitch(
-                            label = stringResource(R.string.glass_sheet_buttons),
-                            icon = PhosphorIcons.Regular.Sparkle,
-                            checked = config.glassSheetButtons,
-                            backdrop = backdrop,
-                            onChange = store::setGlassSheetButtons,
-                        )
-                        SettingsDivider()
-                        GlassSwitch(
-                            label = stringResource(R.string.glass_text_fields),
-                            icon = PhosphorIcons.Regular.MagnifyingGlass,
-                            checked = config.glassTextFields,
-                            backdrop = backdrop,
-                            onChange = store::setGlassTextFields,
-                        )
-                    }
-                }
-            }
-
-            // 7. Where glass is applied
+            // 6. Where glass is applied
             item("where") {
                 SettingsSection(stringResource(R.string.glass_group_where)) {
                     GlassSwitch(
@@ -539,7 +464,6 @@ private fun EngineSegmentedPicker(
     val engines = listOf(
         dev.lelonio.square.ui.glass.GlassEngine.STOCK to R.string.glass_engine_stock,
         dev.lelonio.square.ui.glass.GlassEngine.IOS27 to R.string.glass_engine_ios27,
-        dev.lelonio.square.ui.glass.GlassEngine.SOUTHSTAR21 to R.string.glass_engine_southstar21,
     )
     Row(
         Modifier
@@ -594,9 +518,9 @@ private fun StudioPresetChip(label: String, modifier: Modifier = Modifier, onCli
 
 /**
  * Rebuilt live Glass Studio preview: vivid diagonal color orbs + sharp optical
- * grid lines so every engine (Stock, iOS 27, southstar21) and every slider
- * (Frost, Milk, Body shade, Edge shade, Rim light, Light angle, Lens, Dispersion,
- * Tint, Puck) responds unmistakably in real time.
+ * grid lines so every engine (Stock, iOS 27) and every slider (Frost, Body shade,
+ * Edge shade, Rim light, Light angle, Lens, Dispersion, Tint, Puck) responds
+ * unmistakably in real time.
  */
 @Composable
 private fun GlassPreview(config: GlassEffectConfig) {
@@ -610,7 +534,6 @@ private fun GlassPreview(config: GlassEffectConfig) {
     val engineLabel = when (config.engine) {
         dev.lelonio.square.ui.glass.GlassEngine.STOCK -> stringResource(R.string.glass_engine_stock)
         dev.lelonio.square.ui.glass.GlassEngine.IOS27 -> stringResource(R.string.glass_engine_ios27)
-        dev.lelonio.square.ui.glass.GlassEngine.SOUTHSTAR21 -> stringResource(R.string.glass_engine_southstar21)
     }
 
     androidx.compose.runtime.CompositionLocalProvider(

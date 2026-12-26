@@ -7,7 +7,6 @@ package dev.lelonio.square.ui.glass
 
 import dev.lelonio.square.ui.glass.morph.liquidGlassMaterial
 import dev.lelonio.square.ui.glass.morph.LiquidGlassRenderer
-import dev.lelonio.square.ui.glass.southstar.southstarGlassMaterial
 import android.app.ActivityManager
 import android.os.Build
 import androidx.compose.foundation.shape.CornerBasedShape
@@ -54,9 +53,7 @@ enum class GlassEngine(val key: String) {
     /** Existing stock Liquid Glass engine (Kyant0 / liquid_glass_widgets base). */
     STOCK("stock"),
     /** iOS 27 face-model Liquid Glass with frosted cloud layer. */
-    IOS27("ios27"),
-    /** southstar21-patches convex t^5*(4-3t) bend engine with Milk, Rim glint, and Edge options. */
-    SOUTHSTAR21("southstar21");
+    IOS27("ios27");
 
     companion object {
         fun fromKey(key: String?): GlassEngine? = entries.firstOrNull { it.key == key }
@@ -117,20 +114,6 @@ data class GlassEffectConfig(
     val edgeAbsorptionScale: Float = 1f,
     /** Multiplier for dark body shade over bright backdrops (0..2.5, 1 = preset). */
     val bodyShadeScale: Float = 1f,
-    /** southstar21: milk wash mixed into glass (0..1). */
-    val southstarMilk: Float = 0.22f,
-    /** southstar21: rim glint specular intensity (0..1.5). */
-    val southstarGlint: Float = 0.65f,
-    /** southstar21: shrink top/bottom blur to a thin edge lip. */
-    val edgeOnlyBlur: Boolean = false,
-    /** southstar21: keep top blur lip below status bar when edge-only blur is enabled. */
-    val thinTopEdge: Boolean = false,
-    /** southstar21: corner roundness for sheets and menus in dp (12..40). */
-    val sheetRoundnessDp: Float = 28f,
-    /** southstar21: render glass pill buttons inside sheets and menus. */
-    val glassSheetButtons: Boolean = true,
-    /** southstar21: render glass background on search and text input fields. */
-    val glassTextFields: Boolean = true,
     /**
      * [Color.Unspecified] means adaptive, which is the default.
      *
@@ -618,7 +601,6 @@ fun Modifier.liquidGlass(
     // and stretched back up, the rim came out soft and doubled. It is drawn
     // at full resolution, as upstream draws it.
     val upstreamCapable = LiquidGlassRenderer.enabled &&
-        config.engine != GlassEngine.SOUTHSTAR21 &&
         config.style != GlassStyle.BLUR && applyEdgeEffects
     // Made smaller while a page travels: a reflection in motion shows no
     // detail, and each of its passes costs a quarter as much.
@@ -848,9 +830,6 @@ fun Modifier.liquidGlass(
 
     val backdrop = if (upstreamSettings.clear) ClearBackdrop else sampled
 
-    val southstar = config.engine == GlassEngine.SOUTHSTAR21 &&
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-        !plainBlur && applyEdgeEffects
     val effectsBlock: BackdropEffectScope.() -> Unit = remember(
         chainSaturation,
         chainBlurPx,
@@ -866,15 +845,10 @@ fun Modifier.liquidGlass(
         config.edgeAbsorptionScale,
         config.highlightOpacity,
         config.lightAngleDeg,
-        config.southstarMilk,
-        config.southstarGlint,
-        config.edgeOnlyBlur,
-        config.thinTopEdge,
         config.surfaceOpacity,
         config.tintHue,
         config.tintStrength,
         config.engine,
-        southstar,
         saturation,
         upstream,
         sharedBlur,
@@ -885,45 +859,7 @@ fun Modifier.liquidGlass(
         lightPage,
         eased,
     ) {
-        if (southstar) {
-            {
-                if (blurPx > 0f && !clear && !config.edgeOnlyBlur) blur(blurPx)
-                val baseWash = if (lightPage) Color.White else Color(0xFF14141A)
-                val washRgb = tinted(baseWash, config)
-                val milkAlpha = ((config.southstarMilk * 0.65f) + (config.surfaceOpacity * 0.35f)).coerceIn(0f, 0.92f)
-                val angleRad = if (config.lightAngleDeg >= 0f) {
-                    Math.toRadians(config.lightAngleDeg.toDouble()).toFloat()
-                } else {
-                    (-Math.PI / 2).toFloat()
-                }
-                val dispPx = if (config.chromaticAberration) {
-                    (lensAmountPx * 0.22f * config.dispersionStrength.coerceIn(0f, 3f)).coerceIn(0f, 18f)
-                } else {
-                    0f
-                }
-                val bezelPx = if (config.edgeOnlyBlur && config.thinTopEdge) {
-                    (lensHeightPx * 0.48f).coerceAtLeast(4f)
-                } else {
-                    lensHeightPx.coerceAtLeast(8f)
-                }
-                southstarGlassMaterial(
-                    bezelPx = bezelPx,
-                    strengthPx = lensAmountPx.coerceAtLeast(0f),
-                    dispersionPx = dispPx,
-                    saturation = saturation,
-                    washColor = washRgb.copy(alpha = milkAlpha),
-                    bodyShade = (0.20f * config.bodyShadeScale.coerceIn(0f, 2.5f)).coerceIn(0f, 0.9f),
-                    edgeShade = (0.14f * config.edgeAbsorptionScale.coerceIn(0f, 3f) * (if (config.depthEffect) 1.6f else 1f)).coerceIn(0f, 0.8f),
-                    rimIntensity = (config.highlightOpacity * 1.4f).coerceIn(0f, 1.8f),
-                    glint = config.southstarGlint.coerceIn(0f, 1.8f),
-                    lightAngleRad = angleRad,
-                )
-                if (eased) holdRefreshMillis = EASED_FRAME_MS
-                if (barsMoving()) holdRefreshMillis = BARS_HOLD_MS
-                backdropShown = barsShown
-                backdropGround = ground
-            }
-        } else if (upstream) {
+        if (upstream) {
             {
                 val share = sharesCapture
                 if (upstreamBlurPx > 0f && !share) blur(upstreamBlurPx)
@@ -1026,9 +962,9 @@ fun Modifier.liquidGlass(
     // per-component tuning and the preference still mean something.
     val rimAlpha = (highlightAlpha * (config.highlightOpacity / EdgeHighlightAlpha)).coerceIn(0f, 1f)
 
-    val highlightBlock: (() -> Highlight?)? = remember(applyEdgeEffects, plainBlur, rimColor, rimAlpha, animatedHighlightAngle, upstream, southstar) {
-        // Upstream and southstar21 shaders light their own edges.
-        if (applyEdgeEffects && !plainBlur && !upstream && !southstar) {
+    val highlightBlock: (() -> Highlight?)? = remember(applyEdgeEffects, plainBlur, rimColor, rimAlpha, animatedHighlightAngle, upstream) {
+        // Upstream's shader lights its own edge.
+        if (applyEdgeEffects && !plainBlur && !upstream) {
             {
                 Highlight(
                     width = EdgeHighlightWidth,
@@ -1082,10 +1018,10 @@ fun Modifier.liquidGlass(
 
     // RenderEffect is guaranteed supported past this point — the unsupported
     // case already returned the translucent-tint fallback above.
-    val surfaceBlock: DrawScope.() -> Unit = remember(chainTint, onDrawTint, upstream, southstar) {
+    val surfaceBlock: DrawScope.() -> Unit = remember(chainTint, onDrawTint, upstream) {
         {
-            // Upstream and southstar21 shaders tint the glass themselves.
-            if (chainTint.alpha > 0f && !upstream && !southstar) {
+            // Upstream's shader tints the glass itself.
+            if (chainTint.alpha > 0f && !upstream) {
                 drawRect(
                     color = chainTint,
                     size = size,
