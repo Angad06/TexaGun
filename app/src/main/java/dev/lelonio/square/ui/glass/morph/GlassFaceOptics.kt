@@ -120,6 +120,15 @@ internal class GlassFaceOptics(
                 faceChroma = lerp(1f, faceChroma, presence)
                 bleedStrength *= presence
             }
+            // Honor the user's Colour (vibrancy/saturation) slider on iOS 27 glass.
+            // Previously faceChroma was hardcoded to 1.30 (dark) / 1.20 (light),
+            // making the Colour slider have zero visible effect.
+            val satScale = if (preset.saturation > 0.01f) {
+                (settings.effectiveSaturation / preset.saturation).coerceIn(0f, 3.0f)
+            } else {
+                1f
+            }
+            faceChroma = (faceChroma * satScale).coerceIn(0f, 3.6f)
             // The preset's frost opacity on controls, ramping to a full cloud
             // by 160 pt; one set by hand passes through.
             val baseFrostOpacity = settings.frostOpacity.coerceIn(0f, 1f)

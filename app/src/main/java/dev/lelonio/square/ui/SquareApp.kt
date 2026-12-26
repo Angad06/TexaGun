@@ -2321,6 +2321,33 @@ fun SquareApp(
                                                 android.widget.Toast.LENGTH_SHORT,
                                             ).show()
                                         }
+                                        dev.lelonio.square.data.PreferencesStore.HomeLogoTapAction.RESTART_APP -> {
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                context.getString(R.string.home_logo_triggered_restart),
+                                                android.widget.Toast.LENGTH_SHORT,
+                                            ).show()
+                                            val appCtx = context.applicationContext
+                                            runCatching {
+                                                appCtx.stopService(
+                                                    android.content.Intent(appCtx, dev.lelonio.square.playback.PlaybackService::class.java),
+                                                )
+                                            }
+                                            kotlin.concurrent.thread(name = "hexagun-restart") {
+                                                runCatching { dev.lelonio.square.playback.soloist.SoloistEngine.stop() }
+                                                runCatching { Thread.sleep(150L) }
+                                                val launch = appCtx.packageManager.getLaunchIntentForPackage(appCtx.packageName)
+                                                val restart = if (launch?.component != null) {
+                                                    android.content.Intent.makeRestartActivityTask(launch.component)
+                                                } else {
+                                                    android.content.Intent(appCtx, dev.lelonio.square.ui.MainActivity::class.java)
+                                                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                                                }
+                                                runCatching { appCtx.startActivity(restart) }
+                                                android.os.Process.killProcess(android.os.Process.myPid())
+                                                kotlin.system.exitProcess(0)
+                                            }
+                                        }
                                     }
                                 },
                                 friends = friends,

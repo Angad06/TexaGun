@@ -89,7 +89,17 @@ data class GlassEffectConfig(
      */
     val sheet: Boolean = false,
     val chromaticAberration: Boolean = false,
+    /** Strength multiplier for prismatic dispersion when [chromaticAberration] is on (0..3). */
+    val dispersionStrength: Float = 1f,
     val depthEffect: Boolean = false,
+    /** Multiplier for iOS 27's frosted cloud opacity (0..1.5, 1 = preset). */
+    val frostOpacityScale: Float = 1f,
+    /** Specular rim light angle in degrees (0..360), or -1f to use the theme preset. */
+    val lightAngleDeg: Float = -1f,
+    /** Multiplier for edge darkening/absorption along the bevel (0..3, 1 = preset). */
+    val edgeAbsorptionScale: Float = 1f,
+    /** Multiplier for dark body shade over bright backdrops (0..2.5, 1 = preset). */
+    val bodyShadeScale: Float = 1f,
     /**
      * [Color.Unspecified] means adaptive, which is the default.
      *
@@ -310,7 +320,10 @@ fun isGlassAllowed(): Boolean = isGlassSupported() && !isLowRamDevice()
  * A value of 1 matches the library's built-in vibrancy effect (saturation x1.5), 0 leaves
  * colors untouched and 2 doubles the saturation.
  */
-fun glassSaturation(vibrancy: Float): Float = 1f + 0.5f * vibrancy.coerceIn(0f, 2f)
+fun glassSaturation(vibrancy: Float): Float = when {
+    vibrancy <= 1f -> vibrancy.coerceIn(0f, 1f) * 1.5f
+    else -> 1.5f + (vibrancy.coerceAtMost(2f) - 1f) * 0.9f
+}
 
 /**
  * A content colour guaranteed to read against the glass it sits on.
@@ -1123,14 +1136,17 @@ fun ios27Settings(light: Boolean, config: GlassEffectConfig): dev.lelonio.square
     val frost = base.frost * ratio(config.blurRadius, d.blurRadius)
     val film = base.glassColor.alpha * ratio(config.surfaceOpacity, d.surfaceOpacity)
     val tuned = base.copy(
-        saturation = 1f + (base.saturation - 1f) * ratio(config.vibrancy, d.vibrancy),
+        saturation = (config.vibrancy / d.vibrancy).coerceIn(0f, 2.5f) * base.saturation,
         frost = frost,
+        frostOpacity = (base.frostOpacity * config.frostOpacityScale.coerceIn(0f, 1.5f)).coerceIn(0f, 1f),
         thickness = (base.thickness * ratio(config.lensHeight, d.lensHeight)).coerceAtLeast(1f),
         refractiveIndex = 1f + (base.refractiveIndex - 1f) * ratio(config.lensAmount, d.lensAmount),
         glassColor = tinted(base.glassColor, config).copy(alpha = film.coerceIn(0f, 1f)),
+        lightAngle = if (config.lightAngleDeg >= 0f) Math.toRadians(config.lightAngleDeg.toDouble()).toFloat() else base.lightAngle,
         rimLight = base.rimLight * ratio(config.highlightOpacity, d.highlightOpacity),
-        chromaticAberration = if (config.chromaticAberration) 4f * DISPERSION_SHARE else 0f,
-        edgeAbsorption = base.edgeAbsorption * (if (config.depthEffect) 2f else 1f),
+        chromaticAberration = if (config.chromaticAberration) 4f * DISPERSION_SHARE * config.dispersionStrength.coerceIn(0f, 3f) else 0f,
+        edgeAbsorption = base.edgeAbsorption * config.edgeAbsorptionScale.coerceIn(0f, 3f) * (if (config.depthEffect) 2f else 1f),
+        bodyShade = (base.bodyShade * config.bodyShadeScale.coerceIn(0f, 2.5f)).coerceIn(0f, 1f),
     )
     val material = if (config.sheet) {
         tuned.copy(

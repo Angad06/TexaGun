@@ -768,10 +768,12 @@
     <string name="home_logo_action_offline">Toggle offline mode</string>
     <string name="home_logo_action_backend">Switch music source</string>
     <string name="home_logo_action_sleep">Sleep timer (30m)</string>
+    <string name="home_logo_action_restart">Restart app</string>
     <string name="home_logo_pick_playlist">Playlist to open</string>
     <string name="home_logo_no_playlist">None chosen yet</string>
     <string name="home_logo_triggered_refresh">Refreshing home…</string>
     <string name="home_logo_triggered_sleep">Sleep timer set for 30 minutes</string>
+    <string name="home_logo_triggered_restart">Restarting HexaGun…</string>
     <string name="home_logo_triggered_offline_on">Offline mode turned on</string>
     <string name="home_logo_triggered_offline_off">Offline mode turned off</string>
     <string name="home_logo_triggered_no_playlist">Pick a playlist in Settings → App → Home logo shortcut</string>
@@ -782,6 +784,12 @@
     <string name="widget_prism_dispersion">Prism edge</string>
     <string name="widget_corner_radius">Corner radius</string>
     <string name="widget_text_size">Text size</string>
+    <string name="glass_frost_density">Frost density</string>
+    <string name="glass_body_shade">Body shade</string>
+    <string name="glass_light_angle">Light angle</string>
+    <string name="glass_light_angle_auto">Auto</string>
+    <string name="glass_edge_shade">Edge contrast</string>
+    <string name="glass_dispersion_strength">Prism strength</string>
     <string name="widget_buttons_section">Buttons</string>
     <string name="widget_button_circles">Circle glass behind buttons</string>
     <string name="widget_button_circles_note">Turn off for clean bare floating icons</string>

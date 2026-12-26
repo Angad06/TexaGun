@@ -1310,14 +1310,14 @@ class AudioOutput {
             return null
         }
 
-        // Four times the reported minimum, with a floor of at least 500 ms of audio.
+        // Six times the reported minimum, with a floor of at least 1000 ms of audio.
         // The minimum is the point at which the track underruns if anything at all is late,
         // and decoding competes with the UI and the network on a phone. Sizing for at least
-        // 500 ms ensures that UI garbage collection (GC) or Compose frame animation bursts
-        // will never cause audible dropouts or buffer starvation.
+        // 1000 ms keeps playback smooth through GC, Compose frame bursts, and brief network
+        // jitter without hurting seek/skip responsiveness (AudioTrack.flush clears it at once).
         val bytesPerMs = sampleRate * channels * bytesPerSample(encoding) / 1000
-        val minBuffer500ms = bytesPerMs * 500
-        val bufferSize = maxOf(minBuffer * BUFFER_MULTIPLIER, minBuffer500ms)
+        val minBuffer1000ms = bytesPerMs * 1000
+        val bufferSize = maxOf(minBuffer * BUFFER_MULTIPLIER, minBuffer1000ms)
 
         val created = AudioTrack.Builder()
             .setAudioAttributes(
@@ -1405,7 +1405,7 @@ class AudioOutput {
         const val LIMITER_RELEASE = 0.0002f
 
         const val TAG = "SpotAudio"
-        const val BUFFER_MULTIPLIER = 4
+        const val BUFFER_MULTIPLIER = 6
 
         const val MIN_RATE = 0.25f
         const val MAX_RATE = 3f

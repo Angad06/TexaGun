@@ -119,7 +119,17 @@ class GlassStore(private val context: Context) {
 
     fun setChromaticAberration(value: Boolean) = putBoolean(KEY_DISPERSION, value)
 
+    fun setDispersionStrength(value: Float) = putFloat(KEY_DISPERSION_STRENGTH, value)
+
     fun setDepthEffect(value: Boolean) = putBoolean(KEY_DEPTH, value)
+
+    fun setFrostOpacityScale(value: Float) = putFloat(KEY_FROST_OPACITY, value)
+
+    fun setLightAngleDeg(value: Float) = putFloat(KEY_LIGHT_ANGLE, value)
+
+    fun setEdgeAbsorptionScale(value: Float) = putFloat(KEY_EDGE_ABSORPTION, value)
+
+    fun setBodyShadeScale(value: Float) = putFloat(KEY_BODY_SHADE, value)
 
     fun setIos27(value: Boolean) = putBoolean(KEY_IOS27, value)
 
@@ -239,7 +249,12 @@ class GlassStore(private val context: Context) {
             surfaceOpacity = prefs.getFloat(KEY_FILM, base.surfaceOpacity),
             highlightOpacity = prefs.getFloat(KEY_RIM, base.highlightOpacity),
             chromaticAberration = prefs.getBoolean(KEY_DISPERSION, base.chromaticAberration),
+            dispersionStrength = prefs.getFloat(KEY_DISPERSION_STRENGTH, base.dispersionStrength),
             depthEffect = prefs.getBoolean(KEY_DEPTH, base.depthEffect),
+            frostOpacityScale = prefs.getFloat(KEY_FROST_OPACITY, base.frostOpacityScale),
+            lightAngleDeg = prefs.getFloat(KEY_LIGHT_ANGLE, base.lightAngleDeg),
+            edgeAbsorptionScale = prefs.getFloat(KEY_EDGE_ABSORPTION, base.edgeAbsorptionScale),
+            bodyShadeScale = prefs.getFloat(KEY_BODY_SHADE, base.bodyShadeScale),
             ios27 = prefs.getBoolean(KEY_IOS27, base.ios27),
             // Not on a mid-range phone unless asked for: the frost costs about
             // as much again as the rest of the glass, and a plain blur stands
@@ -292,7 +307,12 @@ class GlassStore(private val context: Context) {
         const val KEY_FILM = "film"
         const val KEY_RIM = "rim"
         const val KEY_DISPERSION = "dispersion"
+        const val KEY_DISPERSION_STRENGTH = "dispersion_strength"
         const val KEY_DEPTH = "depth"
+        const val KEY_FROST_OPACITY = "frost_opacity"
+        const val KEY_LIGHT_ANGLE = "light_angle"
+        const val KEY_EDGE_ABSORPTION = "edge_absorption"
+        const val KEY_BODY_SHADE = "body_shade"
         const val KEY_IOS27 = "ios27"
         const val KEY_FROST = "frost"
         const val KEY_BAR_BLUR = "bar_blur"

@@ -167,6 +167,7 @@ class SoloistPlayer(
     /** The music clock at the last look, and since when it has stood there. */
     private var musicAt = 0.0
     private var musicSince = 0L
+    private var lastStallRecoverAt = 0L
     private var watchingMusic = false
 
     private val musicWatch = object : Runnable {
@@ -179,11 +180,20 @@ class SoloistPlayer(
                 musicAt = at
                 musicSince = now
             }
-            val dry = due && now - musicSince >= DRY_MS
+            val stalledFor = now - musicSince
+            val dry = due && stalledFor >= DRY_MS
             if (dry != ranDry) {
                 ranDry = dry
                 resync = true
                 invalidateState()
+            }
+            // Auto-recover from prolonged buffering/socket stalls instead of leaving
+            // the player stuck on --:-- until the user force-restarts the app.
+            if (due && stalledFor >= STALL_RECOVER_MS && now - lastStallRecoverAt >= STALL_COOLDOWN_MS) {
+                lastStallRecoverAt = now
+                val pos = currentPosition().coerceAtLeast(0L)
+                android.util.Log.w("SoloistPlayer", "audio stalled for ${stalledFor}ms; nudging Soloist (pos=$pos)")
+                SoloistEngine.recoverFromStall(pos)
             }
             watchingMusic = wantPlay && state.playing
             if (watchingMusic) main.postDelayed(this, MUSIC_WATCH_MS)
@@ -3044,7 +3054,9 @@ class SoloistPlayer(
 
         /** How often the music is looked at, and how long it may stand before the song counts as loading. */
         private const val MUSIC_WATCH_MS = 500L
-        private const val DRY_MS = 1_500L
+        private const val DRY_MS = 3_000L
+        private const val STALL_RECOVER_MS = 12_000L
+        private const val STALL_COOLDOWN_MS = 25_000L
 
         /** Below this a song not heard yet is shown at its start; see [startOf]. */
         private const val SONG_START_MS = 2_000L

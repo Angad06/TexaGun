@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    The square wave, for the media notification.
+    The HexaGun mark, for the media notification and service notifications.
 
     White and flat on purpose: Android draws a notification's small icon as a
-    silhouette from its alpha channel alone, so any colour in here would be
-    thrown away. Traced from app/icon-src/wave-square.svg, which is where the
-    app's own mark comes from.
+    silhouette from its alpha channel alone. Uses the exact interlocking hexagon
+    spiral and 7-bar waveform from ic_app_mark.xml with slightly firmer strokes
+    so it stays crisp at small notification sizes.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
@@ -13,6 +13,17 @@
     android:viewportWidth="256"
     android:viewportHeight="256">
     <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M240,128v56a8,8,0,0,1,-8,8H128a8,8,0,0,1,-8,-8V80H32v48a8,8,0,0,1,-16,0V72a8,8,0,0,1,8,-8H128a8,8,0,0,1,8,8V176h88V128a8,8,0,0,1,16,0Z" />
+        android:fillColor="#00000000"
+        android:pathData="M109.98,29.86 Q128.00,19.46 146.02,29.86 L203.98,63.33 Q222.00,73.73 222.00,94.53 L222.00,161.47 Q222.00,182.27 203.98,192.67 L146.02,226.14 Q128.00,236.54 109.98,226.14 L52.02,192.67 Q34.00,182.27 34.00,161.47 L34.00,94.53 Q34.00,73.73 52.02,63.33 Z M87.27,42.98 L167.95,89.56 Q181.26,97.25 181.26,112.62 L181.26,143.38 Q181.26,158.75 167.95,166.44 L128.00,189.50 M168.73,213.02 L88.05,166.44 Q74.74,158.75 74.74,143.38 L74.74,111.09 Q74.74,97.25 86.72,90.33 L101.37,81.87"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="17.5" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M94.62,123.70 L94.62,132.30 M105.75,116.24 L105.75,139.76 M116.87,108.55 L116.87,147.45 M128.00,98.15 L128.00,157.85 M139.13,108.55 L139.13,147.45 M150.25,116.24 L150.25,139.76 M161.38,123.70 L161.38,132.30"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="7.5" />
 </vector>

@@ -267,7 +267,7 @@ class PreferencesStore(context: Context) {
     /** Placement preset for the control buttons on Liquid Glass player widgets. */
     enum class WidgetButtonPlacement { ROW, SPLIT, RIGHT_CLUSTER }
 
-    /** Action triggered when the user taps the HexaGun logo on Home 6 times quickly. */
+    /** Action triggered when the user taps the round HexaGun logo icon on Home. */
     enum class HomeLogoTapAction {
         OFF,
         REFRESH,
@@ -279,6 +279,7 @@ class PreferencesStore(context: Context) {
         TOGGLE_OFFLINE,
         SWITCH_SOURCE,
         SLEEP_TIMER_30,
+        RESTART_APP,
     }
 
     private val _widgetTintOpacity = MutableStateFlow(prefs.getFloat(KEY_WIDGET_TINT_OPACITY, 0.22f))

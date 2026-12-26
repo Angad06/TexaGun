@@ -52,6 +52,7 @@ class NetworkWatch(context: Context, private val scope: CoroutineScope) {
             if (current?.first != network) {
                 current = network to connectivity?.getNetworkCapabilities(network)
                 runCatching { com.metrolist.innertube.YouTube.resetNetwork() }
+                runCatching { dev.lelonio.square.playback.soloist.SoloistEngine.onNetworkChanged() }
             }
             recheck()
         }

@@ -214,13 +214,37 @@ fun GlassPage(backdrop: Backdrop, contentPadding: PaddingValues, header: @Compos
                         SettingsDivider()
                         GlassSlider(
                             label = stringResource(R.string.glass_blur),
-                        icon = PhosphorIcons.Regular.Aperture,
+                            icon = PhosphorIcons.Regular.Aperture,
                             value = config.blurRadius,
                             range = 0f..24f,
                             readout = { "${it.roundToInt()} dp" },
                             backdrop = backdrop,
                             onChange = store::setBlur,
                         )
+                        if (config.ios27 && config.frost) {
+                            SettingsDivider()
+                            GlassSlider(
+                                label = stringResource(R.string.glass_frost_density),
+                                icon = PhosphorIcons.Regular.Snowflake,
+                                value = config.frostOpacityScale,
+                                range = 0f..1.5f,
+                                readout = { "${(it * 100).roundToInt()}%" },
+                                backdrop = backdrop,
+                                onChange = store::setFrostOpacityScale,
+                            )
+                        }
+                        if (config.ios27) {
+                            SettingsDivider()
+                            GlassSlider(
+                                label = stringResource(R.string.glass_body_shade),
+                                icon = PhosphorIcons.Regular.Swatches,
+                                value = config.bodyShadeScale,
+                                range = 0f..2.5f,
+                                readout = { "${(it * 100).roundToInt()}%" },
+                                backdrop = backdrop,
+                                onChange = store::setBodyShadeScale,
+                            )
+                        }
                     }
                 }
             }
@@ -337,15 +361,53 @@ fun GlassPage(backdrop: Backdrop, contentPadding: PaddingValues, header: @Compos
                         SettingsDivider()
                         GlassSwitch(
                             label = stringResource(R.string.glass_dispersion),
-                        icon = PhosphorIcons.Regular.Sun,
+                            icon = PhosphorIcons.Regular.Sun,
                             checked = config.chromaticAberration,
                             backdrop = backdrop,
                             onChange = store::setChromaticAberration,
                         )
+                        if (config.chromaticAberration) {
+                            SettingsDivider()
+                            GlassSlider(
+                                label = stringResource(R.string.glass_dispersion_strength),
+                                icon = PhosphorIcons.Regular.MagicWand,
+                                value = config.dispersionStrength,
+                                range = 0f..3f,
+                                readout = { "${(it * 100).roundToInt()}%" },
+                                backdrop = backdrop,
+                                onChange = store::setDispersionStrength,
+                            )
+                        }
+                        if (config.ios27) {
+                            SettingsDivider()
+                            GlassSlider(
+                                label = stringResource(R.string.glass_edge_shade),
+                                icon = PhosphorIcons.Regular.Stack,
+                                value = config.edgeAbsorptionScale,
+                                range = 0f..3f,
+                                readout = { "${(it * 100).roundToInt()}%" },
+                                backdrop = backdrop,
+                                onChange = store::setEdgeAbsorptionScale,
+                            )
+                            SettingsDivider()
+                            val autoLabel = stringResource(R.string.glass_light_angle_auto)
+                            GlassSlider(
+                                label = stringResource(R.string.glass_light_angle),
+                                icon = PhosphorIcons.Regular.Sun,
+                                value = if (config.lightAngleDeg >= 0f) config.lightAngleDeg else 270f,
+                                range = 0f..360f,
+                                readout = {
+                                    if (config.lightAngleDeg < 0f) autoLabel
+                                    else "${it.roundToInt()}°"
+                                },
+                                backdrop = backdrop,
+                                onChange = store::setLightAngleDeg,
+                            )
+                        }
                         SettingsDivider()
                         GlassSwitch(
                             label = stringResource(R.string.glass_depth),
-                        icon = PhosphorIcons.Regular.Stack,
+                            icon = PhosphorIcons.Regular.Stack,
                             checked = config.depthEffect,
                             backdrop = backdrop,
                             onChange = store::setDepthEffect,

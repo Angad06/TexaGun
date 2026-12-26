@@ -288,13 +288,30 @@ object SoloistEngine {
         private set
 
     private lateinit var app: Context
-    private val client = OkHttpClient.Builder().pingInterval(20, TimeUnit.SECONDS).build()
+    private val client = OkHttpClient.Builder()
+        .pingInterval(10, TimeUnit.SECONDS)
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(0, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
+        .build()
 
     @Volatile
     private var process: Process? = null
 
     @Volatile
     private var socket: WebSocket? = null
+
+    @Volatile
+    private var wsPort: Int = 0
+
+    @Volatile
+    private var wsReconnectAttempt: Int = 0
+
+    @Volatile
+    private var wsReconnecting: Boolean = false
+
+    @Volatile
+    private var autoRetryScheduled: Boolean = false
 
     private var codec: String? = null
     private var bitrate: Int? = null
@@ -332,11 +349,30 @@ object SoloistEngine {
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             SoloistDownload.fetch(app, force = true)
         }
+        // For non-expired builds, automatically retry after a breather instead of
+        // staying permanently fallen back on librespot until app restart.
+        val expired = (_setup.value.expiresInDays ?: 1) <= 0
+        if (!expired && !autoRetryScheduled && isWanted(app)) {
+            autoRetryScheduled = true
+            thread(name = "soloist-auto-recover") {
+                try {
+                    Thread.sleep(AUTO_RETRY_AFTER_GIVEUP_MS)
+                    if (_failed.value != null && isWanted(app) && !dev.lelonio.square.playback.NetworkWatch.gone) {
+                        Log.i(TAG, "auto-retrying Soloist after previous failure")
+                        retry(app)
+                        start(app)
+                    }
+                } finally {
+                    autoRetryScheduled = false
+                }
+            }
+        }
     }
 
     /** Something changed that may let Soloist run again. */
     fun retry(context: Context) {
         crashes = 0
+        autoRetryScheduled = false
         if (_failed.value == null) return
         _failed.value = null
         refresh(context)
@@ -436,6 +472,8 @@ object SoloistEngine {
 
     @Synchronized
     fun stop() {
+        wsPort = 0
+        wsReconnectAttempt = 0
         socket?.close(1000, null)
         socket = null
         process?.let { running ->
@@ -594,7 +632,7 @@ object SoloistEngine {
      */
     private fun cacheSizeMb(dir: File): Long {
         val free = runCatching { android.os.StatFs(dir.path).availableBytes / (1024 * 1024) }.getOrDefault(0L)
-        return (free / 10).coerceIn(300L, 2048L)
+        return (free / 8).coerceIn(512L, 2560L)
     }
 
     private fun launch() {
@@ -684,12 +722,13 @@ object SoloistEngine {
         if (unasked) {
             ZeroConf.withdraw(app)
             process = null
+            wsPort = 0
+            wsReconnectAttempt = 0
             _state.value = State()
             StreamQuality.clear()
         }
-        // Not asked to stop: up again, once, unless it keeps falling over
-        // soon after starting or its build has run out; then librespot plays
-        // until something changes.
+        // Not asked to stop: up again with smooth backoff unless it keeps falling over
+        // soon after starting or its build has run out; even then giveUp schedules a retry.
         if (unasked && isWanted(app)) {
             // Not its fault with no network, where it cannot sign in and
             // stops: counted, it was given up on for as long as the app ran,
@@ -701,11 +740,13 @@ object SoloistEngine {
             val soon = System.currentTimeMillis() - startedAt < 30_000
             crashes = if (soon) crashes + 1 else 1
             val expired = (_setup.value.expiresInDays ?: 1) <= 0
-            if (expired || crashes >= 2) {
+            if (expired || crashes >= MAX_RAPID_CRASHES) {
                 giveUp(said)
             } else {
-                Thread.sleep(2000)
-                start(app)
+                val backoffMs = minOf(12_000L, 1_500L * crashes)
+                Log.i(TAG, "restarting Soloist after exit (attempt $crashes/$MAX_RAPID_CRASHES in ${backoffMs}ms)")
+                Thread.sleep(backoffMs)
+                if (process == null && isWanted(app)) start(app)
             }
         }
     }
@@ -747,7 +788,13 @@ object SoloistEngine {
     private var retryPending = false
 
     /** How long after a sign-in the network failed Soloist is started again. */
-    private const val OFFLINE_RETRY_MS = 10_000L
+    private const val OFFLINE_RETRY_MS = 5_000L
+
+    /** Rapid exits tolerated before temporarily falling back (with auto-recovery). */
+    private const val MAX_RAPID_CRASHES = 5
+
+    /** Wait before auto-retrying Soloist after a non-expired giveUp. */
+    private const val AUTO_RETRY_AFTER_GIVEUP_MS = 45_000L
 
     /**
      * Soloist started while the phone kept the app off the network (asleep,
@@ -762,7 +809,7 @@ object SoloistEngine {
         // the first retry ran) is tried again once the minute is up, not
         // dropped: dropped, Soloist stayed signed out for good, and with it
         // the phone was missing from every device list.
-        val wait = maxOf(OFFLINE_RETRY_MS, offlineRestartAt + 60_000 - now)
+        val wait = maxOf(OFFLINE_RETRY_MS, offlineRestartAt + 45_000 - now)
         retryPending = true
         Log.w(TAG, "sign-in failed on the network: starting Soloist again in ${wait / 1000} s")
         thread(name = "soloist-retry") {
@@ -785,7 +832,10 @@ object SoloistEngine {
     private fun readLog(raw: String) {
         // Soloist colours its warnings: the codes are not part of what it says.
         val line = raw.replace(colour, "")
-        if ("CURL error: 6" in line || "CURL error: 7" in line) afterFailedSignIn()
+        if ("CURL error: 6" in line || "CURL error: 7" in line ||
+            "CURL error: 28" in line || "CURL error: 35" in line ||
+            "CURL error: 52" in line || "CURL error: 56" in line
+        ) afterFailedSignIn()
         if (VERBOSE_SOLOIST || line.startsWith("SQ") || " E [" in line || " W [" in line ||
             "ZeroConf" in line || "zeroconf" in line || "addUser" in line || "getInfo" in line ||
             "waiting for login" in line || "logged in" in line || "login failed" in line ||
@@ -849,10 +899,15 @@ object SoloistEngine {
     // ------------------------------------------------------------- WebSocket
 
     private fun connect(port: Int) {
+        if (port <= 0) return
+        wsPort = port
         val request = Request.Builder().url("ws://127.0.0.1:$port").build()
         socket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
+                wsReconnectAttempt = 0
+                wsReconnecting = false
                 queueAsked = 0
+                webSocket.send(JSONObject().put("type", "command").put("command", "get_state").toString())
                 webSocket.send(JSONObject().put("type", "command").put("command", "get_queue").put("limit", 0).toString())
             }
 
@@ -865,11 +920,82 @@ object SoloistEngine {
                     .onFailure { Log.w(TAG, "event not understood: $text", it) }
             }
 
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                Log.w(TAG, "socket closed ($code): $reason")
+                if (socket === webSocket) {
+                    socket = null
+                    scheduleSocketReconnect()
+                }
+            }
+
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 Log.w(TAG, "socket failed: $t")
-                if (socket === webSocket) socket = null
+                if (socket === webSocket) {
+                    socket = null
+                    scheduleSocketReconnect()
+                }
             }
         })
+    }
+
+    private fun scheduleSocketReconnect() {
+        val port = wsPort
+        if (port <= 0 || wsReconnecting || process?.isAlive != true) return
+        wsReconnecting = true
+        val delayMs = minOf(15_000L, 1_000L shl wsReconnectAttempt.coerceAtMost(4))
+        wsReconnectAttempt += 1
+        thread(name = "soloist-ws-reconnect") {
+            try {
+                Thread.sleep(delayMs)
+                if (socket == null && wsPort == port && process?.isAlive == true) {
+                    Log.i(TAG, "reconnecting Soloist socket on port $port (attempt $wsReconnectAttempt)")
+                    connect(port)
+                }
+            } finally {
+                wsReconnecting = false
+            }
+        }
+    }
+
+    /** Called by NetworkWatch when a new network becomes available (e.g. Wi-Fi <-> cellular). */
+    fun onNetworkChanged() {
+        if (!::app.isInitialized || !isWanted(app)) return
+        val expired = (_setup.value.expiresInDays ?: 1) <= 0
+        if (_failed.value != null && !expired) {
+            Log.i(TAG, "network changed: retrying Soloist")
+            retry(app)
+            start(app)
+            return
+        }
+        if (process?.isAlive == true) {
+            if (socket == null && wsPort > 0) {
+                wsReconnectAttempt = 0
+                connect(wsPort)
+            } else {
+                command("get_state")
+            }
+        } else if (canStart(app) && signedInAccount(app) != null) {
+            start(app)
+        }
+    }
+
+    /** Gently nudges Soloist out of a prolonged playback stall without killing the app. */
+    fun recoverFromStall(positionMs: Long) {
+        if (!::app.isInitialized || !isWanted(app)) return
+        if (process?.isAlive != true) {
+            onNetworkChanged()
+            return
+        }
+        if (socket == null && wsPort > 0) {
+            wsReconnectAttempt = 0
+            connect(wsPort)
+            return
+        }
+        if (positionMs > 0L) {
+            command("seek", "position_ms" to positionMs)
+        }
+        command("play")
+        command("get_state")
     }
 
     /**
