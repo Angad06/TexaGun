@@ -7,6 +7,7 @@ package dev.lelonio.square.ui.glass
 
 import dev.lelonio.square.ui.glass.morph.liquidGlassMaterial
 import dev.lelonio.square.ui.glass.morph.LiquidGlassRenderer
+import dev.lelonio.square.ui.glass.southstar.southstarGlassMaterial
 import android.app.ActivityManager
 import android.os.Build
 import androidx.compose.foundation.shape.CornerBasedShape
@@ -867,6 +868,8 @@ fun Modifier.liquidGlass(
         config.lightAngleDeg,
         config.southstarMilk,
         config.southstarGlint,
+        config.edgeOnlyBlur,
+        config.thinTopEdge,
         config.surfaceOpacity,
         config.tintHue,
         config.tintStrength,
@@ -884,7 +887,7 @@ fun Modifier.liquidGlass(
     ) {
         if (southstar) {
             {
-                if (blurPx > 0f && !clear) blur(blurPx)
+                if (blurPx > 0f && !clear && !config.edgeOnlyBlur) blur(blurPx)
                 val baseWash = if (lightPage) Color.White else Color(0xFF14141A)
                 val washRgb = tinted(baseWash, config)
                 val milkAlpha = ((config.southstarMilk * 0.65f) + (config.surfaceOpacity * 0.35f)).coerceIn(0f, 0.92f)
@@ -898,8 +901,13 @@ fun Modifier.liquidGlass(
                 } else {
                     0f
                 }
-                dev.lelonio.square.ui.glass.southstar.southstarGlassMaterial(
-                    bezelPx = lensHeightPx.coerceAtLeast(8f),
+                val bezelPx = if (config.edgeOnlyBlur && config.thinTopEdge) {
+                    (lensHeightPx * 0.48f).coerceAtLeast(4f)
+                } else {
+                    lensHeightPx.coerceAtLeast(8f)
+                }
+                southstarGlassMaterial(
+                    bezelPx = bezelPx,
                     strengthPx = lensAmountPx.coerceAtLeast(0f),
                     dispersionPx = dispPx,
                     saturation = saturation,
@@ -1018,9 +1026,9 @@ fun Modifier.liquidGlass(
     // per-component tuning and the preference still mean something.
     val rimAlpha = (highlightAlpha * (config.highlightOpacity / EdgeHighlightAlpha)).coerceIn(0f, 1f)
 
-    val highlightBlock: (() -> Highlight?)? = remember(applyEdgeEffects, plainBlur, rimColor, rimAlpha, animatedHighlightAngle, upstream) {
-        // Upstream's shader lights its own edge.
-        if (applyEdgeEffects && !plainBlur && !upstream) {
+    val highlightBlock: (() -> Highlight?)? = remember(applyEdgeEffects, plainBlur, rimColor, rimAlpha, animatedHighlightAngle, upstream, southstar) {
+        // Upstream and southstar21 shaders light their own edges.
+        if (applyEdgeEffects && !plainBlur && !upstream && !southstar) {
             {
                 Highlight(
                     width = EdgeHighlightWidth,
@@ -1074,10 +1082,10 @@ fun Modifier.liquidGlass(
 
     // RenderEffect is guaranteed supported past this point — the unsupported
     // case already returned the translucent-tint fallback above.
-    val surfaceBlock: DrawScope.() -> Unit = remember(chainTint, onDrawTint, upstream) {
+    val surfaceBlock: DrawScope.() -> Unit = remember(chainTint, onDrawTint, upstream, southstar) {
         {
-            // Upstream's shader tints the glass itself.
-            if (chainTint.alpha > 0f && !upstream) {
+            // Upstream and southstar21 shaders tint the glass themselves.
+            if (chainTint.alpha > 0f && !upstream && !southstar) {
                 drawRect(
                     color = chainTint,
                     size = size,

@@ -22,6 +22,7 @@ import kotlin.math.sin
 internal const val SOUTHSTAR_GLASS_AGSL = """
 uniform shader content;
 uniform float2 uSize;
+uniform float2 uOffset;
 uniform float uRadius;
 uniform float uBezel;
 uniform float uStrength;
@@ -51,7 +52,7 @@ float2 safeGrad(float2 p, float2 b, float r) {
 
 half4 main(float2 coord) {
     float2 halfSize = uSize * 0.5;
-    float2 p = coord - halfSize;
+    float2 p = (coord - uOffset) - halfSize;
     float radius = min(uRadius, min(halfSize.x, halfSize.y));
     float d = sdRoundRect(p, halfSize, radius);
     float coverage = clamp(0.5 - d, 0.0, 1.0);
@@ -113,8 +114,8 @@ half4 main(float2 coord) {
     float hairline = smoothstep(0.88, 1.0, t) * uRimIntensity * 0.26;
     half shine = half(clamp(rim * (specMain + specOpp) * uRimIntensity * 0.75 + glintBand + hairline, 0.0, 0.95));
 
-    col.rgb = clamp(col.rgb + half3(shine), half3(0.0), half3(1.0));
     col.a = max(col.a, shine);
+    col.rgb = clamp(col.rgb + half3(shine), half3(0.0), half3(col.a));
     return col * half(coverage);
 }
 """
@@ -148,6 +149,7 @@ fun BackdropEffectScope.southstarGlassMaterial(
         ?: (size.minDimension / 2f)
 
     shader.setFloatUniform("uSize", size.width, size.height)
+    shader.setFloatUniform("uOffset", padding, padding)
     shader.setFloatUniform("uRadius", radius.coerceAtLeast(0f))
     shader.setFloatUniform("uBezel", bezelPx.coerceAtLeast(1f))
     shader.setFloatUniform("uStrength", strengthPx.coerceAtLeast(0f))
