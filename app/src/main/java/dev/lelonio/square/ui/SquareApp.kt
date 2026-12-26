@@ -2535,8 +2535,12 @@ fun SquareApp(
                                 history = searchTrail,
                                 onClearHistory = viewModel::clearSearchHistory,
                                 onRemoveHistory = { uri -> viewModel.forgetSearchPlay(uri) },
+                                onSubmitQuery = viewModel::submitSearchQuery,
                                 offline = offlineNow,
                                 onEnqueue = onEnqueue,
+                                onAddToPlaylist = { track ->
+                                    viewModel.openAddToPlaylist(track.uri, track.name)
+                                },
                                 onTrackMenu = { track ->
                                     trackMenu = TrackMenuRequest(
                                         track = track,
@@ -2898,6 +2902,7 @@ fun SquareApp(
                                         ?.let { downloadOwners[it] }
                                         ?: dev.lelonio.square.data.OwnerState.None,
                                     onToggleDownload = { viewModel.toggleDownload(page) },
+                                    glassBackdrop = artBackdrop,
                                     // Pages of the source that is playing, on
                                     // either source now: Spotify's through its
                                     // engine, YouTube Music's as files of their
@@ -3573,6 +3578,7 @@ fun SquareApp(
                                 BarSearchField(
                                     query = search.query,
                                     onQuery = viewModel::onSearchQuery,
+                                    onSubmit = viewModel::submitSearchQuery,
                                     modifier = fieldModifier,
                                     ink = barInk,
                                 )
@@ -5449,11 +5455,13 @@ private fun savedPlaybackSeed(context: android.content.Context): PlaybackState? 
 private fun BarSearchField(
     query: String,
     onQuery: (String) -> Unit,
+    onSubmit: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     /** The bar's own white, carrying the colour of the page behind it. */
     ink: Color = Ink,
 ) {
     val focus = remember { FocusRequester() }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
     // Its own copy of the words, kept in step with the query from outside,
@@ -5484,6 +5492,15 @@ private fun BarSearchField(
             singleLine = true,
             textStyle = textStyle,
             cursorBrush = androidx.compose.ui.graphics.SolidColor(textColor),
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                imeAction = androidx.compose.ui.text.input.ImeAction.Search,
+            ),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                onSearch = {
+                    onSubmit(field.value.text)
+                    keyboard?.hide()
+                },
+            ),
             modifier = Modifier
                 .weight(1f)
                 .padding(start = 8.dp)

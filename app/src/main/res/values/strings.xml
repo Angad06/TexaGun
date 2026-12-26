@@ -1097,4 +1097,9 @@
     <string name="glass_group_lighting">Refraction &amp; Lighting</string>
     <string name="glass_preview_dark">Dark</string>
     <string name="glass_preview_light">Light</string>
+    <string name="swipe_queue">Queue</string>
+    <string name="swipe_playlist">Playlist</string>
+    <string name="search_history_query">Search</string>
+    <string name="search_history_song">Song • %1$s</string>
+    <string name="remove_from_history">Remove from history</string>
 </resources>

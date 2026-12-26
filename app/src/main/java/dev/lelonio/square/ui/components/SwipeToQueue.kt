@@ -1,108 +1,241 @@
 package dev.lelonio.square.ui.components
 
-import dev.lelonio.square.R
-
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
-import kotlin.math.abs
-import kotlin.math.roundToInt
 import com.adamglin.PhosphorIcons
+import com.adamglin.phosphoricons.Bold
 import com.adamglin.phosphoricons.Regular
+import com.adamglin.phosphoricons.bold.Plus
 import com.adamglin.phosphoricons.regular.Queue
 import com.adamglin.phosphoricons.regular.Trash
+import dev.lelonio.square.R
+import dev.lelonio.square.ui.glass.backdrop.Backdrop
+import dev.lelonio.square.ui.player.GlassSurface
+import dev.lelonio.square.ui.theme.Accent
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 /**
- * Wraps a row so dragging it to the left queues the track.
+ * Spotify-style horizontal swipe wrapper with Liquid Glass action pills.
  *
- * A hand-rolled drag rather than Material's SwipeToDismiss: that component is
- * built around the row *leaving* the list, and here the row stays exactly where
- * it was — the gesture is a command, not a deletion. It also has to share the
- * vertical axis with a scrolling list, so only horizontal drags are consumed and
- * a mostly-vertical movement is left for the list to handle.
+ * - Swipe **right** (`offset > 0`): Add to Queue ([onQueue]), or remove ([onRemove]) if [onQueue] is null.
+ * - Swipe **left** (`offset < 0`): Add to Playlist ([onAddToPlaylist]).
  *
- * The row springs back either way; the action fires once, on release, past a
- * threshold. Committing partway through the drag would fire on every
- * accidental brush of the list.
- *
- * Dragging it to the right removes it, where the list allows that: the recent
- * searches are the one list whose rows are the listener's to throw away. That
- * direction is the deletion the note above is not, so the row goes with it,
- * sliding off the side it was pushed towards. Either action can be left out,
- * and the row then does not move that way at all.
+ * The Liquid Glass pill is only composed while a swipe is active (`offset != 0`)
+ * and clips dynamically to the exposed gap so the row remains transparent over
+ * artwork backgrounds with zero idle scroll overhead.
  */
 @Composable
 fun SwipeToQueue(
     onQueue: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    onAddToPlaylist: (() -> Unit)? = null,
     onRemove: (() -> Unit)? = null,
+    backdrop: Backdrop? = null,
     content: @Composable () -> Unit,
 ) {
     val offset = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
-    // Read at release rather than captured when the gesture was set up.
-    val queue by rememberUpdatedState(onQueue)
-    val remove by rememberUpdatedState(onRemove)
+
+    val queueNow by rememberUpdatedState(onQueue)
+    val playlistNow by rememberUpdatedState(onAddToPlaylist)
+    val removeNow by rememberUpdatedState(onRemove)
+
+    val canSwipeRight = onQueue != null || onRemove != null
+    val canSwipeLeft = onAddToPlaylist != null
 
     val threshold = with(density) { THRESHOLD.toPx() }
     val maximum = with(density) { MAX_DRAG.toPx() }
 
-    Box(modifier) {
-        // Revealed behind the row, and only drawn once the drag is far enough
-        // to mean something — a label flickering under every scroll would be
-        // noise.
-        val progress = (abs(offset.value) / threshold).coerceIn(0f, 1f)
-        if (progress > 0f) {
-            val removing = offset.value > 0f
-            val tint = if (removing) MaterialTheme.colorScheme.error else dev.lelonio.square.ui.theme.Accent
-            Row(
+    val dragging by remember {
+        derivedStateOf { abs(offset.value) > 0.5f }
+    }
+    val swipingRight by remember {
+        derivedStateOf { offset.value > 0f }
+    }
+    val progress by remember {
+        derivedStateOf { (abs(offset.value) / threshold).coerceIn(0f, 1f) }
+    }
+    val armed by remember {
+        derivedStateOf { abs(offset.value) >= threshold }
+    }
+
+    var wasArmed by remember { mutableStateOf(false) }
+    LaunchedEffect(armed) {
+        if (armed && !wasArmed) {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+        wasArmed = armed
+    }
+
+    val iconScale by animateFloatAsState(
+        targetValue = if (armed) 1.18f else 0.88f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "swipeIconScale",
+    )
+
+    val snapSpring = remember {
+        spring<Float>(
+            dampingRatio = 0.74f,
+            stiffness = Spring.StiffnessMedium,
+        )
+    }
+
+    Box(modifier.fillMaxWidth()) {
+        // Liquid Glass pill mounted only while actively swiping — zero idle cost.
+        if (dragging) {
+            val isRight = swipingRight
+            val isRemoveOnly = isRight && onQueue == null && onRemove != null
+            val baseTint = when {
+                isRemoveOnly -> MaterialTheme.colorScheme.error
+                isRight -> QueueSwipeTint
+                else -> PlaylistSwipeTint
+            }
+            val accentBlend = if (isRemoveOnly) baseTint else androidx.compose.ui.graphics.lerp(baseTint, Accent, 0.25f)
+            val fillAlpha = 0.42f + 0.30f * progress
+            val borderAlpha = if (armed) 0.62f else 0.32f
+            val revealWidthDp = with(density) { abs(offset.value).toDp() }
+            val shape = RoundedCornerShape(16.dp)
+
+            val pillContent: @Composable () -> Unit = {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.White.copy(alpha = if (armed) 0.22f else 0.12f),
+                                    accentBlend.copy(alpha = fillAlpha),
+                                    accentBlend.copy(alpha = (fillAlpha + 0.14f).coerceAtMost(0.92f)),
+                                ),
+                            ),
+                        )
+                        .border(
+                            width = if (armed) 1.dp else 0.75.dp,
+                            brush = Brush.verticalGradient(
+                                listOf(
+                                    Color.White.copy(alpha = borderAlpha),
+                                    accentBlend.copy(alpha = borderAlpha * 0.65f),
+                                ),
+                            ),
+                            shape = shape,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .padding(horizontal = 10.dp)
+                            .graphicsLayer {
+                                alpha = (0.35f + 0.65f * progress).coerceIn(0f, 1f)
+                                scaleX = iconScale
+                                scaleY = iconScale
+                            },
+                    ) {
+                        val icon = when {
+                            isRemoveOnly -> PhosphorIcons.Regular.Trash
+                            isRight -> PhosphorIcons.Regular.Queue
+                            else -> PhosphorIcons.Bold.Plus
+                        }
+                        Icon(
+                            icon,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        if (revealWidthDp >= 98.dp) {
+                            Text(
+                                text = stringResource(
+                                    when {
+                                        isRemoveOnly -> R.string.delete
+                                        isRight -> R.string.swipe_queue
+                                        else -> R.string.swipe_playlist
+                                    },
+                                ),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+
+            Box(
                 Modifier
                     .matchParentSize()
-                    .padding(horizontal = 30.dp)
-                    .graphicsLayer { alpha = progress },
-                horizontalArrangement = if (removing) Arrangement.Start else Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
+                    .padding(horizontal = 6.dp, vertical = 3.dp),
+                contentAlignment = if (isRight) Alignment.CenterStart else Alignment.CenterEnd,
             ) {
-                Icon(
-                    if (removing) PhosphorIcons.Regular.Trash else PhosphorIcons.Regular.Queue,
-                    contentDescription = null,
-                    tint = tint,
-                    modifier = Modifier.size(20.dp),
-                )
-                Text(
-                    stringResource(if (removing) R.string.delete else R.string.queued),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = tint,
-                    modifier = Modifier.padding(start = 8.dp),
-                )
+                val pillModifier = Modifier
+                    .width((revealWidthDp - 8.dp).coerceAtLeast(0.dp))
+                    .fillMaxHeight()
+                    .clip(shape)
+
+                if (backdrop != null) {
+                    GlassSurface(
+                        backdrop = backdrop,
+                        shape = shape,
+                        blurScale = 1.2f,
+                        minBlurDp = 12f,
+                        surfaceColor = accentBlend.copy(alpha = fillAlpha),
+                        modifier = pillModifier,
+                    ) {
+                        pillContent()
+                    }
+                } else {
+                    Box(pillModifier) {
+                        pillContent()
+                    }
+                }
             }
         }
 
@@ -110,43 +243,57 @@ fun SwipeToQueue(
             Modifier
                 .fillMaxWidth()
                 .graphicsLayer { translationX = offset.value }
-                .background(MaterialTheme.colorScheme.background)
-                .pointerInput(onQueue != null, onRemove != null) {
+                .pointerInput(canSwipeRight, canSwipeLeft) {
+                    if (!canSwipeRight && !canSwipeLeft) return@pointerInput
+                    var rawDrag = 0f
                     detectHorizontalDragGestures(
+                        onDragStart = { rawDrag = offset.value },
                         onDragEnd = {
-                            val queueNow = queue
-                            val removeNow = remove
+                            val currentOffset = offset.value
+                            val q = queueNow
+                            val p = playlistNow
+                            val r = removeNow
                             when {
-                                queueNow != null && -offset.value >= threshold -> {
+                                q != null && currentOffset >= threshold -> {
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    queueNow()
-                                    scope.launch { offset.animateTo(0f, tween(220)) }
+                                    q()
+                                    scope.launch { offset.animateTo(0f, snapSpring) }
                                 }
-                                removeNow != null && offset.value >= threshold -> {
+                                r != null && q == null && currentOffset >= threshold -> {
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    // Off the edge first, then out of the list:
-                                    // gone at once, it read as a row that had
-                                    // jumped rather than one that was thrown.
                                     scope.launch {
                                         offset.animateTo(size.width.toFloat(), tween(180))
-                                        removeNow()
+                                        r()
                                     }
                                 }
-                                else -> scope.launch { offset.animateTo(0f, tween(220)) }
+                                p != null && -currentOffset >= threshold -> {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    p()
+                                    scope.launch { offset.animateTo(0f, snapSpring) }
+                                }
+                                else -> scope.launch { offset.animateTo(0f, snapSpring) }
                             }
+                            rawDrag = 0f
                         },
-                        onDragCancel = { scope.launch { offset.animateTo(0f, tween(220)) } },
+                        onDragCancel = {
+                            rawDrag = 0f
+                            scope.launch { offset.animateTo(0f, snapSpring) }
+                        },
                     ) { change, dragAmount ->
-                        change.consume()
-                        // Only the ways this row allows, and increasingly
-                        // resistant: the row can be pulled clearly past the
-                        // threshold but never far enough to look like it is
-                        // being torn out of the list.
-                        val next = (offset.value + dragAmount).coerceIn(
-                            if (onQueue != null) -maximum else 0f,
-                            if (onRemove != null) maximum else 0f,
-                        )
-                        scope.launch { offset.snapTo(next) }
+                        val minRaw = if (canSwipeLeft) -(threshold + (maximum - threshold) / 0.35f) else 0f
+                        val maxRaw = if (canSwipeRight) (threshold + (maximum - threshold) / 0.35f) else 0f
+                        val nextRaw = (rawDrag + dragAmount).coerceIn(minRaw, maxRaw)
+                        if (nextRaw != rawDrag) {
+                            change.consume()
+                            rawDrag = nextRaw
+                            // Elastic rubber-band damping past the commit threshold.
+                            val damped = when {
+                                abs(rawDrag) <= threshold -> rawDrag
+                                rawDrag > 0f -> (threshold + (rawDrag - threshold) * 0.35f).coerceAtMost(maximum)
+                                else -> -(threshold + (-rawDrag - threshold) * 0.35f).coerceAtMost(maximum)
+                            }
+                            scope.launch { offset.snapTo(damped) }
+                        }
                     }
                 },
         ) {
@@ -155,5 +302,7 @@ fun SwipeToQueue(
     }
 }
 
-private val THRESHOLD = 84.dp
-private val MAX_DRAG = 132.dp
+private val THRESHOLD = 76.dp
+private val MAX_DRAG = 136.dp
+private val QueueSwipeTint = Color(0xFF7C6CF6)
+private val PlaylistSwipeTint = Color(0xFF8B6DF8)

@@ -322,6 +322,8 @@ fun PlaylistScreen(
     /** And which way round it runs; see the same menu. */
     storedSortDescending: Boolean = false,
     onSortDescendingChange: (Boolean) -> Unit = {},
+    /** Non-recursive artwork backdrop sampled by swipe-action Liquid Glass pills. */
+    glassBackdrop: Backdrop? = null,
 ) {
     var query by remember(state.uri) { mutableStateOf("") }
     var searching by remember(state.uri) { mutableStateOf(false) }
@@ -1557,7 +1559,11 @@ fun PlaylistScreen(
                             .clip(RoundedCornerShape(14.dp))
                             .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f * lift)),
                     ) {
-                    SwipeToQueue(onQueue = { onEnqueue(track) }) {
+                    SwipeToQueue(
+                        onQueue = { onEnqueue(track) },
+                        onAddToPlaylist = { onAddToPlaylist(track) },
+                        backdrop = glassBackdrop,
+                    ) {
                         if (track.isEpisode) {
                             val current = track.uri == nowPlayingUri
                             EpisodeRow(
@@ -1741,7 +1747,11 @@ fun PlaylistScreen(
                         // and a long press opens its menu. Only the button adds it
                         // here; a tap that added it, as this once did, gave no way
                         // to hear a suggestion before taking it.
-                        SwipeToQueue(onQueue = { onEnqueue(track) }) {
+                        SwipeToQueue(
+                            onQueue = { onEnqueue(track) },
+                            onAddToPlaylist = { onAddToPlaylist(track) },
+                            backdrop = glassBackdrop,
+                        ) {
                         Row(
                             Modifier
                                 .fillMaxWidth()

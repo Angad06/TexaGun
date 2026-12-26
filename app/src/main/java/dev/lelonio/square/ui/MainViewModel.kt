@@ -1888,6 +1888,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _search = MutableStateFlow(SearchState())
     val search: StateFlow<SearchState> = _search.asStateFlow()
     private var searchJob: Job? = null
+    private var querySaveJob: Job? = null
 
     private data class SearchKey(val backend: Any, val query: String)
 
@@ -1908,9 +1909,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * word, mostly on prefixes nobody wanted results for.
      */
     fun onSearchQuery(query: String) {
+        runSearch(query, immediate = false)
+    }
+
+    /** Runs a search immediately (IME Search / tapped history query) and saves it to history. */
+    fun submitSearchQuery(query: String) {
+        val trimmed = query.trim()
+        if (trimmed.isNotEmpty() && dev.lelonio.square.data.util.SpotifyLinkParser.parse(trimmed) == null) {
+            recordSearchQuery(trimmed)
+        }
+        runSearch(query, immediate = true)
+    }
+
+    private fun scheduleQuerySave(query: String) {
+        querySaveJob?.cancel()
+        val trimmed = query.trim()
+        if (trimmed.length < 2 || dev.lelonio.square.data.util.SpotifyLinkParser.parse(trimmed) != null) return
+        val backendId = container.activeBackend.id.name
+        querySaveJob = viewModelScope.launch {
+            delay(QUERY_SAVE_DELAY_MS)
+            container.searchHistory.recordQuery(trimmed, backendId)
+        }
+    }
+
+    fun recordSearchQuery(query: String) = viewModelScope.launch {
+        container.searchHistory.recordQuery(query, container.activeBackend.id.name)
+    }
+
+    private fun runSearch(query: String, immediate: Boolean) {
         val backend = container.activeBackend
         _search.value = _search.value.copy(query = query, moreFailed = false)
         searchJob?.cancel()
+        querySaveJob?.cancel()
 
         searchMoreJob?.cancel()
         searchOffset = 0
@@ -1949,7 +1979,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // Asked a moment ago, as happens on every letter taken back: the answer
         // is still here and there is nothing to wait for.
         val key = SearchKey(backend, query.trim())
-        searchCache[key]
+        synchronized(searchCache) { searchCache[key] }
             ?.takeIf { asked - it.first < SEARCH_CACHE_MS }
             ?.let { (_, results) ->
                 searchOffset = SEARCH_PAGE
@@ -1961,6 +1991,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     loadingMore = false,
                     exhausted = false,
                 )
+                if (!results.isEmpty && !immediate) scheduleQuerySave(query)
                 return
             }
 
@@ -1968,7 +1999,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // are not asked for a next page under the new words.
         _search.value = _search.value.copy(loading = true, error = null, loadingMore = false)
         searchJob = viewModelScope.launch {
-            delay(SEARCH_DEBOUNCE_MS)
+            if (!immediate) delay(SEARCH_DEBOUNCE_MS)
             runCatching {
                 backend.search(
                     query,
@@ -1986,7 +2017,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     // would otherwise land on top of the newer one.
                     currentCoroutineContext().ensureActive()
                     searchOffset = SEARCH_PAGE
-                    if (!results.isEmpty && results.complete) searchCache[key] = asked to results
+                    if (!results.isEmpty && results.complete) {
+                        synchronized(searchCache) { searchCache[key] = asked to results }
+                    }
                     _search.value = _search.value.copy(
                         loading = false,
                         results = results,
@@ -1994,6 +2027,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         loadingMore = false,
                         exhausted = results.isEmpty,
                     )
+                    if (!results.isEmpty && !immediate) scheduleQuerySave(query)
                 }
                 .onFailure {
                     // A cancelled search is not a failed one. Every keystroke
@@ -2603,7 +2637,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     val searchTrail: StateFlow<List<dev.lelonio.square.data.SearchHistoryEntry>> =
         combine(container.searchHistory.entries, container.preferences.backend) { entries, _ ->
-            entries.filter { container.activeBackend.owns(it.uri) }
+            val active = container.activeBackend
+            entries.filter { entry ->
+                if (entry.isQuery) entry.backend == null || entry.backend == active.id.name
+                else active.owns(entry.uri)
+            }
         }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val _credits =
@@ -8233,6 +8271,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         const val CONTEXT_CACHE_SIZE = 8
 
         const val SEARCH_DEBOUNCE_MS = 500L
+        const val QUERY_SAVE_DELAY_MS = 1_500L
         const val SEARCH_CACHE_SIZE = 30
         const val SEARCH_CACHE_MS = 5 * 60 * 1000L
 
