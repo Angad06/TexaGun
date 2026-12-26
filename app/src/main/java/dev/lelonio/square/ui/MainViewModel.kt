@@ -851,7 +851,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun webJumpBackIn(): List<SearchItem> = runCatching {
         val mine = (_state.value as? UiState.Ready)?.playlists.orEmpty().associateBy { it.uri }
-        container.api.recentlyPlayed().items.mapNotNull { play ->
+        val excludedTaste = container.preferences.excludedTasteUris.value
+        val blocked = container.preferences.blockedTrackUris.value
+        container.api.recentlyPlayed().items
+            .filter { it.track.uri !in excludedTaste && it.track.uri !in blocked }
+            .mapNotNull { play ->
             val context = play.context?.uri
             when {
                 context != null && mine.containsKey(context) -> mine[context]?.let {
@@ -3433,14 +3437,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * playing something the listener did not choose.
      */
     suspend fun radioFor(trackUri: String): List<CatalogTrack> {
+        val blocked = container.preferences.blockedTrackUris.value
         if (isYouTubeSong(trackUri)) {
-            return runCatching { container.youtubeBackend.radio(trackUri) }
+            return runCatching { container.youtubeBackend.radio(trackUri).filter { it.uri !in blocked } }
                 .onFailure { android.util.Log.w(TAG, "no radio for $trackUri: ${describe(it)}") }
                 .getOrDefault(emptyList())
         }
         val id = trackUri.substringAfterLast(':')
         val station = "spotify:station:track:$id"
-        return runCatching { Catalog.tracks(Catalog.contextTrackUris(station)) }
+        return runCatching { Catalog.tracks(Catalog.contextTrackUris(station)).filter { it.uri !in blocked } }
             .onFailure { android.util.Log.w(TAG, "no station for $trackUri: ${describe(it)}") }
             .getOrDefault(emptyList())
     }

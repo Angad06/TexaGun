@@ -226,6 +226,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private var engineChange: kotlinx.coroutines.Job? = null
+    private var blockedSkipCount: Int = 0
 
     /**
      * A song ending into one that plays on the other engine: the queue is
@@ -369,8 +370,10 @@ class PlaybackService : MediaLibraryService() {
                             )
                             .build()
                     }
-                    android.util.Log.i(TAG, "DJ: appending ${items.size} tracks")
-                    if (items.isNotEmpty()) player.addMediaItems(items)
+                    val blocked = container.preferences.blockedTrackUris.value
+                    val filtered = items.filter { it.mediaId !in blocked }
+                    android.util.Log.i(TAG, "DJ: appending ${filtered.size} tracks")
+                    if (filtered.isNotEmpty()) player.addMediaItems(filtered)
                 }
             } catch (t: Throwable) {
                 android.util.Log.w(TAG, "DJ: the next page failed", t)
@@ -462,8 +465,10 @@ class PlaybackService : MediaLibraryService() {
                                 )
                                 .build()
                         }
-                        android.util.Log.i(TAG, "Autoplay: appending ${items.size} tracks for $currentUri (queue cap: $AUTOPLAY_QUEUE_CAP)")
-                        player.addMediaItems(items)
+                        val blocked = container.preferences.blockedTrackUris.value
+                        val filtered = items.filter { it.mediaId !in blocked }
+                        android.util.Log.i(TAG, "Autoplay: appending ${filtered.size} tracks for $currentUri (queue cap: $AUTOPLAY_QUEUE_CAP)")
+                        if (filtered.isNotEmpty()) player.addMediaItems(filtered)
                     }
                 }
             } catch (t: Throwable) {

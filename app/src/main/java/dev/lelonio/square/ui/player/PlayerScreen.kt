@@ -545,8 +545,17 @@ fun PlayerScreen(
     onAnotherDevice: Boolean = false,
     /** Incremented by the home-screen widget to open directly onto lyrics. */
     openLyricsRequest: Int = 0,
+    /** Enqueues the current track at the end of the queue. */
+    onAddToQueue: (() -> Unit)? = null,
+    /** True when the current track is in the "Don't show this song again" blocklist. */
+    isTrackBlocked: Boolean = false,
+    /** True when the current track is excluded from taste profile mixes. */
+    isTasteExcluded: Boolean = false,
+    onToggleBlockedTrack: (() -> Unit)? = null,
+    onToggleExcludedTaste: (() -> Unit)? = null,
 ) {
     var panel by remember { mutableStateOf(PlayerPanel.NONE) }
+    var optionsOpen by remember { mutableStateOf(false) }
     LaunchedEffect(openLyricsRequest) {
         if (openLyricsRequest > 0) panel = PlayerPanel.LYRICS
     }
@@ -1477,8 +1486,7 @@ fun PlayerScreen(
                         },
                         connectAvailable = connectAvailable,
                         onAnotherDevice = onAnotherDevice,
-                        onWatchVideo = onWatchVideo,
-                        videoOn = videoOn,
+                        onOpenOptions = { optionsOpen = true },
                         modifier = barModifier,
                         dj = isDjQueue(state.contextUri),
                     )
@@ -1954,7 +1962,7 @@ fun PlayerScreen(
                         // it comes and goes.
                         Box(
                             Modifier
-                                .align(Alignment.CenterHorizontally)
+                                .fillMaxWidth()
                                 .heightOf { videoRowHeight }
                                 // Where a Canvas goes out of focus; at rest
                                 // only, as the title's place is measured.
@@ -1964,15 +1972,50 @@ fun PlayerScreen(
                                         if (!blurKnown) blurKnown = true
                                     }
                                 },
-                            contentAlignment = Alignment.Center,
+                            contentAlignment = Alignment.CenterStart,
                         ) {
+                        val hasSpotifyVideo = videoFileId != null
+                        val canSwitchVideo = hasSpotifyVideo || onWatchVideo != null
+                        val isWatchingVideo = if (hasSpotifyVideo) videoMode else videoOn
+                        val switchVideoAction: () -> Unit = if (hasSpotifyVideo) onToggleVideo else ({ onWatchVideo?.invoke() })
+                        val streamLabel by dev.lelonio.square.playback.StreamQuality.label
+                            .collectAsStateWithLifecycle()
+                        val fromDownload by dev.lelonio.square.playback.StreamQuality.downloaded
+                            .collectAsStateWithLifecycle()
                         Row(
+                            Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                        // The speed, one tap a step, beside the video, and
-                        // only on an episode: a talk is what people speed up.
-                        // A song keeps the fine slider in the effects panel.
+                        // Left-aligned Liquid Glass "Switch to video" pill right above the title card (Spotify layout).
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = canSwitchVideo && !panelOpen && !sideways,
+                            enter = fadeIn(tween(260)) + scaleIn(tween(260), initialScale = 0.9f),
+                            exit = fadeOut(tween(180)) + scaleOut(tween(180), targetScale = 0.92f),
+                        ) {
+                            LiquidButton(
+                                onClick = switchVideoAction,
+                                backdrop = upperBackdrop,
+                                contentHeight = 40.dp,
+                                contentPadding = 16.dp,
+                            ) {
+                                Icon(
+                                    if (isWatchingVideo) PhosphorIcons.Regular.MusicNotes
+                                    else PhosphorIcons.Regular.MonitorPlay,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    stringResource(
+                                        if (isWatchingVideo) R.string.switch_to_audio
+                                        else R.string.switch_to_video,
+                                    ),
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.weight(1f))
+                        // The speed, one tap a step, on an episode.
                         androidx.compose.animation.AnimatedVisibility(
                             visible = !panelOpen && !sideways &&
                                 dev.lelonio.square.data.SpotifyPodcasts.isPodcast(state.mediaId),
@@ -1996,53 +2039,12 @@ fun PlayerScreen(
                                 )
                             }
                         }
-                        androidx.compose.animation.AnimatedVisibility(
-                            visible = videoFileId != null && !panelOpen && !sideways,
-                            enter = fadeIn(tween(260)) + scaleIn(tween(260), initialScale = 0.9f),
-                            exit = fadeOut(tween(180)) + scaleOut(tween(180), targetScale = 0.92f),
-                        ) {
-                            // A drop like the quality button beside it and
-                            // the title below: the three in one blend group.
-                            LiquidButton(
-                                onClick = onToggleVideo,
-                                backdrop = upperBackdrop,
-                                contentHeight = 40.dp,
-                                contentPadding = 16.dp,
-                            ) {
-                                // The icon says what the button leads to,
-                                // like the words beside it: a screen while
-                                // listening, a note while watching.
-                                Icon(
-                                    if (videoMode) PhosphorIcons.Regular.MusicNotes
-                                    else PhosphorIcons.Regular.MonitorPlay,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Text(
-                                    stringResource(
-                                        if (videoMode) R.string.switch_to_audio
-                                        else R.string.switch_to_video,
-                                    ),
-                                    style = MaterialTheme.typography.labelLarge,
-                                )
-                            }
-                        }
-                        // What Soloist streams the song as, and the button that
-                        // picks it. In the video button's place, the row being
-                        // centred, and beside it when the song has a video too.
-                        val streamLabel by dev.lelonio.square.playback.StreamQuality.label
-                            .collectAsStateWithLifecycle()
-                        // A song played from its download, not streamed: said
-                        // by the button's icon.
-                        val fromDownload by dev.lelonio.square.playback.StreamQuality.downloaded
-                            .collectAsStateWithLifecycle()
+                        // What Soloist streams the song as, and the button that picks it.
                         androidx.compose.animation.AnimatedVisibility(
                             visible = streamLabel != null && !panelOpen && !sideways,
                             enter = fadeIn(tween(260)) + scaleIn(tween(260), initialScale = 0.9f),
                             exit = fadeOut(tween(180)) + scaleOut(tween(180), targetScale = 0.92f),
                         ) {
-                            // The library's sort button: the menu grows out of
-                            // it in the same liquid glass.
                             dev.lelonio.square.ui.components.GlassPullDownButton(
                                 icon = if (fromDownload) PhosphorIcons.Bold.ArrowCircleDown else PhosphorIcons.Bold.Waveform,
                                 label = streamLabel.orEmpty(),
@@ -2053,7 +2055,6 @@ fun PlayerScreen(
                                 backdrop = upperBackdrop,
                                 trigger = qualityTrigger,
                                 buttonSize = 40.dp,
-                                // The video button's type and icon beside it.
                                 labelStyle = MaterialTheme.typography.labelLarge,
                                 iconSize = 18.dp,
                                 ink = LocalContentColor.current,
@@ -2393,6 +2394,50 @@ fun PlayerScreen(
                 }
             }
         }
+
+        val artistAction: (() -> Unit)? = (state.artists.firstOrNull()?.let { it.uri to it.name }
+            ?: state.artistUri?.let { it to state.artist })?.let { (uri, name) ->
+            {
+                onCollapse()
+                onOpenUri(uri, name)
+            }
+        }
+        TrackOptionsSheet(
+            visible = optionsOpen,
+            state = state,
+            shareLink = state.mediaId?.let(::songLink),
+            playlistEditAvailable = playlistEditAvailable,
+            isBlocked = isTrackBlocked,
+            isTasteExcluded = isTasteExcluded,
+            onDismiss = { optionsOpen = false },
+            onAddToPlaylist = {
+                onAddToPlaylist()
+                panel = PlayerPanel.ADD_TO_PLAYLIST
+            },
+            onAddToQueue = onAddToQueue,
+            onGoToQueue = { panel = PlayerPanel.QUEUE },
+            onGoToAlbum = onOpenAlbum,
+            onGoToArtist = artistAction,
+            onExploreSongDna = {
+                onWantCredits(state.mediaId)
+                panel = PlayerPanel.INFO
+            },
+            onStartJam = if (connectAvailable) {
+                {
+                    onOpenDevices()
+                    panel = PlayerPanel.DEVICES
+                }
+            } else {
+                null
+            },
+            onToggleBlocked = { onToggleBlockedTrack?.invoke() },
+            onToggleExcludeTaste = { onToggleExcludedTaste?.invoke() },
+            onGoToRadio = onRadio,
+            onViewCredits = {
+                onWantCredits(state.mediaId)
+                panel = PlayerPanel.INFO
+            },
+        )
     }
 }
 
@@ -2737,9 +2782,8 @@ private fun TopBar(
     onOpenDevices: () -> Unit,
     connectAvailable: Boolean,
     onAnotherDevice: Boolean,
-    /** Null when the track has no video to watch. */
-    onWatchVideo: (() -> Unit)?,
-    videoOn: Boolean,
+    /** Opens the Liquid Glass track options bottom sheet. */
+    onOpenOptions: () -> Unit,
     modifier: Modifier = Modifier,
     /** The DJ's queue: the source is marked as the DJ's; see DjMark. */
     dj: Boolean = false,
@@ -2765,34 +2809,14 @@ private fun TopBar(
                 PlayerPanel.QUEUE -> stringResource(R.string.queued)
                 PlayerPanel.DEVICES -> stringResource(R.string.play_on)
                 PlayerPanel.ADD_TO_PLAYLIST -> stringResource(R.string.add_to_playlist)
-                // The source in place of the words "in riproduzione", which
-                // said nothing the screen was not already saying. What is worth
-                // knowing here is where the track came from — the playlist you
-                // opened, the album, the search — and this is the one line of
-                // the player not already spoken for.
                 PlayerPanel.NONE -> source.ifBlank { stringResource(R.string.now_playing) }
             },
             animationSpec = tween(220),
             label = "topBarTitle",
             modifier = Modifier.weight(1f),
         ) { title ->
-            // Only the source line is a way back, and only while it is the one
-            // being shown: the panel names above it are labels for what is on
-            // screen already.
             val open = onOpenSource.takeIf { panel == PlayerPanel.NONE && source.isNotBlank() }
-            // Light, with a shadow, whichever way the phone is set.
-            //
-            // This line is the only text on the player with nothing behind it
-            // but the picture — the title and the transport sit on the field
-            // below the fade, and the buttons beside it have their own glass.
-            // Following the theme put black letters straight onto a Canvas in
-            // the light setting, and pausing made it worse, since the veil that
-            // dims a stopped clip was then darkening the very thing those
-            // letters needed to be lighter than. A photograph has no side to
-            // be on: what works over one is light type with a shadow under it.
             if (dj && panel == PlayerPanel.NONE) {
-                // The DJ's queue: the mark alone says where the songs come
-                // from, and who is talking between them.
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     DjMark(color = Color.White, fontSize = 13.sp)
                 }
@@ -2814,29 +2838,9 @@ private fun TopBar(
                     ),
             )
         }
-        // Connect gets the permanent slot rather than hiding behind "more":
-        // moving playback to another speaker is the thing you reach for while
-        // the player is open, and the queue already has its own tab below.
-        // Every YouTube Music track is a video underneath, and switching to it
-        // is the thing this app cannot do itself — so it hands the track over
-        // at the position it had reached rather than pretending otherwise.
-        if (onWatchVideo != null) {
-            GlassButton(backdrop, onClick = onWatchVideo) {
-                Icon(
-                    PhosphorIcons.Regular.YoutubeLogo,
-                    contentDescription = stringResource(R.string.watch_video),
-                    // Lit while the video is on, like every other button here
-                    // that opens something: it is a switch, not a one-way trip.
-                    tint = panelTint(videoOn),
-                )
-            }
-        }
         if (connectAvailable) {
             val jam by dev.lelonio.square.data.Jam.session.collectAsStateWithLifecycle()
             dev.lelonio.square.ui.glass.KeepGlass { GlassButton(backdrop, onClick = onOpenDevices) {
-                // In a Jam, who is in it, in place of the icon: two pictures
-                // overlapping fit the disc, centred, as Spotify's own pill has
-                // them.
                 val inJam = jam
                 if (inJam != null) {
                     Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
@@ -2845,19 +2849,24 @@ private fun TopBar(
                 } else Icon(
                     PhosphorIcons.Regular.Devices,
                     contentDescription = stringResource(R.string.devices),
-                    // Lit for as long as the music is coming out of another
-                    // device, not only while its list is open: on this screen it
-                    // is the one thing that says the buttons are reaching
-                    // somewhere else, and it has to still say it once the panel
-                    // is closed.
                     tint = when {
                         onAnotherDevice -> ConnectedInk
                         else -> panelTint(panel == PlayerPanel.DEVICES)
                     },
                 )
             } }
+            Spacer(Modifier.width(6.dp))
         }
-
+        dev.lelonio.square.ui.glass.KeepGlass {
+            GlassButton(backdrop, onClick = onOpenOptions) {
+                Icon(
+                    painter = androidx.compose.ui.res.painterResource(R.drawable.ic_dots_vertical),
+                    contentDescription = stringResource(R.string.track_options),
+                    tint = panelTint(false),
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
     }
 }
 

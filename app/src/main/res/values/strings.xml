@@ -1062,4 +1062,27 @@
     <string name="share_card_chooser">Share lyric</string>
     <string name="share_card_open_failed">Could not open the app</string>
     <string name="share_card_link_copied">Link copied</string>
+    <string name="queue_move_up">Move up</string>
+    <string name="queue_move_down">Move down</string>
+    <string name="track_options">More options</string>
+    <string name="track_opt_add_to_queue">Add to Queue</string>
+    <string name="track_opt_added_to_queue">Added to Queue</string>
+    <string name="track_opt_go_to_queue">Go to Queue</string>
+    <string name="track_opt_go_to_album">Go to album</string>
+    <string name="track_opt_go_to_artist">Go to artist</string>
+    <string name="track_opt_song_dna">Explore SongDNA</string>
+    <string name="track_opt_beta">Beta</string>
+    <string name="track_opt_start_jam">Start a Jam</string>
+    <string name="track_opt_dont_show">Don\'t show this song again</string>
+    <string name="track_opt_dont_show_active">Hidden from Queue &amp; recommendations (tap to undo)</string>
+    <string name="track_opt_exclude_taste">Exclude track from your taste profile</string>
+    <string name="track_opt_exclude_taste_active">Excluded from taste profile (tap to undo)</string>
+    <string name="track_opt_sleep_timer">Sleep timer</string>
+    <string name="track_opt_sleep_off">Off</string>
+    <string name="track_opt_sleep_end_of_track">End of track</string>
+    <string name="track_opt_sleep_minutes">%1$d min</string>
+    <string name="track_opt_song_radio">Go to song radio</string>
+    <string name="track_opt_credits">View song credits</string>
+    <string name="track_opt_spotify_code">Show Spotify Code</string>
+    <string name="track_opt_share_link">Share link</string>
 </resources>

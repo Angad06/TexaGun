@@ -1,19 +1,23 @@
 package dev.lelonio.square.ui.player
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -42,6 +46,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -49,11 +56,14 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Bold
 import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.bold.Check
+import com.adamglin.phosphoricons.regular.CaretDown
+import com.adamglin.phosphoricons.regular.CaretUp
 import com.adamglin.phosphoricons.regular.DotsSixVertical
 import com.adamglin.phosphoricons.regular.Sparkle
 import com.adamglin.phosphoricons.regular.Trash
@@ -124,7 +134,14 @@ internal fun QueueList(queue: List<QueueEntry>, actions: QueueActions) {
         )
     }
     var dragging by remember { mutableStateOf<String?>(null) }
-    var selected by remember(queue) { mutableStateOf(emptySet<String>()) }
+    var selected by remember { mutableStateOf(emptySet<String>()) }
+    LaunchedEffect(upcoming) {
+        if (selected.isNotEmpty()) {
+            val activeKeys = upcoming.map { it.first }.toSet()
+            val kept = selected.filter { it in activeKeys }.toSet()
+            if (kept.size != selected.size) selected = kept
+        }
+    }
     val selecting = selected.isNotEmpty()
     val haptics = LocalHapticFeedback.current
     val dismissLock = LocalDismissLock.current
@@ -212,7 +229,16 @@ internal fun QueueList(queue: List<QueueEntry>, actions: QueueActions) {
                         val to = firstUpcomingIndex + now
                         if (now >= 0 && to != entry.index) actions.onMove(entry.index, to)
                     }
-                    ReorderableItem(reorder, key = key) { isDragging ->
+                    ReorderableItem(
+                        reorder,
+                        key = key,
+                        modifier = Modifier.animateItem(
+                            placementSpec = spring(
+                                stiffness = Spring.StiffnessMediumLow,
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                            ),
+                        ),
+                    ) { isDragging ->
                         // Lifted on a tinted card of its own: a shadow under a
                         // see-through row drew a dark box behind its text.
                         val lift by animateFloatAsState(if (isDragging) 1f else 0f, label = "queue lift")
@@ -269,32 +295,54 @@ internal fun QueueList(queue: List<QueueEntry>, actions: QueueActions) {
             }
 
             // Room for the bars that float over the bottom of the list.
-            item(key = "end") { Box(Modifier.padding(bottom = if (selecting || actions.onUndo != null) 72.dp else 8.dp)) }
+            item(key = "end") { Box(Modifier.padding(bottom = if (selecting || actions.onUndo != null) 88.dp else 8.dp)) }
         }
 
-        // Several selected: what can be done to them all at once.
+        // Several selected: move up, move down, remove, or cancel — Spotify Edit queue style.
         AnimatedVisibility(
             visible = selecting,
-            enter = slideInVertically { it } + fadeIn(),
+            enter = slideInVertically { it } + fadeIn(spring(stiffness = Spring.StiffnessMediumLow)),
             exit = slideOutVertically { it } + fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
-            val indices = upcoming.mapIndexedNotNull { at, (key, _) ->
-                (firstUpcomingIndex + at).takeIf { key in selected }
+            val selectedPositions = upcoming.indices.filter { upcoming[it].first in selected }
+            val indices = selectedPositions.map { firstUpcomingIndex + it }
+            val canMoveUp = selectedPositions.isNotEmpty() && selectedPositions.first() > 0
+            val canMoveDown = selectedPositions.isNotEmpty() && selectedPositions.last() < upcoming.lastIndex
+            val moveSelected: (Int) -> Unit = { delta ->
+                val list = upcoming.toMutableList()
+                val positions = list.indices.filter { list[it].first in selected }
+                if (delta < 0 && positions.isNotEmpty() && positions.first() > 0) {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    for (pos in positions) {
+                        val target = pos - 1
+                        val item = list.removeAt(pos)
+                        list.add(target, item)
+                        actions.onMove(firstUpcomingIndex + pos, firstUpcomingIndex + target)
+                    }
+                    upcoming = list
+                } else if (delta > 0 && positions.isNotEmpty() && positions.last() < list.lastIndex) {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    for (pos in positions.asReversed()) {
+                        val target = pos + 1
+                        val item = list.removeAt(pos)
+                        list.add(target, item)
+                        actions.onMove(firstUpcomingIndex + pos, firstUpcomingIndex + target)
+                    }
+                    upcoming = list
+                }
             }
-            ActionBar(
-                label = pluralStringResource(R.plurals.queue_selected, selected.size, selected.size),
-                actions = listOf(
-                    stringResource(R.string.queue_play_next) to {
-                        actions.onPlayNext(indices)
-                        selected = emptySet()
-                    },
-                    stringResource(R.string.queue_remove) to {
-                        actions.onRemove(indices)
-                        selected = emptySet()
-                    },
-                    stringResource(R.string.cancel) to { selected = emptySet() },
-                ),
+            QueueEditBar(
+                countLabel = pluralStringResource(R.plurals.queue_selected, selected.size, selected.size),
+                canMoveUp = canMoveUp,
+                canMoveDown = canMoveDown,
+                onCancel = { selected = emptySet() },
+                onMoveUp = { moveSelected(-1) },
+                onMoveDown = { moveSelected(1) },
+                onRemove = {
+                    actions.onRemove(indices)
+                    selected = emptySet()
+                },
             )
         }
 
@@ -463,24 +511,144 @@ private fun SwipeAway(enabled: Boolean, onSwiped: () -> Unit, content: @Composab
     ) { content() }
 }
 
+private val DarkGlassBarColor = Color(0xE216161D)
+private val DarkGlassBarBorder = Color.White.copy(alpha = 0.16f)
+private val QueueRemoveTint = Color(0xFFFF6B6B)
+
+@Composable
+private fun QueueEditBar(
+    countLabel: String,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    onCancel: () -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    Row(
+        Modifier
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .fillMaxWidth()
+            .shadow(16.dp, RoundedCornerShape(24.dp), ambientColor = Color.Black, spotColor = Color.Black)
+            .clip(RoundedCornerShape(24.dp))
+            .background(DarkGlassBarColor)
+            .border(1.dp, DarkGlassBarBorder, RoundedCornerShape(24.dp))
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Box(
+            Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.10f))
+                .pressable(onCancel, pressedScale = 0.90f),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                PhosphorIcons.Regular.X,
+                contentDescription = stringResource(R.string.cancel),
+                tint = Color.White,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+        Text(
+            countLabel,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White.copy(alpha = 0.90f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .padding(start = 8.dp)
+                .weight(1f),
+        )
+        QueueBarButton(
+            icon = PhosphorIcons.Regular.CaretUp,
+            contentDescription = stringResource(R.string.queue_move_up),
+            enabled = canMoveUp,
+            tint = Color.White,
+            onClick = onMoveUp,
+        )
+        QueueBarButton(
+            icon = PhosphorIcons.Regular.CaretDown,
+            contentDescription = stringResource(R.string.queue_move_down),
+            enabled = canMoveDown,
+            tint = Color.White,
+            onClick = onMoveDown,
+        )
+        Spacer(Modifier.width(2.dp))
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(50))
+                .background(QueueRemoveTint.copy(alpha = 0.16f))
+                .border(0.75.dp, QueueRemoveTint.copy(alpha = 0.32f), RoundedCornerShape(50))
+                .pressable(onRemove, pressedScale = 0.93f)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Icon(
+                PhosphorIcons.Regular.Trash,
+                contentDescription = null,
+                tint = QueueRemoveTint,
+                modifier = Modifier.size(15.dp),
+            )
+            Text(
+                stringResource(R.string.queue_remove),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = QueueRemoveTint,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun QueueBarButton(
+    icon: ImageVector,
+    contentDescription: String,
+    enabled: Boolean,
+    tint: Color,
+    onClick: () -> Unit,
+) {
+    Box(
+        Modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = if (enabled) 0.10f else 0.04f))
+            .then(if (enabled) Modifier.pressable(onClick, pressedScale = 0.90f) else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon,
+            contentDescription = contentDescription,
+            tint = tint.copy(alpha = if (enabled) 1f else 0.32f),
+            modifier = Modifier.size(17.dp),
+        )
+    }
+}
+
 @Composable
 private fun ActionBar(label: String, actions: List<Pair<String, () -> Unit>>) {
     Row(
         Modifier
             .padding(horizontal = 14.dp, vertical = 10.dp)
             .fillMaxWidth()
+            .shadow(16.dp, RoundedCornerShape(22.dp), ambientColor = Color.Black, spotColor = Color.Black)
             .clip(RoundedCornerShape(22.dp))
-            .background(GlassInk.copy(alpha = 0.92f))
+            .background(DarkGlassBarColor)
+            .border(1.dp, DarkGlassBarBorder, RoundedCornerShape(22.dp))
             .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        val ground = MaterialTheme.colorScheme.surface
         Text(
             label,
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.SemiBold,
-            color = ground,
+            color = Color.White,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
@@ -490,12 +658,14 @@ private fun ActionBar(label: String, actions: List<Pair<String, () -> Unit>>) {
                 text,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
-                color = ground,
+                color = Color.White,
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
+                    .background(Color.White.copy(alpha = 0.12f))
                     .pressable(onClick, pressedScale = 0.94f)
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
             )
         }
     }
 }
+

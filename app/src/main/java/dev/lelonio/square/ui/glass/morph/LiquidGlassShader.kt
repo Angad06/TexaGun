@@ -862,7 +862,9 @@ half4 main(float2 fragCoord) {
     float n_cos = max(uThickness + sdN, 0.0) / uThickness;
     float n_sin = sqrt(max(0.0, 1.0 - n_cos * n_cos));
     float2 rawXY = platterNormal ? surfaceDir * n_cos : float2(gdx * n_cos, gdy * n_cos);
-    float3 gNormal = normalize(float3(rawXY, n_sin));
+    float3 rawNormal = float3(rawXY, n_sin);
+    float rawNormalLen = length(rawNormal);
+    float3 gNormal = rawNormalLen > 1e-4 ? (rawNormal / rawNormalLen) : float3(0.0, 0.0, 1.0);
 
     // What the geometry pass stores: the normal, and the linear rim
     // progression (rim distance over thickness), without the texture.
@@ -1150,13 +1152,13 @@ half4 main(float2 fragCoord) {
         float r_rim = clamp(1.0 - normalizedHeight, 0.0, 1.0);
         float rimThickness = 1.0 - sqrt(max(0.0, 1.0 - r_rim * r_rim));
         float dirScale = mix(1.4, 0.6, litness * 0.5 + 0.5);
-        finalColor.rgb *= max(0.0, 1.0 - sqrt(rimThickness) * uEdgeConfig.w * dirScale);
+        finalColor.rgb *= max(0.0, 1.0 - sqrt(max(0.0, rimThickness)) * uEdgeConfig.w * dirScale);
     }
 
     if (edgeFactor > 0.01 && (uLightIntensity > 0.0 || uAmbientStrength > 0.0)) {
         float mainLight = max(0.0, litness);
         float oppositeLight = max(0.0, -litness);
-        float totalInfluence = mainLight + oppositeLight * 0.8;
+        float totalInfluence = max(0.0, mainLight + oppositeLight * 0.8);
 
         float directional = totalInfluence * sqrt(totalInfluence) * uLightIntensity * 3.0;
         float ambient = uAmbientStrength * 0.5;
@@ -1202,7 +1204,7 @@ half4 main(float2 fragCoord) {
         float core = exp(-inset / 1.5);
         float tail = exp(-inset / 8.0);
         float bodyLuma = clamp(dot(finalColor.rgb, LUMA_WEIGHTS), 0.0, 1.0);
-        float ease = pow(1.0 - bodyLuma, 0.3);
+        float ease = pow(max(1.0 - bodyLuma, 1e-4), 0.3);
         float rimLight = uRimConfig.y * lobe * ease
                        * (0.175 * core + 0.035 * tail) * (1.0 - hairline);
         finalColor.rgb = clamp(finalColor.rgb + float3(rimLight), 0.0, 1.0);

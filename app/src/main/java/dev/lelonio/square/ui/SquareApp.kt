@@ -3941,6 +3941,8 @@ fun SquareApp(
                               dev.lelonio.square.ui.glass.LocalGlassEffectConfig provides
                                   dev.lelonio.square.ui.glass.LocalGlassEffectConfig.current.copy(darkGlass = true),
                           ) {
+                            val blockedTracks by preferences.blockedTrackUris.collectAsStateWithLifecycle()
+                            val excludedTaste by preferences.excludedTasteUris.collectAsStateWithLifecycle()
                             PlayerScreen(
                                 state = playerState,
                                 djSpeaking = djSpeaking,
@@ -4283,6 +4285,45 @@ fun SquareApp(
                                     },
                                 videoPlayer = player,
                                 videoAttachKey = spotifyVideoGeneration,
+                                onAddToQueue = player?.let { p ->
+                                    playback.mediaId?.let {
+                                        {
+                                            p.currentMediaItem?.let { current ->
+                                                p.addMediaItem(current)
+                                            }
+                                            Unit
+                                        }
+                                    }
+                                },
+                                isTrackBlocked = playback.mediaId != null &&
+                                    playback.mediaId in blockedTracks,
+                                isTasteExcluded = playback.mediaId != null &&
+                                    playback.mediaId in excludedTaste,
+                                onToggleBlockedTrack = playback.mediaId?.let { uri ->
+                                    {
+                                        val nowBlocked = preferences.toggleBlockedTrack(uri)
+                                        if (nowBlocked) {
+                                            player?.let { p ->
+                                                // Strip upcoming copies of this blocked track from the queue.
+                                                val currentIdx = p.currentMediaItemIndex
+                                                for (idx in p.mediaItemCount - 1 downTo currentIdx + 1) {
+                                                    if (p.getMediaItemAt(idx).mediaId == uri) {
+                                                        p.removeMediaItem(idx)
+                                                    }
+                                                }
+                                                if (p.hasNextMediaItem()) {
+                                                    p.seekToNextMediaItem()
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                onToggleExcludedTaste = playback.mediaId?.let { uri ->
+                                    {
+                                        preferences.toggleExcludedTaste(uri)
+                                        Unit
+                                    }
+                                },
                             )
                           }
                           }
