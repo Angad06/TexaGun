@@ -19,7 +19,7 @@ import android.view.animation.DecelerateInterpolator;
  *
  * Ported from amarinne/spicy-ex (AGPL-3.0).
  */
-final class CodeView extends View {
+public final class CodeView extends View {
     private static final long LOGO_MS = 420L;
     private static final long FIRST_SWEEP = 300L;
     private static final long SWEEP_PERIOD = 1350L;
@@ -43,7 +43,7 @@ final class CodeView extends View {
     private float elapsed;
     private float artAt = -1f;
 
-    CodeView(Context context, CodeArt art, boolean paper) {
+    public CodeView(Context context, CodeArt art, boolean paper) {
         super(context);
         this.art = art;
         this.color = paper ? Color.BLACK : Color.argb(230, 255, 255, 255);
@@ -53,7 +53,7 @@ final class CodeView extends View {
         clear.setStrokeCap(Paint.Cap.ROUND);
     }
 
-    void setArt(CodeArt art) {
+    public void setArt(CodeArt art) {
         if (art == null) return;
         this.art = art;
         if (playing) {
@@ -63,7 +63,7 @@ final class CodeView extends View {
         }
     }
 
-    void play(long delay) {
+    public void play(long delay) {
         if (animator != null) animator.cancel();
         playing = true;
         elapsed = 0f;

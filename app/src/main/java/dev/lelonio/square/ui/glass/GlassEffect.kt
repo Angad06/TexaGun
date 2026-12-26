@@ -48,6 +48,18 @@ import dev.lelonio.square.ui.glass.backdrop.shadow.Shadow
  * preferences in the settings and distributed through
  * [LocalGlassEffectConfig].
  */
+/** Which Liquid Glass shader engine renders every surface in the app. */
+enum class GlassEngine(val key: String) {
+    /** Existing stock Liquid Glass engine (Kyant0 / liquid_glass_widgets base). */
+    STOCK("stock"),
+    /** iOS 27 face-model Liquid Glass with frosted cloud layer. */
+    IOS27("ios27");
+
+    companion object {
+        fun fromKey(key: String?): GlassEngine? = entries.firstOrNull { it.key == key }
+    }
+}
+
 @Stable
 data class GlassEffectConfig(
     val globalEnabled: Boolean = true,
@@ -58,6 +70,8 @@ data class GlassEffectConfig(
     val lensHeight: Float = 0.4f,
     /** 0..1, mapped to 0..[LENS_MAX_DP] dp of lens refraction amount. 0.6 = 60%. */
     val lensAmount: Float = 0.6f,
+    /** Active rendering engine; kept in sync with [ios27] for backwards compatibility. */
+    val engine: GlassEngine = GlassEngine.IOS27,
     /**
      * The glass is liquid_glass_widgets' iOS 27 material, `ios27Light` or
      * `ios27Dark` with the page, rather than the sliders below.
@@ -89,7 +103,17 @@ data class GlassEffectConfig(
      */
     val sheet: Boolean = false,
     val chromaticAberration: Boolean = false,
+    /** Strength multiplier for prismatic dispersion when [chromaticAberration] is on (0..3). */
+    val dispersionStrength: Float = 1f,
     val depthEffect: Boolean = false,
+    /** Multiplier for iOS 27's frosted cloud opacity (0..1.5, 1 = preset). */
+    val frostOpacityScale: Float = 1f,
+    /** Specular rim light angle in degrees (0..360), or -1f to use the theme preset. */
+    val lightAngleDeg: Float = -1f,
+    /** Multiplier for edge darkening/absorption along the bevel (0..3, 1 = preset). */
+    val edgeAbsorptionScale: Float = 1f,
+    /** Multiplier for dark body shade over bright backdrops (0..2.5, 1 = preset). */
+    val bodyShadeScale: Float = 1f,
     /**
      * [Color.Unspecified] means adaptive, which is the default.
      *
@@ -228,7 +252,7 @@ enum class GlassComponent {
 internal const val LENS_MAX_DP = 48f
 
 /** How far the bend may go for each unit of depth; see the lens in liquidGlass. */
-private const val MAX_BEND_PER_DEPTH = 2.5f
+private const val MAX_BEND_PER_DEPTH = 1.15f
 
 /**
  * How much of a pane's shorter side the lens may approach, per edge.
@@ -310,7 +334,10 @@ fun isGlassAllowed(): Boolean = isGlassSupported() && !isLowRamDevice()
  * A value of 1 matches the library's built-in vibrancy effect (saturation x1.5), 0 leaves
  * colors untouched and 2 doubles the saturation.
  */
-fun glassSaturation(vibrancy: Float): Float = 1f + 0.5f * vibrancy.coerceIn(0f, 2f)
+fun glassSaturation(vibrancy: Float): Float = when {
+    vibrancy <= 1f -> vibrancy.coerceIn(0f, 1f) * 1.5f
+    else -> 1.5f + (vibrancy.coerceAtMost(2f) - 1f) * 0.9f
+}
 
 /**
  * A content colour guaranteed to read against the glass it sits on.
@@ -806,12 +833,23 @@ fun Modifier.liquidGlass(
     val effectsBlock: BackdropEffectScope.() -> Unit = remember(
         chainSaturation,
         chainBlurPx,
+        blurPx,
         applyEdgeEffects,
         plainBlur,
         lensHeightPx,
         lensAmountPx,
         config.depthEffect,
         config.chromaticAberration,
+        config.dispersionStrength,
+        config.bodyShadeScale,
+        config.edgeAbsorptionScale,
+        config.highlightOpacity,
+        config.lightAngleDeg,
+        config.surfaceOpacity,
+        config.tintHue,
+        config.tintStrength,
+        config.engine,
+        saturation,
         upstream,
         sharedBlur,
         upstreamSettings,
@@ -1086,9 +1124,13 @@ fun GlassEffectConfig.toLiquidGlassSettings(
     ).copy(alpha = surfaceOpacity.coerceIn(0f, 1f))
     val liquid = style != GlassStyle.BLUR
     return dev.lelonio.square.ui.glass.morph.LiquidGlassSettings(
-        refractiveIndex = if (liquid) 1f + lensAmount.coerceIn(0f, 1f) * 0.2f else 1f,
-        thickness = if (liquid) (lensHeight * LENS_MAX_DP).coerceAtLeast(1f) else 1f,
-        chromaticAberration = if (liquid && chromaticAberration) 4f * DISPERSION_SHARE else 0f,
+        refractiveIndex = if (liquid) 1f + lensAmount.coerceIn(0f, 1f) * 0.14f else 1f,
+        thickness = if (liquid) (lensHeight.coerceIn(0f, 1f) * 28f).coerceAtLeast(1f) else 1f,
+        chromaticAberration = if (liquid && chromaticAberration) {
+            (4f * DISPERSION_SHARE * dispersionStrength.coerceIn(0f, 3f)).coerceIn(0f, 0.22f)
+        } else {
+            0f
+        },
         lightIntensity = if (liquid) highlightOpacity.coerceIn(0f, 1f) else 0f,
         blur = (blurRadius * blurScale).coerceAtLeast(minBlur),
         ambientStrength = 0.1f,
@@ -1099,7 +1141,7 @@ fun GlassEffectConfig.toLiquidGlassSettings(
 }
 
 /** The dispersion colour splitting stands for, as a share of upstream's 0–100 %. */
-private const val DISPERSION_SHARE = 0.10f
+private const val DISPERSION_SHARE = 0.025f
 
 /** A finger on a glass surface: where, in its own pixels, and how far pressed (0..1). */
 @androidx.compose.runtime.Immutable
@@ -1120,17 +1162,24 @@ fun ios27Settings(light: Boolean, config: GlassEffectConfig): dev.lelonio.square
     }
     val d = GlassEffectConfig()
     fun ratio(value: Float, default: Float) = if (default > 0f) (value / default).coerceAtLeast(0f) else 1f
-    val frost = base.frost * ratio(config.blurRadius, d.blurRadius)
+    val frost = (base.frost * ratio(config.blurRadius, d.blurRadius)).coerceIn(0f, 24f)
     val film = base.glassColor.alpha * ratio(config.surfaceOpacity, d.surfaceOpacity)
     val tuned = base.copy(
-        saturation = 1f + (base.saturation - 1f) * ratio(config.vibrancy, d.vibrancy),
+        saturation = (config.vibrancy / d.vibrancy).coerceIn(0f, 2.5f) * base.saturation,
         frost = frost,
-        thickness = (base.thickness * ratio(config.lensHeight, d.lensHeight)).coerceAtLeast(1f),
-        refractiveIndex = 1f + (base.refractiveIndex - 1f) * ratio(config.lensAmount, d.lensAmount),
+        frostOpacity = (base.frostOpacity * config.frostOpacityScale.coerceIn(0f, 1.5f)).coerceIn(0f, 1f),
+        thickness = (base.thickness * ratio(config.lensHeight, d.lensHeight)).coerceIn(1f, 36f),
+        refractiveIndex = (1f + (base.refractiveIndex - 1f) * ratio(config.lensAmount, d.lensAmount)).coerceIn(1f, 1.24f),
         glassColor = tinted(base.glassColor, config).copy(alpha = film.coerceIn(0f, 1f)),
+        lightAngle = if (config.lightAngleDeg >= 0f) Math.toRadians(config.lightAngleDeg.toDouble()).toFloat() else base.lightAngle,
         rimLight = base.rimLight * ratio(config.highlightOpacity, d.highlightOpacity),
-        chromaticAberration = if (config.chromaticAberration) 4f * DISPERSION_SHARE else 0f,
-        edgeAbsorption = base.edgeAbsorption * (if (config.depthEffect) 2f else 1f),
+        chromaticAberration = if (config.chromaticAberration) {
+            (4f * DISPERSION_SHARE * config.dispersionStrength.coerceIn(0f, 3f)).coerceIn(0f, 0.22f)
+        } else {
+            0f
+        },
+        edgeAbsorption = base.edgeAbsorption * config.edgeAbsorptionScale.coerceIn(0f, 3f) * (if (config.depthEffect) 2f else 1f),
+        bodyShade = ((if (base.bodyShade > 0f) base.bodyShade else 0.16f) * config.bodyShadeScale.coerceIn(0f, 2.5f)).coerceIn(0f, 0.9f),
     )
     val material = if (config.sheet) {
         tuned.copy(
@@ -1141,7 +1190,8 @@ fun ios27Settings(light: Boolean, config: GlassEffectConfig): dev.lelonio.square
         tuned
     }
     if (config.frost) return material
-    return material.copy(frost = 0f, blur = maxOf(material.blur, frost * 0.25f))
+    val fallbackBlur = if (config.blurRadius > 0f) maxOf(material.blur, frost * 0.35f, 4f) else material.blur
+    return material.copy(frost = 0f, blur = fallbackBlur)
 }
 
 /**

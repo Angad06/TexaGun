@@ -2,6 +2,7 @@ package dev.lelonio.square.ui.settings
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
@@ -136,9 +137,6 @@ fun GlassPage(backdrop: Backdrop, contentPadding: PaddingValues, header: @Compos
     ) {
         header()
 
-        // Phones below Android 12 have no RenderEffect and so no blur at all:
-        // they already run the translucent film the fastest profile picks, and
-        // offering the other two would be offering something that cannot happen.
         if (!isGlassSupported()) {
             Text(
                 stringResource(R.string.glass_unsupported),
@@ -149,12 +147,51 @@ fun GlassPage(backdrop: Backdrop, contentPadding: PaddingValues, header: @Compos
             return@Column
         }
 
-        GlassPreview(config = config, backdrop = backdrop)
+        // Pinned live studio preview — updates instantly on every engine/slider change.
+        GlassPreview(config = config)
 
         LazyColumn(
             Modifier.weight(1f),
-            contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 24.dp),
+            contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 28.dp),
         ) {
+            // 1. Engine Switcher + Quick Presets
+            if (liquid) {
+                item("studio_engine") {
+                    Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
+                        Text(
+                            stringResource(R.string.glass_engine_label).uppercase(),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = InkDim,
+                            modifier = Modifier.padding(start = 6.dp, bottom = 8.dp),
+                        )
+                        EngineSegmentedPicker(
+                            selected = config.engine,
+                            onSelect = store::setEngine,
+                        )
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(top = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            StudioPresetChip(stringResource(R.string.glass_preset_clear), Modifier.weight(1f)) {
+                                store.applyStudioPreset("clear")
+                            }
+                            StudioPresetChip(stringResource(R.string.glass_preset_frost), Modifier.weight(1f)) {
+                                store.applyStudioPreset("frost")
+                            }
+                            StudioPresetChip(stringResource(R.string.glass_preset_crystal), Modifier.weight(1f)) {
+                                store.applyStudioPreset("crystal")
+                            }
+                            StudioPresetChip(stringResource(R.string.glass_preset_smoked), Modifier.weight(1f)) {
+                                store.applyStudioPreset("smoked")
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. Profile & Quality
             item("material") {
                 SettingsSection(stringResource(R.string.glass_group_material)) {
                     GlassProfile.entries.forEachIndexed { index, entry ->
@@ -173,17 +210,7 @@ fun GlassPage(backdrop: Backdrop, contentPadding: PaddingValues, header: @Compos
                             backdrop = backdrop,
                             onChange = store::setClearPlayer,
                         )
-                    }
-                    if (liquid) {
-                        SettingsDivider()
-                        GlassSwitch(
-                            label = stringResource(R.string.glass_ios27),
-                            icon = PhosphorIcons.Regular.Sparkle,
-                            checked = config.ios27,
-                            backdrop = backdrop,
-                            onChange = store::setIos27,
-                        )
-                        if (config.ios27) {
+                        if (config.engine == dev.lelonio.square.ui.glass.GlassEngine.IOS27) {
                             SettingsDivider()
                             GlassSwitch(
                                 label = stringResource(R.string.glass_frost),
@@ -194,10 +221,12 @@ fun GlassPage(backdrop: Backdrop, contentPadding: PaddingValues, header: @Compos
                             )
                         }
                     }
-                    SettingsDivider()
-                    // The saturation of what shows through. Blur averages colour
-                    // towards grey, and this is what puts it back — at zero the
-                    // glass is honest and looks washed out.
+                }
+            }
+
+            // 3. Optics & Material (LiquidSliders)
+            item("optics") {
+                SettingsSection(stringResource(R.string.glass_group_optics)) {
                     GlassSlider(
                         label = stringResource(R.string.glass_vibrancy),
                         icon = PhosphorIcons.Regular.Drop,
@@ -207,67 +236,64 @@ fun GlassPage(backdrop: Backdrop, contentPadding: PaddingValues, header: @Compos
                         backdrop = backdrop,
                         onChange = store::setVibrancy,
                     )
-                    // The liquid treatment, which the fastest profile does not
-                    // have: no capture is taken, so there is nothing to blur.
-                    // Shown as absent rather than as a slider that does nothing.
                     if (liquid) {
                         SettingsDivider()
                         GlassSlider(
                             label = stringResource(R.string.glass_blur),
-                        icon = PhosphorIcons.Regular.Aperture,
+                            icon = PhosphorIcons.Regular.Aperture,
                             value = config.blurRadius,
                             range = 0f..24f,
                             readout = { "${it.roundToInt()} dp" },
                             backdrop = backdrop,
                             onChange = store::setBlur,
                         )
-                    }
-                }
-            }
-
-            // What this build added, folded away: few enough switches that a
-            // page of their own would be mostly empty.
-            item("effects") {
-                var open by androidx.compose.runtime.saveable.rememberSaveable {
-                    androidx.compose.runtime.mutableStateOf(false)
-                }
-                SettingsSection(null) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable { open = !open }
-                            .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        RowIcon(PhosphorIcons.Regular.MagicWand)
-                        Text(
-                            stringResource(R.string.glass_group_effects),
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Icon(
-                            if (open) PhosphorIcons.Regular.CaretUp else PhosphorIcons.Regular.CaretDown,
-                            contentDescription = null,
-                            tint = InkDim,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    AnimatedVisibility(visible = open) {
-                        Column {
+                        if (config.engine == dev.lelonio.square.ui.glass.GlassEngine.IOS27 && config.frost) {
                             SettingsDivider()
-                            GlassSwitch(
-                                label = stringResource(R.string.glass_bar_blur),
-                                icon = PhosphorIcons.Regular.Rows,
-                                checked = config.barBlur,
+                            GlassSlider(
+                                label = stringResource(R.string.glass_frost_density),
+                                icon = PhosphorIcons.Regular.Snowflake,
+                                value = config.frostOpacityScale,
+                                range = 0f..1.5f,
+                                readout = { "${(it * 100).roundToInt()}%" },
                                 backdrop = backdrop,
-                                onChange = store::setBarBlur,
+                                onChange = store::setFrostOpacityScale,
                             )
                         }
+                        SettingsDivider()
+                        GlassSlider(
+                            label = stringResource(R.string.glass_body_shade),
+                            icon = PhosphorIcons.Regular.Swatches,
+                            value = config.bodyShadeScale,
+                            range = 0f..2.5f,
+                            readout = { "${(it * 100).roundToInt()}%" },
+                            backdrop = backdrop,
+                            onChange = store::setBodyShadeScale,
+                        )
+                        SettingsDivider()
+                        GlassSlider(
+                            label = stringResource(R.string.glass_film),
+                            icon = PhosphorIcons.Regular.Swatches,
+                            value = config.surfaceOpacity,
+                            range = 0f..1f,
+                            readout = { "${(it * 100).roundToInt()}%" },
+                            backdrop = backdrop,
+                            onChange = store::setSurfaceOpacity,
+                        )
+                        SettingsDivider()
+                        GlassSlider(
+                            label = stringResource(R.string.glass_indicator),
+                            icon = PhosphorIcons.Regular.Highlighter,
+                            value = config.puckOpacity,
+                            range = 0f..1f,
+                            readout = { "${(it * 100).roundToInt()}%" },
+                            backdrop = backdrop,
+                            onChange = store::setPuckOpacity,
+                        )
                     }
                 }
             }
 
+            // 4. Tint & Accent
             item("colour") {
                 SettingsSection(stringResource(R.string.glass_group_colour)) {
                     TintRow(
@@ -279,35 +305,16 @@ fun GlassPage(backdrop: Backdrop, contentPadding: PaddingValues, header: @Compos
                         onSystem = store::setTintFromSystem,
                         onStrength = store::setTintStrength,
                     )
-                    SettingsDivider()
-                    GlassSlider(
-                        label = stringResource(R.string.glass_film),
-                        icon = PhosphorIcons.Regular.Swatches,
-                        value = config.surfaceOpacity,
-                        range = 0f..1f,
-                        readout = { "${(it * 100).roundToInt()}%" },
-                        backdrop = backdrop,
-                        onChange = store::setSurfaceOpacity,
-                    )
-                    SettingsDivider()
-                    GlassSlider(
-                        label = stringResource(R.string.glass_indicator),
-                        icon = PhosphorIcons.Regular.Highlighter,
-                        value = config.puckOpacity,
-                        range = 0f..1f,
-                        readout = { "${(it * 100).roundToInt()}%" },
-                        backdrop = backdrop,
-                        onChange = store::setPuckOpacity,
-                    )
                 }
             }
 
+            // 5. Refraction & Lighting
             if (liquid) {
                 item("edges") {
-                    SettingsSection(stringResource(R.string.glass_group_edges)) {
+                    SettingsSection(stringResource(R.string.glass_group_lighting)) {
                         GlassSlider(
                             label = stringResource(R.string.glass_rim),
-                        icon = PhosphorIcons.Regular.Sparkle,
+                            icon = PhosphorIcons.Regular.Sparkle,
                             value = config.highlightOpacity,
                             range = 0f..1f,
                             readout = { "${(it * 100).roundToInt()}%" },
@@ -316,8 +323,34 @@ fun GlassPage(backdrop: Backdrop, contentPadding: PaddingValues, header: @Compos
                         )
                         SettingsDivider()
                         GlassSlider(
+                            label = stringResource(R.string.glass_edge_shade),
+                            icon = PhosphorIcons.Regular.Stack,
+                            value = config.edgeAbsorptionScale,
+                            range = 0f..3f,
+                            readout = { "${(it * 100).roundToInt()}%" },
+                            backdrop = backdrop,
+                            onChange = store::setEdgeAbsorptionScale,
+                        )
+                        SettingsDivider()
+                        val autoLabel = stringResource(R.string.glass_light_angle_auto)
+                        GlassSlider(
+                            label = stringResource(R.string.glass_light_angle),
+                            icon = PhosphorIcons.Regular.Sun,
+                            value = if (config.lightAngleDeg >= 0f) config.lightAngleDeg else 270f,
+                            range = 0f..360f,
+                            readout = {
+                                if (config.lightAngleDeg < 0f) autoLabel
+                                else "${it.roundToInt()}°"
+                            },
+                            backdrop = backdrop,
+                            onChange = store::setLightAngleDeg,
+                            actionLabel = if (config.lightAngleDeg >= 0f) autoLabel else null,
+                            onAction = { store.setLightAngleDeg(-1f) },
+                        )
+                        SettingsDivider()
+                        GlassSlider(
                             label = stringResource(R.string.glass_refraction_depth),
-                        icon = PhosphorIcons.Regular.Waves,
+                            icon = PhosphorIcons.Regular.Waves,
                             value = config.lensHeight,
                             range = 0f..1f,
                             readout = { "${(it * LENS_MAX_DP).roundToInt()} dp" },
@@ -327,7 +360,7 @@ fun GlassPage(backdrop: Backdrop, contentPadding: PaddingValues, header: @Compos
                         SettingsDivider()
                         GlassSlider(
                             label = stringResource(R.string.glass_refraction_amount),
-                        icon = PhosphorIcons.Regular.MagicWand,
+                            icon = PhosphorIcons.Regular.MagicWand,
                             value = config.lensAmount,
                             range = 0f..1f,
                             readout = { "${(it * LENS_MAX_DP).roundToInt()} dp" },
@@ -337,15 +370,27 @@ fun GlassPage(backdrop: Backdrop, contentPadding: PaddingValues, header: @Compos
                         SettingsDivider()
                         GlassSwitch(
                             label = stringResource(R.string.glass_dispersion),
-                        icon = PhosphorIcons.Regular.Sun,
+                            icon = PhosphorIcons.Regular.Sun,
                             checked = config.chromaticAberration,
                             backdrop = backdrop,
                             onChange = store::setChromaticAberration,
                         )
+                        if (config.chromaticAberration) {
+                            SettingsDivider()
+                            GlassSlider(
+                                label = stringResource(R.string.glass_dispersion_strength),
+                                icon = PhosphorIcons.Regular.MagicWand,
+                                value = config.dispersionStrength,
+                                range = 0f..3f,
+                                readout = { "${(it * 100).roundToInt()}%" },
+                                backdrop = backdrop,
+                                onChange = store::setDispersionStrength,
+                            )
+                        }
                         SettingsDivider()
                         GlassSwitch(
                             label = stringResource(R.string.glass_depth),
-                        icon = PhosphorIcons.Regular.Stack,
+                            icon = PhosphorIcons.Regular.Stack,
                             checked = config.depthEffect,
                             backdrop = backdrop,
                             onChange = store::setDepthEffect,
@@ -354,9 +399,7 @@ fun GlassPage(backdrop: Backdrop, contentPadding: PaddingValues, header: @Compos
                 }
             }
 
-            // Where the glass is allowed to be: the blunt instrument, kept
-            // last. Turning the player's off saves more than any slider above,
-            // since it is by far the largest surface in the app.
+            // 6. Where glass is applied
             item("where") {
                 SettingsSection(stringResource(R.string.glass_group_where)) {
                     GlassSwitch(
@@ -382,9 +425,18 @@ fun GlassPage(backdrop: Backdrop, contentPadding: PaddingValues, header: @Compos
                         backdrop = backdrop,
                         onChange = store::setPlayerEnabled,
                     )
+                    SettingsDivider()
+                    GlassSwitch(
+                        label = stringResource(R.string.glass_bar_blur),
+                        icon = PhosphorIcons.Regular.MagicWand,
+                        checked = config.barBlur,
+                        backdrop = backdrop,
+                        onChange = store::setBarBlur,
+                    )
                 }
             }
 
+            // 8. Reset
             item("reset") {
                 SettingsSection(null) {
                     Text(
@@ -403,161 +455,297 @@ fun GlassPage(backdrop: Backdrop, contentPadding: PaddingValues, header: @Compos
     }
 }
 
-
-/**
- * A bar that does nothing, so you can see what you are doing.
- *
- * The real one is at the bottom of the screen and the settings page is over it:
- * moving a slider changed a bar nobody could see, and the only way to judge the
- * change was to leave the page that made it. This is the same three shapes made
- * of the same material — the capsule, the selected tab's wash, the circle beside
- * it and the playing pill above — with nothing behind them but the artwork this
- * page is already sitting on, and no behaviour at all.
- */
 @Composable
-private fun GlassPreview(config: GlassEffectConfig, backdrop: Backdrop) {
-    val barConfig = if (config.navBarEnabled) config else config.copy(style = GlassStyle.TRANSPARENT)
-    // Its own backdrop, and this is the whole reason the preview works at all.
-    //
-    // Sampling the page it sits on showed nothing: the settings are dark text on
-    // a dark wash, and glass over an even surface is an even surface. Frost,
-    // refraction and dispersion are only visible against edges and colour, so
-    // the preview brings its own — a band of it, recorded into a layer the
-    // shapes below sample instead of the page.
-    val stage = rememberLayerBackdrop()
-    val accent = dev.lelonio.square.ui.theme.Accent
-    Box(
+private fun EngineSegmentedPicker(
+    selected: dev.lelonio.square.ui.glass.GlassEngine,
+    onSelect: (dev.lelonio.square.ui.glass.GlassEngine) -> Unit,
+) {
+    val accent = settingsAccent()
+    val engines = listOf(
+        dev.lelonio.square.ui.glass.GlassEngine.STOCK to R.string.glass_engine_stock,
+        dev.lelonio.square.ui.glass.GlassEngine.IOS27 to R.string.glass_engine_ios27,
+    )
+    Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 18.dp, vertical = 16.dp),
-        contentAlignment = Alignment.Center,
+            .clip(RoundedCornerShape(18.dp))
+            .background(Ink.copy(alpha = 0.08f))
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Box(
-            Modifier
-                .matchParentSize()
-                .clip(RoundedCornerShape(20.dp))
-                .layerBackdrop(stage)
-                .background(
-                    Brush.linearGradient(
-                        listOf(
-                            accent,
-                            Color(0xFFFF7A45),
-                            Color(0xFF2ED3C6),
-                            Color(0xFF1B1B1B),
-                        ),
-                    ),
-                ),
-        ) {
-            // Hard edges, because a gradient alone bends invisibly: what shows
-            // the lens is a straight line going crooked as it passes the rim.
-            Column(
-                Modifier
-                    .matchParentSize()
-                    .padding(vertical = 6.dp),
-                verticalArrangement = Arrangement.SpaceEvenly,
-            ) {
-                repeat(6) { index ->
-                    Box(
-                        Modifier
-                            .fillMaxWidth(if (index % 2 == 0) 0.94f else 0.7f)
-                            .height(5.dp)
-                            .background(
-                                if (index % 2 == 0) {
-                                    Color.White.copy(alpha = 0.85f)
-                                } else {
-                                    Color.Black.copy(alpha = 0.5f)
-                                },
-                            ),
-                    )
-                }
-            }
-        }
-
-    Column(
-        Modifier.fillMaxWidth().padding(vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        // The playing pill, at the size the real one is.
-        Row(
-            Modifier
-                .fillMaxWidth(0.86f)
-                .height(46.dp)
-                .liquidGlass(
-                    config = if (config.miniPlayerEnabled) config else config.copy(style = GlassStyle.TRANSPARENT),
-                    shape = ContinuousCapsule(),
-                    highlightAlpha = 0.3f,
-                    ownBackdrop = stage,
-                )
-                .padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+        engines.forEach { (engine, labelRes) ->
+            val isSelected = engine == selected
             Box(
                 Modifier
-                    .size(30.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Ink.copy(alpha = 0.22f)),
-            )
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Box(
-                    Modifier
-                        .fillMaxWidth(0.55f)
-                        .height(7.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(Ink.copy(alpha = 0.55f)),
-                )
-                Box(
-                    Modifier
-                        .fillMaxWidth(0.35f)
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(Ink.copy(alpha = 0.28f)),
+                    .weight(1f)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (isSelected) accent.copy(alpha = 0.24f) else Color.Transparent)
+                    .clickable { onSelect(engine) }
+                    .padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    stringResource(labelRes),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (isSelected) accent else InkDim,
+                    maxLines = 1,
                 )
             }
-            Icon(
-                PhosphorIcons.Fill.Play,
-                contentDescription = null,
-                tint = Ink,
-                modifier = Modifier.size(18.dp),
-            )
         }
-
-        // The bar as it is: five places across one capsule, the first lit,
-        // search among them rather than in a circle of its own — the circle
-        // only exists once the bar has folded, which this preview does not do.
-        Row(
-            Modifier
-                .padding(top = 10.dp)
-                .fillMaxWidth(0.94f)
-                .liquidGlass(
-                    config = barConfig,
-                    shape = ContinuousCapsule(),
-                    highlightAlpha = 0.3f,
-                    ownBackdrop = stage,
-                )
-                .padding(vertical = 5.dp, horizontal = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            PreviewTab(PhosphorIcons.Fill.House, R.string.home, selected = true, config = barConfig)
-            PreviewTab(PhosphorIcons.Fill.SquaresFour, R.string.tab_new, selected = false, config = barConfig)
-            PreviewTab(PhosphorIcons.Fill.Broadcast, R.string.tab_radio, selected = false, config = barConfig)
-            PreviewTab(PhosphorIcons.Fill.MusicNotes, R.string.library, selected = false, config = barConfig)
-            PreviewTab(PhosphorIcons.Bold.MagnifyingGlass, R.string.search, selected = false, config = barConfig)
-        }
-    }
     }
 }
 
-/** One tab of the dummy bar, with the selection wash the real puck draws. */
+@Composable
+private fun StudioPresetChip(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(
+        modifier
+            .clip(ContinuousCapsule())
+            .background(Ink.copy(alpha = 0.09f))
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = Ink,
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * Rebuilt live Glass Studio preview: vivid diagonal color orbs + sharp optical
+ * grid lines so every engine (Stock, iOS 27) and every slider (Frost, Body shade,
+ * Edge shade, Rim light, Light angle, Lens, Dispersion, Tint, Puck) responds
+ * unmistakably in real time.
+ */
+@Composable
+private fun GlassPreview(config: GlassEffectConfig) {
+    var previewLight by remember { mutableStateOf(false) }
+    val previewConfig = config.copy(darkGlass = !previewLight)
+    val barConfig = if (previewConfig.navBarEnabled) previewConfig else previewConfig.copy(style = GlassStyle.TRANSPARENT)
+    val miniConfig = if (previewConfig.miniPlayerEnabled) previewConfig else previewConfig.copy(style = GlassStyle.TRANSPARENT)
+    val stage = rememberLayerBackdrop()
+    val accent = settingsAccent()
+
+    val engineLabel = when (config.engine) {
+        dev.lelonio.square.ui.glass.GlassEngine.STOCK -> stringResource(R.string.glass_engine_stock)
+        dev.lelonio.square.ui.glass.GlassEngine.IOS27 -> stringResource(R.string.glass_engine_ios27)
+    }
+
+    androidx.compose.runtime.CompositionLocalProvider(
+        dev.lelonio.square.ui.glass.LocalGlassEffectConfig provides previewConfig,
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 10.dp)
+                .clip(RoundedCornerShape(24.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            // Vivid studio test stage recorded into its own layerBackdrop.
+            androidx.compose.foundation.Canvas(
+                Modifier
+                    .matchParentSize()
+                    .layerBackdrop(stage),
+            ) {
+                val w = size.width
+                val h = size.height
+                drawRect(
+                    brush = Brush.linearGradient(
+                        if (previewLight) {
+                            listOf(Color(0xFFEAF4FF), Color(0xFFFFEDE2), Color(0xFFE2FFF7), Color(0xFFF3E8FF))
+                        } else {
+                            listOf(Color(0xFF0E1B2A), Color(0xFF2B132D), Color(0xFF0E2C2D), Color(0xFF121218))
+                        },
+                    ),
+                )
+                // Vibrant color orbs for tint, saturation & frost visibility
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(Color(0xFFFF6B4A).copy(alpha = 0.85f), Color.Transparent),
+                        center = androidx.compose.ui.geometry.Offset(w * 0.18f, h * 0.35f),
+                        radius = w * 0.40f,
+                    ),
+                    center = androidx.compose.ui.geometry.Offset(w * 0.18f, h * 0.35f),
+                    radius = w * 0.40f,
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(Color(0xFF22D3EE).copy(alpha = 0.85f), Color.Transparent),
+                        center = androidx.compose.ui.geometry.Offset(w * 0.78f, h * 0.30f),
+                        radius = w * 0.38f,
+                    ),
+                    center = androidx.compose.ui.geometry.Offset(w * 0.78f, h * 0.30f),
+                    radius = w * 0.38f,
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(accent.copy(alpha = 0.75f), Color.Transparent),
+                        center = androidx.compose.ui.geometry.Offset(w * 0.50f, h * 0.85f),
+                        radius = w * 0.42f,
+                    ),
+                    center = androidx.compose.ui.geometry.Offset(w * 0.50f, h * 0.85f),
+                    radius = w * 0.42f,
+                )
+                // Crisp horizontal & diagonal optical lines so refraction & lens bend jump out
+                val stripeColor = if (previewLight) Color.Black.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.42f)
+                val stepY = h / 7f
+                for (i in 1 until 7) {
+                    val y = i * stepY
+                    drawRect(
+                        color = if (i % 2 == 0) stripeColor else stripeColor.copy(alpha = 0.18f),
+                        topLeft = androidx.compose.ui.geometry.Offset(0f, y),
+                        size = androidx.compose.ui.geometry.Size(w, if (i % 2 == 0) 4.dp.toPx() else 2.dp.toPx()),
+                    )
+                }
+                val stepX = w / 10f
+                for (i in 1 until 10) {
+                    val x = i * stepX
+                    drawLine(
+                        color = stripeColor.copy(alpha = 0.25f),
+                        start = androidx.compose.ui.geometry.Offset(x, 0f),
+                        end = androidx.compose.ui.geometry.Offset(x, h),
+                        strokeWidth = 1.dp.toPx(),
+                    )
+                }
+            }
+
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                // Top chips: live engine badge + dark/light backdrop toggle
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Box(
+                        Modifier
+                            .clip(ContinuousCapsule())
+                            .background(if (previewLight) Color.Black.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.45f))
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            engineLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (previewLight) Color(0xFF141418) else Color.White,
+                        )
+                    }
+                    Box(
+                        Modifier
+                            .clip(ContinuousCapsule())
+                            .background(if (previewLight) Color.Black.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.45f))
+                            .clickable { previewLight = !previewLight }
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            stringResource(if (previewLight) R.string.glass_preview_light else R.string.glass_preview_dark),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (previewLight) Color(0xFF141418) else Color.White,
+                        )
+                    }
+                }
+
+                // Key forces fresh shader pipeline when switching engines/frost/theme
+                androidx.compose.runtime.key(config.engine, config.frost, previewLight) {
+                    val inkColor = if (previewLight) Color(0xFF16161C) else Color.White
+                    // Mini player pill
+                    Row(
+                        Modifier
+                            .fillMaxWidth(0.92f)
+                            .height(48.dp)
+                            .liquidGlass(
+                                config = miniConfig,
+                                shape = ContinuousCapsule(),
+                                highlightAlpha = 0.35f,
+                                ownBackdrop = stage,
+                            )
+                            .padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            Modifier
+                                .size(30.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(
+                                    Brush.linearGradient(listOf(accent, Color(0xFFFF7A45))),
+                                ),
+                        )
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth(0.55f)
+                                    .height(7.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(inkColor.copy(alpha = 0.72f)),
+                            )
+                            Box(
+                                Modifier
+                                    .fillMaxWidth(0.34f)
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(inkColor.copy(alpha = 0.38f)),
+                            )
+                        }
+                        Icon(
+                            PhosphorIcons.Fill.Play,
+                            contentDescription = null,
+                            tint = inkColor,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+
+                    // Bottom nav bar preview
+                    Row(
+                        Modifier
+                            .padding(top = 10.dp)
+                            .fillMaxWidth()
+                            .liquidGlass(
+                                config = barConfig,
+                                shape = ContinuousCapsule(),
+                                highlightAlpha = 0.35f,
+                                ownBackdrop = stage,
+                            )
+                            .padding(vertical = 5.dp, horizontal = 3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        PreviewTab(PhosphorIcons.Fill.House, R.string.home, selected = true, config = barConfig, light = previewLight)
+                        PreviewTab(PhosphorIcons.Fill.SquaresFour, R.string.tab_new, selected = false, config = barConfig, light = previewLight)
+                        PreviewTab(PhosphorIcons.Fill.Broadcast, R.string.tab_radio, selected = false, config = barConfig, light = previewLight)
+                        PreviewTab(PhosphorIcons.Fill.MusicNotes, R.string.library, selected = false, config = barConfig, light = previewLight)
+                        PreviewTab(PhosphorIcons.Bold.MagnifyingGlass, R.string.search, selected = false, config = barConfig, light = previewLight)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** One tab of the studio preview bar, reflecting puck opacity & preview light/dark mode. */
 @Composable
 private fun androidx.compose.foundation.layout.RowScope.PreviewTab(
     icon: ImageVector,
     @StringRes label: Int,
     selected: Boolean,
     config: GlassEffectConfig,
+    light: Boolean = false,
 ) {
-    val wash = if (config.puckColor.isSpecified) config.puckColor else Ink
+    val activeInk = if (light) Color(0xFF121218) else Color.White
+    val dimInk = activeInk.copy(alpha = 0.62f)
+    val wash = if (config.puckColor.isSpecified) config.puckColor else activeInk
     Box(
         Modifier
             .weight(1f, fill = true)
@@ -580,7 +768,7 @@ private fun androidx.compose.foundation.layout.RowScope.PreviewTab(
             Icon(
                 icon,
                 contentDescription = null,
-                tint = if (selected) Ink else InkDim,
+                tint = if (selected) activeInk else dimInk,
                 modifier = Modifier.size(19.dp),
             )
             Text(
@@ -589,7 +777,7 @@ private fun androidx.compose.foundation.layout.RowScope.PreviewTab(
                 fontSize = 7.sp,
                 lineHeight = 8.sp,
                 fontWeight = FontWeight.Bold,
-                color = if (selected) Ink else InkDim,
+                color = if (selected) activeInk else dimInk,
                 maxLines = 1,
             )
         }
@@ -783,13 +971,15 @@ private fun GlassSlider(
     onChange: (Float) -> Unit,
     /** False where the caller has already indented it; see TintRow. */
     padded: Boolean = true,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
 ) {
     Column(
         if (padded) Modifier.padding(horizontal = 18.dp, vertical = 8.dp) else Modifier.padding(top = 10.dp),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             icon?.let { RowIcon(it) }
             Text(
@@ -797,6 +987,19 @@ private fun GlassSlider(
                 style = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier.weight(1f),
             )
+            if (actionLabel != null && onAction != null) {
+                Text(
+                    actionLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = settingsAccent(),
+                    modifier = Modifier
+                        .clip(ContinuousCapsule())
+                        .background(settingsAccent().copy(alpha = 0.14f))
+                        .clickable(onClick = onAction)
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                )
+            }
             Text(
                 readout(value),
                 style = MaterialTheme.typography.bodyMedium,
@@ -809,13 +1012,18 @@ private fun GlassSlider(
         // layers per frame: scrolling it held the main thread long enough for
         // Android to call the app unresponsive. The real material is above, in
         // the preview, where one surface shows what all these numbers do.
-        PlainSlider(
-            value = value,
-            range = range,
-            onChange = onChange,
+        dev.lelonio.square.ui.glass.LiquidSlider(
+            value = { value.coerceIn(range.start, range.endInclusive) },
+            onValueChange = onChange,
+            valueRange = range,
+            visibilityThreshold = ((range.endInclusive - range.start) * 0.001f).coerceAtLeast(0.0005f),
+            backdrop = backdrop,
+            accentColor = settingsAccent(),
+            trackColor = Ink.copy(alpha = 0.20f),
             modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
             label = label,
-            reading = readout(value),
+            reading = { readout(value) },
+            inList = true,
         )
     }
 }
@@ -863,7 +1071,8 @@ internal fun SettingsSection(title: String?, content: @Composable () -> Unit) {
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(22.dp))
-                .background(Ink.copy(alpha = 0.07f)),
+                .background(Ink.copy(alpha = 0.07f))
+                .border(0.75.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(22.dp)),
             content = { content() },
         )
     }
@@ -1056,14 +1265,36 @@ internal fun Modifier.switchRow(checked: Boolean, onChange: (Boolean) -> Unit): 
 internal fun PlainToggle(checked: Boolean, label: String? = null, onChange: ((Boolean) -> Unit)? = null) {
     val accent = settingsAccent()
     val knob by androidx.compose.animation.core.animateDpAsState(
-        if (checked) 22.dp else 2.dp,
+        targetValue = if (checked) 22.dp else 2.dp,
+        animationSpec = androidx.compose.animation.core.spring(
+            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
+            dampingRatio = 0.72f,
+        ),
         label = "toggleKnob",
     )
     Box(
         Modifier
-            .size(width = 46.dp, height = 28.dp)
+            .size(width = 48.dp, height = 28.dp)
             .clip(ContinuousCapsule())
-            .background(if (checked) accent else Ink.copy(alpha = 0.22f))
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    if (checked) {
+                        listOf(accent.copy(alpha = 0.92f), accent.copy(alpha = 0.76f))
+                    } else {
+                        listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.08f))
+                    },
+                ),
+            )
+            .border(
+                width = 0.75.dp,
+                brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = if (checked) 0.42f else 0.28f),
+                        Color.White.copy(alpha = 0.06f),
+                    ),
+                ),
+                shape = ContinuousCapsule(),
+            )
             .then(
                 if (onChange == null) Modifier
                 else Modifier
@@ -1076,9 +1307,14 @@ internal fun PlainToggle(checked: Boolean, label: String? = null, onChange: ((Bo
                 .offset(x = knob)
                 .align(Alignment.CenterStart)
                 .size(24.dp)
-                .softShadow(ContinuousCapsule(), elevation = 4.dp)
+                .softShadow(ContinuousCapsule(), elevation = 5.dp)
                 .clip(ContinuousCapsule())
-                .background(Color.White),
+                .background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        listOf(Color.White, Color(0xFFEAEAF2)),
+                    ),
+                )
+                .border(0.5.dp, Color.White.copy(alpha = 0.75f), ContinuousCapsule()),
         )
     }
 }

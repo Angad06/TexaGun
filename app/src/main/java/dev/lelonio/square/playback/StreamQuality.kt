@@ -96,6 +96,27 @@ object StreamQuality {
         return " $nearest"
     }
 
+    /** Immediately shows the newly chosen Soloist quality while the stream re-opens at that quality. */
+    fun expectLevel(level: Int) {
+        _soloist.value = when (level) {
+            5 -> "FLAC"
+            4 -> "OGG 320"
+            3 -> "OGG 160"
+            2 -> "OGG 96"
+            else -> _soloist.value
+        }
+        publish()
+    }
+
+    /** Immediately shows the newly chosen librespot quality while the engine reconnects. */
+    fun expectKbps(kbps: Int) {
+        if (kbps > 0) {
+            _librespot.value = "OGG" + kbps(kbps * 1000).orEmpty()
+            _librespotDownloaded.value = false
+            publish()
+        }
+    }
+
     /** For the probe: a codec name alone. */
     fun codec(name: String?) = stream(name, null)
 

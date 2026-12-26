@@ -110,12 +110,13 @@ fun Artwork(
                     spotifyResizedUrl(base, targetPx)
                 } else base
             }
-            val request = remember(source, decodeSize, crossfadeMs) {
+            val isOffline = offlineOnly() && !isOnThisPhone(url)
+            val request = remember(source, decodeSize, crossfadeMs, isOffline) {
                 ImageRequest.Builder(context)
                     .data(source)
                     .scale(Scale.FILL)
                     .networkCachePolicy(
-                        if (offlineOnly() && !isOnThisPhone(url)) coil.request.CachePolicy.DISABLED
+                        if (isOffline) coil.request.CachePolicy.DISABLED
                         else coil.request.CachePolicy.ENABLED,
                     )
                     .diskCachePolicy(coil.request.CachePolicy.ENABLED)

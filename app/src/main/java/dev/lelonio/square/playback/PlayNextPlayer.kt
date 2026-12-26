@@ -184,11 +184,9 @@ open class PlayNextPlayer(player: Player) : ForwardingPlayer(player) {
     private fun isQueued(item: MediaItem) =
         item.mediaMetadata.extras?.getBoolean(dev.lelonio.square.ui.EXTRA_PLAY_NEXT) == true
 
-    /** Just past the run of queued songs that follows the one playing. */
+    /** Immediately after the playing song so the latest added track plays next. */
     private fun queueEnd(): Int {
         if (mediaItemCount == 0) return 0
-        var at = currentMediaItemIndex + 1
-        while (at < mediaItemCount && isQueued(getMediaItemAt(at))) at++
-        return at
+        return (currentMediaItemIndex + 1).coerceIn(0, mediaItemCount)
     }
 }

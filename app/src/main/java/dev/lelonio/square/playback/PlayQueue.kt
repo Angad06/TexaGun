@@ -341,12 +341,10 @@ class PlayQueue {
         contextIsOrdered = false
     }
 
-    /** Just past the queued run that follows the current track. */
+    /** Immediately after the current track so the latest added track plays next. */
     fun nextInsertIndex(): Int {
         if (_entries.isEmpty()) return 0
-        var at = (currentIndex + 1).coerceAtMost(_entries.size)
-        while (at < _entries.size && _entries[at].track.queued) at++
-        return at
+        return (currentIndex + 1).coerceIn(0, _entries.size)
     }
 
     fun remove(fromIndex: Int, toIndex: Int) {

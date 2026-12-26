@@ -119,13 +119,101 @@ class GlassStore(private val context: Context) {
 
     fun setChromaticAberration(value: Boolean) = putBoolean(KEY_DISPERSION, value)
 
+    fun setDispersionStrength(value: Float) = putFloat(KEY_DISPERSION_STRENGTH, value)
+
     fun setDepthEffect(value: Boolean) = putBoolean(KEY_DEPTH, value)
 
-    fun setIos27(value: Boolean) = putBoolean(KEY_IOS27, value)
+    fun setFrostOpacityScale(value: Float) = putFloat(KEY_FROST_OPACITY, value)
+
+    fun setLightAngleDeg(value: Float) = putFloat(KEY_LIGHT_ANGLE, value)
+
+    fun setEdgeAbsorptionScale(value: Float) = putFloat(KEY_EDGE_ABSORPTION, value)
+
+    fun setBodyShadeScale(value: Float) = putFloat(KEY_BODY_SHADE, value)
+
+    fun setEngine(engine: dev.lelonio.square.ui.glass.GlassEngine) {
+        prefs.edit()
+            .putString(KEY_ENGINE, engine.key)
+            .putBoolean(KEY_IOS27, engine == dev.lelonio.square.ui.glass.GlassEngine.IOS27)
+            .apply()
+        _config.value = read()
+    }
+
+    fun setIos27(value: Boolean) = setEngine(
+        if (value) dev.lelonio.square.ui.glass.GlassEngine.IOS27
+        else dev.lelonio.square.ui.glass.GlassEngine.STOCK,
+    )
 
     fun setFrost(value: Boolean) = putBoolean(KEY_FROST, value)
 
     fun setBarBlur(value: Boolean) = putBoolean(KEY_BAR_BLUR, value)
+
+    /** One-tap Glass Studio presets for Stock and iOS 27 glass. */
+    fun applyStudioPreset(preset: String) {
+        val edit = prefs.edit()
+        when (preset) {
+            "clear" -> {
+                edit.putString(KEY_ENGINE, dev.lelonio.square.ui.glass.GlassEngine.IOS27.key)
+                    .putBoolean(KEY_IOS27, true)
+                    .putBoolean(KEY_FROST, false)
+                    .putFloat(KEY_BLUR, 5f)
+                    .putFloat(KEY_FROST_OPACITY, 0.35f)
+                    .putFloat(KEY_FILM, 0.26f)
+                    .putFloat(KEY_BODY_SHADE, 0.45f)
+                    .putFloat(KEY_VIBRANCY, 1.3f)
+                    .putFloat(KEY_RIM, 0.78f)
+                    .putFloat(KEY_LENS_HEIGHT, 0.38f)
+                    .putFloat(KEY_LENS_AMOUNT, 0.42f)
+                    .putBoolean(KEY_DISPERSION, false)
+                    .putFloat(KEY_DISPERSION_STRENGTH, 0.5f)
+            }
+            "frost" -> {
+                edit.putString(KEY_ENGINE, dev.lelonio.square.ui.glass.GlassEngine.IOS27.key)
+                    .putBoolean(KEY_IOS27, true)
+                    .putBoolean(KEY_FROST, true)
+                    .putFloat(KEY_BLUR, 4f)
+                    .putFloat(KEY_FROST_OPACITY, 1.15f)
+                    .putFloat(KEY_FILM, 0.42f)
+                    .putFloat(KEY_BODY_SHADE, 0.75f)
+                    .putFloat(KEY_VIBRANCY, 1.1f)
+                    .putFloat(KEY_RIM, 0.65f)
+                    .putFloat(KEY_LENS_HEIGHT, 0.38f)
+                    .putFloat(KEY_LENS_AMOUNT, 0.45f)
+                    .putBoolean(KEY_DISPERSION, false)
+            }
+            "crystal" -> {
+                edit.putString(KEY_ENGINE, dev.lelonio.square.ui.glass.GlassEngine.STOCK.key)
+                    .putBoolean(KEY_IOS27, false)
+                    .putBoolean(KEY_FROST, false)
+                    .putFloat(KEY_BLUR, 6f)
+                    .putFloat(KEY_FILM, 0.28f)
+                    .putFloat(KEY_BODY_SHADE, 0.40f)
+                    .putFloat(KEY_VIBRANCY, 1.35f)
+                    .putFloat(KEY_RIM, 0.85f)
+                    .putFloat(KEY_LENS_HEIGHT, 0.42f)
+                    .putFloat(KEY_LENS_AMOUNT, 0.45f)
+                    .putBoolean(KEY_DISPERSION, true)
+                    .putFloat(KEY_DISPERSION_STRENGTH, 0.55f)
+            }
+            "smoked" -> {
+                edit.putString(KEY_ENGINE, dev.lelonio.square.ui.glass.GlassEngine.IOS27.key)
+                    .putBoolean(KEY_IOS27, true)
+                    .putBoolean(KEY_FROST, true)
+                    .putFloat(KEY_BLUR, 3.5f)
+                    .putFloat(KEY_FROST_OPACITY, 0.9f)
+                    .putFloat(KEY_FILM, 0.48f)
+                    .putFloat(KEY_BODY_SHADE, 1.65f)
+                    .putFloat(KEY_EDGE_ABSORPTION, 1.45f)
+                    .putFloat(KEY_VIBRANCY, 0.95f)
+                    .putFloat(KEY_RIM, 0.55f)
+                    .putFloat(KEY_LENS_HEIGHT, 0.35f)
+                    .putFloat(KEY_LENS_AMOUNT, 0.40f)
+                    .putBoolean(KEY_DISPERSION, false)
+            }
+        }
+        edit.apply()
+        _config.value = read()
+    }
 
     /**
      * Dev builds, from adb: the glass in another style until the app starts
@@ -239,8 +327,26 @@ class GlassStore(private val context: Context) {
             surfaceOpacity = prefs.getFloat(KEY_FILM, base.surfaceOpacity),
             highlightOpacity = prefs.getFloat(KEY_RIM, base.highlightOpacity),
             chromaticAberration = prefs.getBoolean(KEY_DISPERSION, base.chromaticAberration),
+            dispersionStrength = prefs.getFloat(KEY_DISPERSION_STRENGTH, base.dispersionStrength),
             depthEffect = prefs.getBoolean(KEY_DEPTH, base.depthEffect),
-            ios27 = prefs.getBoolean(KEY_IOS27, base.ios27),
+            frostOpacityScale = prefs.getFloat(KEY_FROST_OPACITY, base.frostOpacityScale),
+            lightAngleDeg = prefs.getFloat(KEY_LIGHT_ANGLE, base.lightAngleDeg),
+            edgeAbsorptionScale = prefs.getFloat(KEY_EDGE_ABSORPTION, base.edgeAbsorptionScale),
+            bodyShadeScale = prefs.getFloat(KEY_BODY_SHADE, base.bodyShadeScale),
+            engine = dev.lelonio.square.ui.glass.GlassEngine.fromKey(prefs.getString(KEY_ENGINE, null))
+                ?: if (prefs.getBoolean(KEY_IOS27, base.ios27)) {
+                    dev.lelonio.square.ui.glass.GlassEngine.IOS27
+                } else {
+                    dev.lelonio.square.ui.glass.GlassEngine.STOCK
+                },
+            ios27 = (
+                dev.lelonio.square.ui.glass.GlassEngine.fromKey(prefs.getString(KEY_ENGINE, null))
+                    ?: if (prefs.getBoolean(KEY_IOS27, base.ios27)) {
+                        dev.lelonio.square.ui.glass.GlassEngine.IOS27
+                    } else {
+                        dev.lelonio.square.ui.glass.GlassEngine.STOCK
+                    }
+                ) == dev.lelonio.square.ui.glass.GlassEngine.IOS27,
             // Not on a mid-range phone unless asked for: the frost costs about
             // as much again as the rest of the glass, and a plain blur stands
             // in for it with little to tell them apart. See DeviceTier.
@@ -292,7 +398,13 @@ class GlassStore(private val context: Context) {
         const val KEY_FILM = "film"
         const val KEY_RIM = "rim"
         const val KEY_DISPERSION = "dispersion"
+        const val KEY_DISPERSION_STRENGTH = "dispersion_strength"
         const val KEY_DEPTH = "depth"
+        const val KEY_FROST_OPACITY = "frost_opacity"
+        const val KEY_LIGHT_ANGLE = "light_angle"
+        const val KEY_EDGE_ABSORPTION = "edge_absorption"
+        const val KEY_BODY_SHADE = "body_shade"
+        const val KEY_ENGINE = "engine"
         const val KEY_IOS27 = "ios27"
         const val KEY_FROST = "frost"
         const val KEY_BAR_BLUR = "bar_blur"

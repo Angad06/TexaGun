@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -61,6 +62,9 @@ import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.bold.MagnifyingGlass
 import com.adamglin.phosphoricons.bold.X
 import com.adamglin.phosphoricons.regular.DotsThree
+import com.adamglin.phosphoricons.regular.MagnifyingGlass
+import com.adamglin.phosphoricons.regular.Plus
+import com.adamglin.phosphoricons.regular.X
 
 /** Which kind of result the page is showing. */
 private enum class Kind(@StringRes val label: Int) {
@@ -92,28 +96,24 @@ fun SearchScreen(
     onConnectWebApi: () -> Unit,
     onPlayTrack: (List<CatalogTrack>, Int) -> Unit,
     /**
-     * Songs found by searching and played before, newest first.
-     *
-     * Shown in place of the prompt on an empty box, which is where a list of
-     * things somebody already wanted belongs.
+     * Songs, artists, albums, playlists, and typed queries searched before, newest first.
      */
     history: List<dev.lelonio.square.data.SearchHistoryEntry>,
     onClearHistory: () -> Unit,
-    /** One of them out of the history, dragged off to the right. */
+    /** Removes a single history entry. */
     onRemoveHistory: (String) -> Unit,
+    /** Re-runs a saved search query immediately. */
+    onSubmitQuery: (String) -> Unit = {},
     /** No connection: the catalogue cannot be searched at all. */
     offline: Boolean = false,
     onEnqueue: (CatalogTrack) -> Unit,
+    /** Opens the Add to Playlist sheet for the given track. */
+    onAddToPlaylist: (CatalogTrack) -> Unit = {},
     /** Opens the same track sheet the library rows open. */
     onTrackMenu: (CatalogTrack) -> Unit,
     onOpenContext: (SearchItem) -> Unit,
     /**
      * What is typed goes here.
-     *
-     * The field used to live in the bottom bar, growing out of the search
-     * circle. That was a local change to the bar, and the bar is the library's
-     * again — so the box you type in is back on the page that answers it, which
-     * is also where every other client puts it.
      */
     onQuery: (String) -> Unit,
     /** Asked for as the list nears its end; see MainViewModel.loadMoreSearch. */
@@ -151,6 +151,11 @@ fun SearchScreen(
             androidx.compose.runtime.snapshotFlow { listState.isScrollInProgress }.drop(1)
                 .collect { scrolling -> if (scrolling && nearEnd) onLoadMore() }
         }
+    }
+
+    val historySongs = remember(history) { history.mapNotNull { it.track } }
+    val historySongIndex = remember(historySongs) {
+        historySongs.withIndex().associate { (i, t) -> t.uri to i }
     }
 
     LazyColumn(
@@ -215,49 +220,54 @@ fun SearchScreen(
                 items(
                     count = history.size,
                     key = { "history-${history[it].uri}" },
-                    contentType = { "track" },
+                    contentType = { if (history[it].isQuery) "query" else "track" },
                 ) { index ->
                     val entry = history[index]
                     val track = entry.track
-                    if (track != null) {
-                        // The songs among them are the queue, as a playlist
-                        // would be: playing the third leaves the two after it to
-                        // follow. The rows that are not songs are skipped in
-                        // that count rather than played.
-                        val songs = remember(history) { history.mapNotNull { it.track } }
-                        val at = remember(history, entry.uri) {
-                            songs.indexOfFirst { it.uri == entry.uri }.coerceAtLeast(0)
-                        }
-                        SwipeToQueue(
-                            onQueue = { onEnqueue(track) },
-                            onRemove = { onRemoveHistory(entry.uri) },
-                        ) {
+                    when {
+                        entry.isQuery -> {
+                            val q = entry.query.orEmpty()
                             ResultRow(
-                                title = track.name,
-                                subtitle = track.artist,
-                                artworkUrl = track.artworkUrl,
-                                highlighted = track.uri == nowPlayingUri,
-                                round = false,
-                                onClick = { onPlayTrack(songs, at) },
-                                onMenu = { onTrackMenu(track) },
+                                title = entry.title,
+                                subtitle = stringResource(R.string.search_history_query),
+                                artworkUrl = null,
+                                highlighted = false,
+                                round = true,
+                                leadingIcon = PhosphorIcons.Regular.MagnifyingGlass,
+                                onClick = {
+                                    onSubmitQuery(q)
+                                },
+                                onMenu = null,
+                                onRemove = { onRemoveHistory(entry.uri) },
                             )
                         }
-                    } else {
-                        // An artist, a record or a list: the row opens its page,
-                        // which is what it did when it was found. Nothing to
-                        // queue, so it only goes one way.
-                        SwipeToQueue(
-                            onQueue = null,
-                            onRemove = { onRemoveHistory(entry.uri) },
-                        ) {
+                        track != null -> {
+                            val at = historySongIndex[entry.uri] ?: 0
+                            SwipeToQueue(
+                                onQueue = { onEnqueue(track) },
+                                onAddToPlaylist = { onAddToPlaylist(track) },
+                                backdrop = backdrop,
+                            ) {
+                                ResultRow(
+                                    title = track.name,
+                                    subtitle = stringResource(R.string.search_history_song, track.artist),
+                                    artworkUrl = track.artworkUrl,
+                                    highlighted = track.uri == nowPlayingUri,
+                                    round = false,
+                                    onClick = { onPlayTrack(historySongs, at) },
+                                    onMenu = { onTrackMenu(track) },
+                                    onQuickAdd = { onAddToPlaylist(track) },
+                                    onRemove = { onRemoveHistory(entry.uri) },
+                                )
+                            }
+                        }
+                        else -> {
                             dev.lelonio.square.ui.perf.PrefetchPageTint(entry.uri, entry.title)
                             ResultRow(
                                 title = entry.title,
                                 subtitle = entry.subtitle,
                                 artworkUrl = entry.artworkUrl,
                                 highlighted = false,
-                                // Only an artist is drawn round, and an artist is
-                                // the one kind whose address says so.
                                 round = entry.uri.contains(":artist:"),
                                 onClick = {
                                     onOpenContext(
@@ -270,12 +280,11 @@ fun SearchScreen(
                                     )
                                 },
                                 onMenu = null,
+                                onRemove = { onRemoveHistory(entry.uri) },
                             )
                         }
                     }
                 }
-                // The page on its way, said in the one place the reader is
-                // looking: at the bottom, where they ran out of rows.
                 if (state.loadingMore) {
                     item(contentType = "more") {
                         Box(
@@ -314,7 +323,11 @@ fun SearchScreen(
                         val hit = top[index]
                         val track = hit.track
                         if (track != null) {
-                            SwipeToQueue(onQueue = { onEnqueue(track) }) {
+                            SwipeToQueue(
+                                onQueue = { onEnqueue(track) },
+                                onAddToPlaylist = { onAddToPlaylist(track) },
+                                backdrop = backdrop,
+                            ) {
                                 ResultRow(
                                     title = track.name,
                                     subtitle = track.artist,
@@ -322,8 +335,6 @@ fun SearchScreen(
                                     highlighted = track.uri == nowPlayingUri,
                                     round = false,
                                     onClick = {
-                                        // Among the other songs found, so the
-                                        // queue carries on past it.
                                         val songs = state.results.tracks
                                         val at = songs.indexOfFirst { it.uri == track.uri }
                                         if (at >= 0) onPlayTrack(songs, at) else onPlayTrack(listOf(track), 0)
@@ -360,7 +371,11 @@ fun SearchScreen(
                         contentType = { "track" },
                     ) { index ->
                         val track = tracks[index]
-                        SwipeToQueue(onQueue = { onEnqueue(track) }) {
+                        SwipeToQueue(
+                            onQueue = { onEnqueue(track) },
+                            onAddToPlaylist = { onAddToPlaylist(track) },
+                            backdrop = backdrop,
+                        ) {
                             ResultRow(
                                 title = track.name,
                                 subtitle = track.artist,
@@ -368,10 +383,6 @@ fun SearchScreen(
                                 highlighted = track.uri == nowPlayingUri,
                                 round = false,
                                 onClick = { onPlayTrack(tracks, index) },
-                                // Only tracks have one: an artist row opens a
-                                // page, and there is nothing to queue, add or
-                                // share about it that the page does not do
-                                // better.
                                 onMenu = { onTrackMenu(track) },
                                 badge = stringResource(R.string.lyrics_match)
                                     .takeIf { track.uri in state.results.lyricMatches },
@@ -389,14 +400,17 @@ fun SearchScreen(
                         contentType = { "track" },
                     ) { index ->
                         val video = videos[index]
-                        SwipeToQueue(onQueue = { onEnqueue(video) }) {
+                        SwipeToQueue(
+                            onQueue = { onEnqueue(video) },
+                            onAddToPlaylist = { onAddToPlaylist(video) },
+                            backdrop = backdrop,
+                        ) {
                             ResultRow(
                                 title = video.name,
                                 subtitle = video.artist,
                                 artworkUrl = video.artworkUrl,
                                 highlighted = video.uri == nowPlayingUri,
                                 round = false,
-                                // Played as a video: the picture is what they are.
                                 onClick = { onPlayTrack(videos, index) },
                                 onMenu = { onTrackMenu(video) },
                             )
@@ -427,7 +441,11 @@ fun SearchScreen(
                         contentType = { "track" },
                     ) { index ->
                         val episode = episodes[index]
-                        SwipeToQueue(onQueue = { onEnqueue(episode) }) {
+                        SwipeToQueue(
+                            onQueue = { onEnqueue(episode) },
+                            onAddToPlaylist = { onAddToPlaylist(episode) },
+                            backdrop = backdrop,
+                        ) {
                             ResultRow(
                                 title = episode.name,
                                 subtitle = dev.lelonio.square.ui.library.episodeLine(episode, showName = true),
@@ -569,14 +587,10 @@ private fun ResultRow(
     round: Boolean,
     onClick: () -> Unit,
     onMenu: (() -> Unit)?,
-    /**
-     * Why this row is here, when the title does not say it.
-     *
-     * Shown before the artist rather than under it: a row is two lines tall
-     * everywhere in the app, and a third line for some rows and not others
-     * makes a list that was even into a list that jumps.
-     */
     badge: String? = null,
+    leadingIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    onQuickAdd: (() -> Unit)? = null,
+    onRemove: (() -> Unit)? = null,
 ) {
     PageCard { card ->
         Row(
@@ -588,15 +602,30 @@ private fun ResultRow(
                 .padding(start = 24.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Artwork(
-                url = artworkUrl,
-                title = title,
-                // Artists read as circles everywhere; keeping that convention makes
-                // the row type obvious without a label.
-                modifier = Modifier.size(48.dp),
-                corner = if (round) 24.dp else 8.dp,
-                decodeSize = 48.dp,
-            )
+            if (leadingIcon != null) {
+                Box(
+                    Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.10f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        leadingIcon,
+                        contentDescription = null,
+                        tint = InkDim,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            } else {
+                Artwork(
+                    url = artworkUrl,
+                    title = title,
+                    modifier = Modifier.size(48.dp),
+                    corner = if (round) 24.dp else 8.dp,
+                    decodeSize = 48.dp,
+                )
+            }
             Column(
                 Modifier
                     .padding(start = 14.dp)
@@ -630,7 +659,30 @@ private fun ResultRow(
                     )
                 }
             }
-            if (onMenu != null) {
+            if (onQuickAdd != null) {
+                Icon(
+                    PhosphorIcons.Regular.Plus,
+                    contentDescription = stringResource(R.string.add_to_playlist),
+                    tint = InkDim,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .pressable(onQuickAdd, pressedScale = 0.86f)
+                        .padding(8.dp)
+                        .size(20.dp),
+                )
+            }
+            if (onRemove != null) {
+                Icon(
+                    PhosphorIcons.Regular.X,
+                    contentDescription = stringResource(R.string.remove_from_history),
+                    tint = InkDim,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .pressable(onRemove, pressedScale = 0.86f)
+                        .padding(8.dp)
+                        .size(18.dp),
+                )
+            } else if (onMenu != null) {
                 Icon(
                     PhosphorIcons.Regular.DotsThree,
                     contentDescription = stringResource(R.string.more),

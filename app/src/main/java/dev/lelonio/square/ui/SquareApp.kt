@@ -2321,6 +2321,33 @@ fun SquareApp(
                                                 android.widget.Toast.LENGTH_SHORT,
                                             ).show()
                                         }
+                                        dev.lelonio.square.data.PreferencesStore.HomeLogoTapAction.RESTART_APP -> {
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                context.getString(R.string.home_logo_triggered_restart),
+                                                android.widget.Toast.LENGTH_SHORT,
+                                            ).show()
+                                            val appCtx = context.applicationContext
+                                            runCatching {
+                                                appCtx.stopService(
+                                                    android.content.Intent(appCtx, dev.lelonio.square.playback.PlaybackService::class.java),
+                                                )
+                                            }
+                                            kotlin.concurrent.thread(name = "hexagun-restart") {
+                                                runCatching { dev.lelonio.square.playback.soloist.SoloistEngine.stop() }
+                                                runCatching { Thread.sleep(150L) }
+                                                val launch = appCtx.packageManager.getLaunchIntentForPackage(appCtx.packageName)
+                                                val restart = if (launch?.component != null) {
+                                                    android.content.Intent.makeRestartActivityTask(launch.component)
+                                                } else {
+                                                    android.content.Intent(appCtx, dev.lelonio.square.ui.MainActivity::class.java)
+                                                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                                                }
+                                                runCatching { appCtx.startActivity(restart) }
+                                                android.os.Process.killProcess(android.os.Process.myPid())
+                                                kotlin.system.exitProcess(0)
+                                            }
+                                        }
                                     }
                                 },
                                 friends = friends,
@@ -2508,8 +2535,12 @@ fun SquareApp(
                                 history = searchTrail,
                                 onClearHistory = viewModel::clearSearchHistory,
                                 onRemoveHistory = { uri -> viewModel.forgetSearchPlay(uri) },
+                                onSubmitQuery = viewModel::submitSearchQuery,
                                 offline = offlineNow,
                                 onEnqueue = onEnqueue,
+                                onAddToPlaylist = { track ->
+                                    viewModel.openAddToPlaylist(track.uri, track.name)
+                                },
                                 onTrackMenu = { track ->
                                     trackMenu = TrackMenuRequest(
                                         track = track,
@@ -2871,6 +2902,7 @@ fun SquareApp(
                                         ?.let { downloadOwners[it] }
                                         ?: dev.lelonio.square.data.OwnerState.None,
                                     onToggleDownload = { viewModel.toggleDownload(page) },
+                                    glassBackdrop = artBackdrop,
                                     // Pages of the source that is playing, on
                                     // either source now: Spotify's through its
                                     // engine, YouTube Music's as files of their
@@ -3546,6 +3578,7 @@ fun SquareApp(
                                 BarSearchField(
                                     query = search.query,
                                     onQuery = viewModel::onSearchQuery,
+                                    onSubmit = viewModel::submitSearchQuery,
                                     modifier = fieldModifier,
                                     ink = barInk,
                                 )
@@ -3914,6 +3947,8 @@ fun SquareApp(
                               dev.lelonio.square.ui.glass.LocalGlassEffectConfig provides
                                   dev.lelonio.square.ui.glass.LocalGlassEffectConfig.current.copy(darkGlass = true),
                           ) {
+                            val blockedTracks by preferences.blockedTrackUris.collectAsStateWithLifecycle()
+                            val excludedTaste by preferences.excludedTasteUris.collectAsStateWithLifecycle()
                             PlayerScreen(
                                 state = playerState,
                                 djSpeaking = djSpeaking,
@@ -4256,6 +4291,55 @@ fun SquareApp(
                                     },
                                 videoPlayer = player,
                                 videoAttachKey = spotifyVideoGeneration,
+                                onAddToQueue = player?.let { p ->
+                                    playback.mediaId?.let {
+                                        {
+                                            p.currentMediaItem?.let { current ->
+                                                val extras = android.os.Bundle(current.mediaMetadata.extras ?: android.os.Bundle.EMPTY).apply {
+                                                    putBoolean(dev.lelonio.square.ui.EXTRA_PLAY_NEXT, true)
+                                                }
+                                                val queuedItem = current.buildUpon()
+                                                    .setMediaMetadata(
+                                                        current.mediaMetadata.buildUpon()
+                                                            .setExtras(extras)
+                                                            .build(),
+                                                    )
+                                                    .build()
+                                                p.addMediaItem(queuedItem)
+                                            }
+                                            Unit
+                                        }
+                                    }
+                                },
+                                isTrackBlocked = playback.mediaId != null &&
+                                    playback.mediaId in blockedTracks,
+                                isTasteExcluded = playback.mediaId != null &&
+                                    playback.mediaId in excludedTaste,
+                                onToggleBlockedTrack = playback.mediaId?.let { uri ->
+                                    {
+                                        val nowBlocked = preferences.toggleBlockedTrack(uri)
+                                        if (nowBlocked) {
+                                            player?.let { p ->
+                                                // Strip upcoming copies of this blocked track from the queue.
+                                                val currentIdx = p.currentMediaItemIndex
+                                                for (idx in p.mediaItemCount - 1 downTo currentIdx + 1) {
+                                                    if (p.getMediaItemAt(idx).mediaId == uri) {
+                                                        p.removeMediaItem(idx)
+                                                    }
+                                                }
+                                                if (p.hasNextMediaItem()) {
+                                                    p.seekToNextMediaItem()
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                onToggleExcludedTaste = playback.mediaId?.let { uri ->
+                                    {
+                                        preferences.toggleExcludedTaste(uri)
+                                        Unit
+                                    }
+                                },
                             )
                           }
                           }
@@ -5371,11 +5455,13 @@ private fun savedPlaybackSeed(context: android.content.Context): PlaybackState? 
 private fun BarSearchField(
     query: String,
     onQuery: (String) -> Unit,
+    onSubmit: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     /** The bar's own white, carrying the colour of the page behind it. */
     ink: Color = Ink,
 ) {
     val focus = remember { FocusRequester() }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
     // Its own copy of the words, kept in step with the query from outside,
@@ -5406,6 +5492,15 @@ private fun BarSearchField(
             singleLine = true,
             textStyle = textStyle,
             cursorBrush = androidx.compose.ui.graphics.SolidColor(textColor),
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                imeAction = androidx.compose.ui.text.input.ImeAction.Search,
+            ),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                onSearch = {
+                    onSubmit(field.value.text)
+                    keyboard?.hide()
+                },
+            ),
             modifier = Modifier
                 .weight(1f)
                 .padding(start = 8.dp)
@@ -5551,7 +5646,11 @@ private fun BackdropLight(palette: androidx.compose.runtime.State<List<Color>>, 
 /** [SquareTheme] in the song's accent, read here so that its caller is not composed again for it. */
 @Composable
 private fun AccentTheme(accent: androidx.compose.runtime.State<Color?>, content: @Composable () -> Unit) {
-    SquareTheme(seed = accent.value, content = content)
+    androidx.compose.runtime.CompositionLocalProvider(
+        dev.lelonio.square.ui.components.LocalPlayingArtTint provides accent,
+    ) {
+        SquareTheme(seed = accent.value, content = content)
+    }
 }
 
 /** The most the accent waits for the catalogue's picture; see [rememberSettledAccent]. */

@@ -70,6 +70,7 @@ internal fun HomeLogoSettingsSection(
             PreferencesStore.HomeLogoTapAction.TOGGLE_OFFLINE to R.string.home_logo_action_offline,
             PreferencesStore.HomeLogoTapAction.SWITCH_SOURCE to R.string.home_logo_action_backend,
             PreferencesStore.HomeLogoTapAction.SLEEP_TIMER_30 to R.string.home_logo_action_sleep,
+            PreferencesStore.HomeLogoTapAction.RESTART_APP to R.string.home_logo_action_restart,
         )
     }
 

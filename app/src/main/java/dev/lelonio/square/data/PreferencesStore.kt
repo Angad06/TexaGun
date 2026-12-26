@@ -267,7 +267,7 @@ class PreferencesStore(context: Context) {
     /** Placement preset for the control buttons on Liquid Glass player widgets. */
     enum class WidgetButtonPlacement { ROW, SPLIT, RIGHT_CLUSTER }
 
-    /** Action triggered when the user taps the HexaGun logo on Home 6 times quickly. */
+    /** Action triggered when the user taps the round HexaGun logo icon on Home. */
     enum class HomeLogoTapAction {
         OFF,
         REFRESH,
@@ -279,6 +279,7 @@ class PreferencesStore(context: Context) {
         TOGGLE_OFFLINE,
         SWITCH_SOURCE,
         SLEEP_TIMER_30,
+        RESTART_APP,
     }
 
     private val _widgetTintOpacity = MutableStateFlow(prefs.getFloat(KEY_WIDGET_TINT_OPACITY, 0.22f))
@@ -519,6 +520,52 @@ class PreferencesStore(context: Context) {
     }
 
     fun resetHomeSectionOrder() = setHomeSectionOrder(HomeSection.DEFAULT_ORDER)
+
+    private val _blockedTrackUris = MutableStateFlow(
+        prefs.getStringSet(KEY_BLOCKED_TRACKS, emptySet()).orEmpty().toSet(),
+    )
+    val blockedTrackUris: StateFlow<Set<String>> = _blockedTrackUris.asStateFlow()
+
+    fun isTrackBlocked(uri: String?): Boolean = uri != null && uri in _blockedTrackUris.value
+
+    /** Adds or removes a track from the "Don't show this song again" blocklist; returns true if now blocked. */
+    fun toggleBlockedTrack(uri: String): Boolean {
+        val next = _blockedTrackUris.value.toMutableSet()
+        val added = if (uri in next) {
+            next.remove(uri)
+            false
+        } else {
+            next.add(uri)
+            true
+        }
+        val frozen = next.toSet()
+        _blockedTrackUris.value = frozen
+        prefs.edit().putStringSet(KEY_BLOCKED_TRACKS, frozen).apply()
+        return added
+    }
+
+    private val _excludedTasteUris = MutableStateFlow(
+        prefs.getStringSet(KEY_EXCLUDED_TASTE_TRACKS, emptySet()).orEmpty().toSet(),
+    )
+    val excludedTasteUris: StateFlow<Set<String>> = _excludedTasteUris.asStateFlow()
+
+    fun isTasteExcluded(uri: String?): Boolean = uri != null && uri in _excludedTasteUris.value
+
+    /** Adds or removes a track from the taste profile exclusion list; returns true if now excluded. */
+    fun toggleExcludedTaste(uri: String): Boolean {
+        val next = _excludedTasteUris.value.toMutableSet()
+        val added = if (uri in next) {
+            next.remove(uri)
+            false
+        } else {
+            next.add(uri)
+            true
+        }
+        val frozen = next.toSet()
+        _excludedTasteUris.value = frozen
+        prefs.edit().putStringSet(KEY_EXCLUDED_TASTE_TRACKS, frozen).apply()
+        return added
+    }
 
     /** How YouTube Music's sound is chosen; see [youtubeQuality]. */
     enum class YouTubeQuality { AUTO, HIGH, LOW }
@@ -917,6 +964,8 @@ class PreferencesStore(context: Context) {
         const val KEY_HOME_LOGO_PLAYLIST_URI = "home_logo_tap6_playlist_uri"
         const val KEY_HOME_LOGO_PLAYLIST_NAME = "home_logo_tap6_playlist_name"
         const val KEY_HOME_SECTION_ORDER = "home_section_order"
+        const val KEY_BLOCKED_TRACKS = "blocked_track_uris"
+        const val KEY_EXCLUDED_TASTE_TRACKS = "excluded_taste_track_uris"
         const val KEY_PURE_BLACK = "pure_black"
         const val KEY_SERIF_ARTIST_NAMES = "serif_artist_names"
         const val KEY_LYRICS_FOLDER = "lyrics_folder"

@@ -106,6 +106,7 @@ import com.adamglin.phosphoricons.regular.Package
 import com.adamglin.phosphoricons.regular.FilmStrip
 import com.adamglin.phosphoricons.regular.Repeat
 import com.adamglin.phosphoricons.regular.Scissors
+import com.adamglin.phosphoricons.regular.ShareNetwork
 import com.adamglin.phosphoricons.regular.WifiHigh
 import com.adamglin.phosphoricons.regular.Heart
 import com.adamglin.phosphoricons.regular.AirplaneTilt
@@ -342,6 +343,7 @@ fun SettingsScreen(
             EqualizerPage(
                 contentPadding = contentPadding,
                 header = { heading(shown) },
+                backdrop = backdrop,
             )
         }
         return@body
@@ -1082,6 +1084,21 @@ fun SettingsScreen(
         if (shown == SettingsPage.About) item("update") {
             Section(null) {
                 UpdateRow(askToInstall)
+                RowDivider()
+                ActionRow(
+                    stringResource(R.string.about_share_releases),
+                    destructive = false,
+                    icon = PhosphorIcons.Regular.ShareNetwork,
+                ) {
+                    context.startActivity(
+                        android.content.Intent.createChooser(
+                            android.content.Intent(android.content.Intent.ACTION_SEND)
+                                .setType("text/plain")
+                                .putExtra(android.content.Intent.EXTRA_TEXT, RELEASES_URL),
+                            null,
+                        ),
+                    )
+                }
             }
         }
 
@@ -1110,12 +1127,6 @@ fun SettingsScreen(
                     destructive = false,
                     icon = PhosphorIcons.Regular.TelegramLogo,
                 ) { uriHandler.openUri(TELEGRAM_URL) }
-                RowDivider()
-                ActionRow(
-                    stringResource(R.string.telegram_community),
-                    destructive = false,
-                    icon = PhosphorIcons.Regular.TelegramLogo,
-                ) { uriHandler.openUri(TELEGRAM_COMMUNITY_URL) }
                 RowDivider()
                 ActionRow(
                     stringResource(R.string.help_instagram, INSTAGRAM_USERNAME),
@@ -2974,3 +2985,4 @@ private const val TELEGRAM_COMMUNITY_URL = "https://t.me/+SAOhZ4HTFpMwNDJk"
 private const val INSTAGRAM_USERNAME = "angravated"
 private const val INSTAGRAM_URL = "https://www.instagram.com/angravated"
 private const val NEW_ISSUE_URL = "https://github.com/lullakhau/HexaGun/issues/new/choose"
+private const val RELEASES_URL = "https://github.com/Angad06/TexaGun/releases"
