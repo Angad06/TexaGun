@@ -1982,51 +1982,60 @@ fun PlayerScreen(
                             .collectAsStateWithLifecycle()
                         val fromDownload by dev.lelonio.square.playback.StreamQuality.downloaded
                             .collectAsStateWithLifecycle()
-                        // Icon-only Liquid Glass "Switch to video / audio" button on the left so OGG stays clean and centered.
-                        androidx.compose.animation.AnimatedVisibility(
-                            visible = canSwitchVideo && !panelOpen && !sideways,
-                            enter = fadeIn(tween(260)) + scaleIn(tween(260), initialScale = 0.9f),
-                            exit = fadeOut(tween(180)) + scaleOut(tween(180), targetScale = 0.92f),
-                            modifier = Modifier.align(Alignment.CenterStart),
+                        // Centered Row: when Switch to video is available, both pills sit side by side;
+                        // when unavailable, the OGG / FLAC quality pill centers automatically.
+                        Row(
+                            modifier = Modifier.align(Alignment.Center),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            RoundGlassButton(
-                                backdrop = upperBackdrop,
-                                size = 40.dp,
-                                onClick = switchVideoAction,
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = canSwitchVideo && !panelOpen && !sideways,
+                                enter = fadeIn(tween(260)) + scaleIn(tween(260), initialScale = 0.9f),
+                                exit = fadeOut(tween(180)) + scaleOut(tween(180), targetScale = 0.92f),
                             ) {
-                                Icon(
-                                    if (isWatchingVideo) PhosphorIcons.Regular.MusicNotes
-                                    else PhosphorIcons.Regular.MonitorPlay,
-                                    contentDescription = stringResource(
-                                        if (isWatchingVideo) R.string.switch_to_audio
-                                        else R.string.switch_to_video,
-                                    ),
-                                    tint = panelTint(isWatchingVideo),
-                                    modifier = Modifier.size(18.dp),
+                                LiquidButton(
+                                    onClick = switchVideoAction,
+                                    backdrop = upperBackdrop,
+                                    contentHeight = 40.dp,
+                                    contentPadding = 16.dp,
+                                ) {
+                                    Icon(
+                                        if (isWatchingVideo) PhosphorIcons.Regular.MusicNotes
+                                        else PhosphorIcons.Regular.MonitorPlay,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Text(
+                                        stringResource(
+                                            if (isWatchingVideo) R.string.switch_to_audio
+                                            else R.string.switch_to_video,
+                                        ),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = streamLabel != null && !panelOpen && !sideways,
+                                enter = fadeIn(tween(260)) + scaleIn(tween(260), initialScale = 0.9f),
+                                exit = fadeOut(tween(180)) + scaleOut(tween(180), targetScale = 0.92f),
+                            ) {
+                                dev.lelonio.square.ui.components.GlassPullDownButton(
+                                    icon = if (fromDownload) PhosphorIcons.Bold.ArrowCircleDown else PhosphorIcons.Bold.Waveform,
+                                    label = streamLabel.orEmpty(),
+                                    semanticLabel = stringResource(R.string.stream_quality) + ": " + streamLabel.orEmpty() +
+                                        if (fromDownload) ", " + stringResource(R.string.stream_downloaded) else "",
+                                    onOpen = { qualityOpen = true },
+                                    onAnchor = { qualityAnchor = it },
+                                    backdrop = upperBackdrop,
+                                    trigger = qualityTrigger,
+                                    buttonSize = 40.dp,
+                                    labelStyle = MaterialTheme.typography.labelLarge,
+                                    iconSize = 18.dp,
+                                    ink = LocalContentColor.current,
                                 )
                             }
-                        }
-                        // Restored original OGG / FLAC audio quality pill size and styling, centered.
-                        androidx.compose.animation.AnimatedVisibility(
-                            visible = streamLabel != null && !panelOpen && !sideways,
-                            enter = fadeIn(tween(260)) + scaleIn(tween(260), initialScale = 0.9f),
-                            exit = fadeOut(tween(180)) + scaleOut(tween(180), targetScale = 0.92f),
-                            modifier = Modifier.align(Alignment.Center),
-                        ) {
-                            dev.lelonio.square.ui.components.GlassPullDownButton(
-                                icon = if (fromDownload) PhosphorIcons.Bold.ArrowCircleDown else PhosphorIcons.Bold.Waveform,
-                                label = streamLabel.orEmpty(),
-                                semanticLabel = stringResource(R.string.stream_quality) + ": " + streamLabel.orEmpty() +
-                                    if (fromDownload) ", " + stringResource(R.string.stream_downloaded) else "",
-                                onOpen = { qualityOpen = true },
-                                onAnchor = { qualityAnchor = it },
-                                backdrop = upperBackdrop,
-                                trigger = qualityTrigger,
-                                buttonSize = 40.dp,
-                                labelStyle = MaterialTheme.typography.labelLarge,
-                                iconSize = 18.dp,
-                                ink = LocalContentColor.current,
-                            )
                         }
                         // Episode speed button, right-aligned so it never shifts the center pill.
                         androidx.compose.animation.AnimatedVisibility(
