@@ -284,40 +284,92 @@ fun Modifier.softShadow(
 )
 
 /**
- * Editorial rather than utilitarian: a large, tightly tracked display face
- * against small wide-tracked labels. The contrast between the two is what makes
- * a screen read as designed instead of as a list of controls.
+ * Tracking curve from Fluidify / Fluid Engine (interpolated from Apple's SF Pro table).
  */
-private fun spotTypography(family: FontFamily, tracking: Float) = Typography(
-    displayLarge = TextStyle(
-        fontFamily = family,
-        fontSize = 34.sp,
-        lineHeight = 38.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = (-1.2 * tracking).sp,
-    ),
-    headlineLarge = TextStyle(
-        fontFamily = family,
-        fontSize = 27.sp,
-        lineHeight = 31.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = (-0.8 * tracking).sp,
-    ),
-    titleLarge = TextStyle(fontFamily = family, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3 * tracking).sp),
-    titleMedium = TextStyle(fontFamily = family, fontSize = 15.5.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.1 * tracking).sp),
-    bodyMedium = TextStyle(fontFamily = family, fontSize = 13.5.sp, fontWeight = FontWeight.Normal),
-    bodySmall = TextStyle(fontFamily = family, fontSize = 12.sp, fontWeight = FontWeight.Normal),
-    labelLarge = TextStyle(fontFamily = family, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp),
+private fun fluidTracking(sizeSp: Float, factor: Float): androidx.compose.ui.unit.TextUnit {
+    val anchors = listOf(
+        11f to 0.30f,
+        13f to 0.00f,
+        15f to -0.15f,
+        17f to -0.25f,
+        20f to -0.35f,
+        24f to -0.45f,
+        28f to -0.55f,
+        34f to -0.70f,
+        40f to -0.85f,
+    )
+    val base = when {
+        sizeSp <= anchors.first().first -> anchors.first().second
+        sizeSp >= anchors.last().first -> anchors.last().second
+        else -> {
+            var out = 0f
+            for (i in 0 until anchors.lastIndex) {
+                val (lowSize, lowTrack) = anchors[i]
+                val (highSize, highTrack) = anchors[i + 1]
+                if (sizeSp in lowSize..highSize) {
+                    val t = (sizeSp - lowSize) / (highSize - lowSize)
+                    out = lowTrack + (highTrack - lowTrack) * t
+                    break
+                }
+            }
+            out
+        }
+    }
+    return (base * factor).sp
+}
+
+private val FluidLineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+    alignment = androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,
+    trim = androidx.compose.ui.text.style.LineHeightStyle.Trim.None,
 )
 
-private val SpotTypography = spotTypography(Inter, tracking = 1f)
+@Suppress("DEPRECATION")
+private fun fluidStyle(
+    textFamily: FontFamily,
+    displayFamily: FontFamily,
+    sizeSp: Float,
+    lineHeightSp: Float,
+    weight: FontWeight,
+    trackingFactor: Float,
+    letterSpacing: androidx.compose.ui.unit.TextUnit = fluidTracking(sizeSp, trackingFactor),
+): TextStyle = TextStyle(
+    fontFamily = if (sizeSp >= 20f) displayFamily else textFamily,
+    fontSize = sizeSp.sp,
+    lineHeight = lineHeightSp.sp,
+    fontWeight = weight,
+    letterSpacing = letterSpacing,
+    lineHeightStyle = FluidLineHeightStyle,
+    platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+)
 
 /**
- * The same scale in the phone's own face. Tracked half as tight: the negative
- * spacing was set for Inter's shapes, and on a wider system face it crowded
- * the letters of a large title together.
+ * Fluidify / Fluid Engine iOS-calibrated type scale mapped onto Material 3 slots.
  */
-private val SystemTypography = spotTypography(FontFamily.Default, tracking = 0.5f)
+private fun spotTypography(
+    textFamily: FontFamily,
+    displayFamily: FontFamily,
+    tracking: Float,
+) = Typography(
+    displayLarge = fluidStyle(textFamily, displayFamily, 34f, 41f, FontWeight.Bold, tracking),
+    displayMedium = fluidStyle(textFamily, displayFamily, 34f, 41f, FontWeight.Bold, tracking),
+    displaySmall = fluidStyle(textFamily, displayFamily, 30f, 36f, FontWeight.Bold, tracking),
+    headlineLarge = fluidStyle(textFamily, displayFamily, 28f, 34f, FontWeight.Bold, tracking),
+    headlineMedium = fluidStyle(textFamily, displayFamily, 26f, 32f, FontWeight.Bold, tracking),
+    headlineSmall = fluidStyle(textFamily, displayFamily, 22f, 28f, FontWeight.Bold, tracking),
+    titleLarge = fluidStyle(textFamily, displayFamily, 20f, 25f, FontWeight.SemiBold, tracking),
+    titleMedium = fluidStyle(textFamily, displayFamily, 17f, 22f, FontWeight.SemiBold, tracking),
+    titleSmall = fluidStyle(textFamily, displayFamily, 15f, 20f, FontWeight.SemiBold, tracking),
+    bodyLarge = fluidStyle(textFamily, displayFamily, 17f, 23f, FontWeight.Normal, tracking),
+    bodyMedium = fluidStyle(textFamily, displayFamily, 15f, 21f, FontWeight.Normal, tracking),
+    bodySmall = fluidStyle(textFamily, displayFamily, 13f, 18f, FontWeight.Normal, tracking),
+    labelLarge = fluidStyle(textFamily, displayFamily, 15f, 20f, FontWeight.SemiBold, tracking),
+    labelMedium = fluidStyle(textFamily, displayFamily, 13f, 17f, FontWeight.Medium, tracking),
+    labelSmall = fluidStyle(textFamily, displayFamily, 11f, 14f, FontWeight.SemiBold, tracking, letterSpacing = 0.5.sp),
+)
+
+private val SpotTypography = spotTypography(Inter, InterDisplay, tracking = 1f)
+
+private val SystemTypography = spotTypography(FontFamily.Default, FontFamily.Default, tracking = 0.5f)
 
 /**
  * The listener's light or dark, over the phone's; see PreferencesStore.themeMode.

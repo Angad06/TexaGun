@@ -1,5 +1,14 @@
 package dev.lelonio.square.ui.player
 
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Favorite
+import dev.antigravity.fluidengine.ui.fluid.icons.KeyboardArrowDown
+import dev.antigravity.fluidengine.ui.fluid.icons.Computer
+import dev.antigravity.fluidengine.ui.fluid.icons.Shuffle
+import dev.antigravity.fluidengine.ui.fluid.icons.Replay
+import dev.antigravity.fluidengine.ui.fluid.icons.Pause
+import dev.antigravity.fluidengine.ui.fluid.icons.PlayArrow
+import dev.antigravity.fluidengine.ui.fluid.icons.SkipNext
 import dev.lelonio.square.ui.components.GlassChoiceMenu
 import dev.lelonio.square.ui.components.copyFrame
 import androidx.compose.animation.AnimatedContent
@@ -2205,10 +2214,10 @@ fun PlayerScreen(
                                     val hearts = onToggleLike != null
                                     Icon(
                                         when {
-                                            hearts && inLikedSongs -> PhosphorIcons.Fill.Heart
+                                            hearts && inLikedSongs -> FluidIcons.Filled.Favorite
                                             alreadySaved -> PhosphorIcons.Regular.Check
                                             !hearts -> PhosphorIcons.Regular.Plus
-                                            else -> PhosphorIcons.Regular.Heart
+                                            else -> FluidIcons.Favorite
                                         },
                                         contentDescription = stringResource(
                                             when {
@@ -2798,7 +2807,7 @@ private fun TopBar(
     ) {
         dev.lelonio.square.ui.glass.KeepGlass {
             GlassButton(backdrop, onClick = onCollapse) {
-                Icon(PhosphorIcons.Regular.CaretDown, contentDescription = stringResource(R.string.close))
+                Icon(FluidIcons.KeyboardArrowDown, contentDescription = stringResource(R.string.close))
             }
         }
         // Names whatever the middle of the screen is currently showing, so the
@@ -2849,7 +2858,7 @@ private fun TopBar(
                         JamAvatars(inJam.members, size = 22.dp, max = 2)
                     }
                 } else Icon(
-                    PhosphorIcons.Regular.Devices,
+                    FluidIcons.Computer,
                     contentDescription = stringResource(R.string.devices),
                     tint = when {
                         onAnotherDevice -> ConnectedInk
@@ -3139,7 +3148,7 @@ internal fun Controls(
             val togglesOn = toggles > 0.5f
             Box(Modifier.graphicsLayer { alpha = toggles }) {
                 ToggleIcon(
-                    icon = PhosphorIcons.Regular.Shuffle,
+                    icon = FluidIcons.Shuffle,
                     description = stringResource(if (state.smartShuffle) R.string.smart_shuffle else R.string.shuffle_play),
                     active = state.shuffleEnabled,
                     smart = state.smartShuffle,
@@ -3203,7 +3212,7 @@ internal fun Controls(
                         label = "playPause",
                     ) { playing ->
                         Icon(
-                            imageVector = if (playing) PhosphorIcons.Fill.Pause else PhosphorIcons.Fill.Play,
+                            imageVector = if (playing) FluidIcons.Filled.Pause else FluidIcons.Filled.PlayArrow,
                             contentDescription = stringResource(if (playing) R.string.pause else R.string.play),
                             modifier = Modifier.size(34.dp),
                         )
@@ -3219,7 +3228,7 @@ internal fun Controls(
                 onClick = onNext,
             ) {
                 Icon(
-                    PhosphorIcons.Fill.SkipForward,
+                    FluidIcons.Filled.SkipNext,
                     contentDescription = stringResource(R.string.next),
                     modifier = Modifier.size(30.dp),
                 )
@@ -4060,7 +4069,7 @@ private fun SongCard(
                 // reading sideways was the one place they could not be reached
                 // without leaving the lyrics (#285).
                 CardToggle(
-                    PhosphorIcons.Regular.Shuffle,
+                    FluidIcons.Shuffle,
                     stringResource(if (state.smartShuffle) R.string.smart_shuffle else R.string.shuffle_play),
                     state.shuffleEnabled,
                     36.dp * k,
@@ -4068,13 +4077,13 @@ private fun SongCard(
                 )
                 CardButton(PhosphorIcons.Fill.SkipBack, stringResource(R.string.previous), 40.dp * k, state.hasPrevious || state.hasItem, onPrevious)
                 CardButton(
-                    if (state.wantsPlay) PhosphorIcons.Fill.Pause else PhosphorIcons.Fill.Play,
+                    if (state.wantsPlay) FluidIcons.Filled.Pause else FluidIcons.Filled.PlayArrow,
                     stringResource(if (state.wantsPlay) R.string.pause else R.string.play),
                     52.dp * k,
                     true,
                     onTogglePlay,
                 )
-                CardButton(PhosphorIcons.Fill.SkipForward, stringResource(R.string.next), 40.dp * k, state.hasNext, onNext)
+                CardButton(FluidIcons.Filled.SkipNext, stringResource(R.string.next), 40.dp * k, state.hasNext, onNext)
                 CardToggle(
                     if (state.repeatMode == Player.REPEAT_MODE_ONE) PhosphorIcons.Regular.RepeatOnce else PhosphorIcons.Regular.Repeat,
                     stringResource(R.string.repeat),

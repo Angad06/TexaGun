@@ -379,7 +379,7 @@ object SoloistEngine {
     }
 
     /** The listener's choice, kept from the moment it is made, the setup half done or not. */
-    fun isWanted(context: Context): Boolean = prefs(context).getBoolean("enabled", false)
+    fun isWanted(context: Context): Boolean = prefs(context).getBoolean("enabled", true)
 
     /** A key and the binary: all Soloist needs to start. */
     fun canStart(context: Context): Boolean =

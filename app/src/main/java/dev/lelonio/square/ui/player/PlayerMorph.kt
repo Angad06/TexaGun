@@ -108,10 +108,26 @@ import kotlinx.coroutines.flow.collectLatest
  * over before it could be followed.
  */
 object PlayerMotion : FloatAnimationSpec {
-    private val open = FloatTweenSpec(OPEN_MS, 0, CubicBezierEasing(0.6f, 0f, 0.1f, 1f))
-    private val carryOn = FloatSpringSpec(Spring.DampingRatioNoBouncy, 300f, 0.0005f)
-    private val shut = FloatSpringSpec(0.76f, 300f, 0.0005f)
-    private val shutFromOpen = FloatSpringSpec(0.76f, 150f, 0.0005f)
+    private val open = FloatSpringSpec(
+        dev.lelonio.square.ui.theme.FluidMotion.DampingStandard,
+        dev.lelonio.square.ui.theme.FluidMotion.ResponseSmooth,
+        0.0005f,
+    )
+    private val carryOn = FloatSpringSpec(
+        dev.lelonio.square.ui.theme.FluidMotion.DampingChrome,
+        dev.lelonio.square.ui.theme.FluidMotion.ResponseStandard,
+        0.0005f,
+    )
+    private val shut = FloatSpringSpec(
+        dev.lelonio.square.ui.theme.FluidMotion.DampingChrome,
+        dev.lelonio.square.ui.theme.FluidMotion.ResponseSnappy,
+        0.0005f,
+    )
+    private val shutFromOpen = FloatSpringSpec(
+        dev.lelonio.square.ui.theme.FluidMotion.DampingStandard,
+        dev.lelonio.square.ui.theme.FluidMotion.ResponseStandard,
+        0.0005f,
+    )
 
     private fun pick(from: Float, to: Float, velocity: Float): FloatAnimationSpec = when {
         to < from -> if (velocity == 0f && from > 1f - FROM_REST) shutFromOpen else shut

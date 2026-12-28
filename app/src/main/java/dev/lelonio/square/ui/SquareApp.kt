@@ -1,5 +1,12 @@
 package dev.lelonio.square.ui
 
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Home
+import dev.antigravity.fluidengine.ui.fluid.icons.GridView
+import dev.antigravity.fluidengine.ui.fluid.icons.GraphicEq
+import dev.antigravity.fluidengine.ui.fluid.icons.MusicNote
+import dev.antigravity.fluidengine.ui.fluid.icons.Search
+import dev.lelonio.square.ui.theme.FluidMotion
 import dev.lelonio.square.ui.components.TravelEasing
 import dev.lelonio.square.ui.components.LocalTabShared
 import dev.lelonio.square.ui.components.TabMotion
@@ -545,8 +552,8 @@ private fun NavHostController.closeSettings() {
 /** The page of a playlist or an artist, left by a tab: it goes up and fades. */
 private fun detailExit(): androidx.compose.animation.ExitTransition =
     androidx.compose.animation.slideOutVertically(
-        tween(260, easing = TravelEasing),
-    ) { -it / 24 } + androidx.compose.animation.fadeOut(tween(200))
+        FluidMotion.snappy(),
+    ) { -it / 24 } + androidx.compose.animation.fadeOut(FluidMotion.instant())
 
 /*
  * A tab change has to survive being interrupted, because the bar invites it:
@@ -579,9 +586,9 @@ private fun tabEnter(step: Int, pop: Boolean = false): androidx.compose.animatio
     // Off, the change is the one the app had before: the page slides in a short
     // way as the old one is nearly gone.
     return androidx.compose.animation.slideInHorizontally(
-        tween(260, delayMillis = TAB_SETTLE_MS, easing = androidx.compose.animation.core.EaseOutCubic),
+        FluidMotion.standard(),
     ) { it * step / 16 } +
-        androidx.compose.animation.fadeIn(tween(180, delayMillis = TAB_SETTLE_MS + TAB_EXIT_MS / 2))
+        androidx.compose.animation.fadeIn(FluidMotion.snappy())
 }
 
 private fun tabExit(pop: Boolean = false): androidx.compose.animation.ExitTransition {
@@ -591,7 +598,7 @@ private fun tabExit(pop: Boolean = false): androidx.compose.animation.ExitTransi
     if (TabMotion.pieces && step != 0) {
         return androidx.compose.animation.fadeOut(tween(1, delayMillis = dev.lelonio.square.ui.components.LEAVE_KEEP_MS))
     }
-    return androidx.compose.animation.fadeOut(tween(TAB_EXIT_MS, delayMillis = TAB_SETTLE_MS))
+    return androidx.compose.animation.fadeOut(FluidMotion.instant())
 }
 
 /**
@@ -3491,7 +3498,7 @@ fun SquareApp(
                             ) {
                                 BarTab(
                                     R.string.home,
-                                    PhosphorIcons.Fill.House,
+                                    FluidIcons.Filled.Home,
                                     activeTab == Routes.HOME,
                                     tabAccent,
                                     barInk,
@@ -3501,7 +3508,7 @@ fun SquareApp(
                                 }
                                 BarTab(
                                     R.string.tab_new,
-                                    PhosphorIcons.Fill.SquaresFour,
+                                    FluidIcons.Filled.GridView,
                                     activeTab == Routes.NEW,
                                     tabAccent,
                                     barInk,
@@ -3511,7 +3518,7 @@ fun SquareApp(
                                 }
                                 BarTab(
                                     R.string.tab_radio,
-                                    PhosphorIcons.Fill.Broadcast,
+                                    FluidIcons.Filled.GraphicEq,
                                     activeTab == Routes.RADIO,
                                     tabAccent,
                                     barInk,
@@ -3521,7 +3528,7 @@ fun SquareApp(
                                 }
                                 BarTab(
                                     R.string.library,
-                                    PhosphorIcons.Fill.MusicNotes,
+                                    FluidIcons.MusicNote,
                                     activeTab == Routes.LIBRARY,
                                     tabAccent,
                                     barInk,
@@ -3535,7 +3542,7 @@ fun SquareApp(
                                     // magnifier reads as a blob at this size,
                                     // and it is the one glyph here whose shape
                                     // is the whole of its meaning.
-                                    PhosphorIcons.Bold.MagnifyingGlass,
+                                    FluidIcons.Search,
                                     activeTab == Routes.SEARCH,
                                     tabAccent,
                                     barInk,
@@ -3612,7 +3619,7 @@ fun SquareApp(
                             },
                             icon = {
                                 Icon(
-                                    PhosphorIcons.Fill.House,
+                                    FluidIcons.Filled.Home,
                                     contentDescription = stringResource(R.string.home),
                                     tint = if (activeTab == Routes.HOME) tabAccent else barInk,
                                     modifier = Modifier.size(TabIcon),
@@ -3645,7 +3652,7 @@ fun SquareApp(
                             },
                             icon = {
                                 Icon(
-                                    PhosphorIcons.Fill.SquaresFour,
+                                    FluidIcons.Filled.GridView,
                                     contentDescription = stringResource(R.string.tab_new),
                                     tint = if (activeTab == Routes.NEW) tabAccent else barInk,
                                     modifier = Modifier.size(TabIcon),
@@ -3678,7 +3685,7 @@ fun SquareApp(
                             },
                             icon = {
                                 Icon(
-                                    PhosphorIcons.Fill.Broadcast,
+                                    FluidIcons.Filled.GraphicEq,
                                     contentDescription = stringResource(R.string.tab_radio),
                                     tint = if (activeTab == Routes.RADIO) tabAccent else barInk,
                                     modifier = Modifier.size(TabIcon),
@@ -3711,7 +3718,7 @@ fun SquareApp(
                             },
                             icon = {
                                 Icon(
-                                    PhosphorIcons.Fill.MusicNotes,
+                                    FluidIcons.MusicNote,
                                     contentDescription = stringResource(R.string.library),
                                     tint = if (activeTab == Routes.LIBRARY) tabAccent else barInk,
                                     modifier = Modifier.size(TabIcon),
@@ -3752,7 +3759,7 @@ fun SquareApp(
                                     // reads as a blob at this size, and it is the
                                     // one glyph here whose shape is the whole of
                                     // its meaning.
-                                    PhosphorIcons.Bold.MagnifyingGlass,
+                                    FluidIcons.Search,
                                     contentDescription = stringResource(R.string.search),
                                     tint = if (activeTab == Routes.SEARCH) tabAccent else barInk,
                                     modifier = Modifier.size(TabIcon),
@@ -3785,7 +3792,7 @@ fun SquareApp(
                                 key = SEARCH_CIRCLE,
                                 icon = {
                                     Icon(
-                                        PhosphorIcons.Bold.MagnifyingGlass,
+                                        FluidIcons.Search,
                                         contentDescription = stringResource(R.string.search),
                                         tint = barInk,
                                         modifier = Modifier.size(TabIcon),
@@ -4759,7 +4766,7 @@ fun SquareApp(
                                 viewModel.toggleTrackDownload(menu.track)
                             }
                         }
-                        if (viewModel.hasRadio(menu.track.uri)) TrackSheetAction(stringResource(R.string.radio), PhosphorIcons.Regular.Broadcast) {
+                        if (viewModel.hasRadio(menu.track.uri)) TrackSheetAction(stringResource(R.string.radio), FluidIcons.GraphicEq) {
                             val track = menu.track
                             trackMenu = null
                             scope.launch {
@@ -5084,8 +5091,8 @@ private fun BottomBar(
         ) {
             BottomItem(
                 stringResource(R.string.home),
-                PhosphorIcons.Fill.House,
-                PhosphorIcons.Bold.House,
+                FluidIcons.Filled.Home,
+                FluidIcons.Home,
                 // Nothing is lit while the page on screen is not one of these
                 // two: search is a destination of its own, and leaving Home
                 // filled behind it said the app was somewhere it was not.
@@ -5095,20 +5102,20 @@ private fun BottomBar(
             }
             BottomItem(
                 stringResource(R.string.tab_new),
-                PhosphorIcons.Fill.SquaresFour,
-                PhosphorIcons.Bold.SquaresFour,
+                FluidIcons.Filled.GridView,
+                FluidIcons.GridView,
                 routeIndex >= 0 && selected == 1,
             ) { onSelect(Routes.NEW) }
             BottomItem(
                 stringResource(R.string.tab_radio),
-                PhosphorIcons.Fill.Broadcast,
-                PhosphorIcons.Bold.Broadcast,
+                FluidIcons.Filled.GraphicEq,
+                FluidIcons.GraphicEq,
                 routeIndex >= 0 && selected == 2,
             ) { onSelect(Routes.RADIO) }
             BottomItem(
                 stringResource(R.string.library),
-                PhosphorIcons.Fill.MusicNotes,
-                PhosphorIcons.Bold.MusicNotes,
+                FluidIcons.MusicNote,
+                FluidIcons.MusicNote,
                 routeIndex >= 0 && selected == 3,
             ) { onSelect(Routes.LIBRARY) }
             }
@@ -5128,7 +5135,7 @@ private fun BottomBar(
             // reads as clearer glass than the bar it sits next to.
         ) {
             Icon(
-                imageVector = if (searching) PhosphorIcons.Fill.MagnifyingGlass else PhosphorIcons.Bold.MagnifyingGlass,
+                imageVector = if (searching) FluidIcons.Search else FluidIcons.Search,
                 contentDescription = stringResource(R.string.search),
                 tint = Ink,
                 modifier = Modifier.size(24.dp),
@@ -5481,7 +5488,7 @@ private fun BarSearchField(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            PhosphorIcons.Regular.MagnifyingGlass,
+            FluidIcons.Search,
             contentDescription = null,
             tint = iconColor,
             modifier = Modifier.size(20.dp),

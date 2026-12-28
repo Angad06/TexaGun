@@ -2,6 +2,15 @@
 
 package dev.lelonio.square.ui.settings
 
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Person
+import dev.antigravity.fluidengine.ui.fluid.icons.GraphicEq
+import dev.antigravity.fluidengine.ui.fluid.icons.Tune
+import dev.antigravity.fluidengine.ui.fluid.icons.AutoAwesome
+import dev.antigravity.fluidengine.ui.fluid.icons.Download
+import dev.antigravity.fluidengine.ui.fluid.icons.Settings
+import dev.antigravity.fluidengine.ui.fluid.icons.Info
+import dev.antigravity.fluidengine.ui.fluid.icons.ChevronRight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.layout.boundsInWindow
@@ -1254,18 +1263,18 @@ private enum class SettingsPage(
     val bounceX: Float,
     val bounceY: Float,
 ) {
-    Account(R.string.account, R.string.page_account_summary, PhosphorIcons.Regular.UserCircle, 0f, -1f),
-    Playback(R.string.page_playback, R.string.page_playback_summary, PhosphorIcons.Regular.Waveform, -1f, -1f),
+    Account(R.string.account, R.string.page_account_summary, FluidIcons.Person, 0f, -1f),
+    Playback(R.string.page_playback, R.string.page_playback_summary, FluidIcons.GraphicEq, -1f, -1f),
     // Its own page rather than a section of the app's: the preview has to stay
     // on screen while the numbers under it move, and a section inside a list
     // scrolls away. See GlassPage.
     // Its own page for the glass's reason: the curve is moved by hand, and
     // stays on screen while it is.
-    Equalizer(R.string.equalizer, R.string.page_equalizer_summary, PhosphorIcons.Regular.Equalizer, 1f, -1f),
-    Glass(R.string.glass, R.string.page_glass_summary, PhosphorIcons.Regular.Drop, -1f, 0.5f),
-    Downloads(R.string.page_downloads, R.string.page_downloads_summary, PhosphorIcons.Regular.DownloadSimple, 1f, 0.5f),
-    App(R.string.page_app, R.string.page_app_summary, PhosphorIcons.Regular.SlidersHorizontal, -1f, 1f),
-    About(R.string.about, R.string.page_about_summary, PhosphorIcons.Regular.Info, 1f, 1f),
+    Equalizer(R.string.equalizer, R.string.page_equalizer_summary, FluidIcons.Tune, 1f, -1f),
+    Glass(R.string.glass, R.string.page_glass_summary, FluidIcons.AutoAwesome, -1f, 0.5f),
+    Downloads(R.string.page_downloads, R.string.page_downloads_summary, FluidIcons.Download, 1f, 0.5f),
+    App(R.string.page_app, R.string.page_app_summary, FluidIcons.Settings, -1f, 1f),
+    About(R.string.about, R.string.page_about_summary, FluidIcons.Info, 1f, 1f),
 }
 
 /** A closing window this near its tile no longer shows as one. */
@@ -1384,7 +1393,7 @@ private fun SettingsIndex(
                 )
             }
             Icon(
-                PhosphorIcons.Regular.CaretRight,
+                FluidIcons.ChevronRight,
                 contentDescription = null,
                 tint = InkDim,
                 modifier = Modifier.arrives("chip").size(18.dp),
@@ -1605,7 +1614,7 @@ private fun PageRow(title: String, summary: String, onClick: () -> Unit) {
             )
         }
         Icon(
-            PhosphorIcons.Regular.CaretRight,
+            FluidIcons.ChevronRight,
             contentDescription = null,
             tint = InkDim,
             modifier = Modifier.size(18.dp),
@@ -1674,20 +1683,17 @@ private fun EngineSection() {
     val ready = soloist.savedKey.isNotEmpty() && soloist.installed && soloist.signedIn
 
     Section(stringResource(R.string.engine)) {
-        ChoiceRow(stringResource(R.string.engine_librespot), selected = !soloist.chosen) { soloist.choose(false) }
-        RowDivider()
-        ChoiceRow(stringResource(R.string.engine_soloist), selected = soloist.chosen) {
+        ChoiceRow(stringResource(R.string.engine_soloist), selected = true) {
             soloist.choose(true)
             if (!ready) guide = true
         }
         RowDivider()
         Text(
-            stringResource(R.string.engine_note),
+            stringResource(R.string.soloist_key_note),
             style = MaterialTheme.typography.bodySmall,
             color = InkDim,
             modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
         )
-        if (!soloist.chosen) return@Section
 
         // Given up on for now: said, with the way back.
         soloist.failed?.let { reason ->
@@ -1971,7 +1977,7 @@ private fun CrossfadeSection(backdrop: Backdrop) {
         // has heard enough.
         DownloadSwitch(
             label = stringResource(R.string.skip_fade),
-            icon = PhosphorIcons.Regular.Waveform,
+            icon = FluidIcons.GraphicEq,
             checked = skipFade,
             backdrop = backdrop,
             onChange = preferences::setSkipFade,
@@ -2643,12 +2649,12 @@ private fun Section(title: String?, content: @Composable () -> Unit) {
  * them belonged together; now it reads as a short list of what is on it.
  */
 private enum class Group(@StringRes val title: Int, @StringRes val summary: Int, val icon: ImageVector) {
-    SOUND(R.string.settings_group_sound, R.string.settings_group_sound_summary, PhosphorIcons.Regular.Waveform),
+    SOUND(R.string.settings_group_sound, R.string.settings_group_sound_summary, FluidIcons.GraphicEq),
     LISTENING(R.string.settings_group_listening, R.string.settings_group_listening_summary, PhosphorIcons.Regular.Playlist),
     LYRICS(R.string.settings_group_lyrics, R.string.settings_group_lyrics_summary, PhosphorIcons.Regular.MicrophoneStage),
     COVERS(R.string.settings_group_covers, R.string.settings_group_covers_summary, PhosphorIcons.Regular.FilmStrip),
     SETUP(R.string.settings_group_setup, R.string.settings_group_setup_summary, PhosphorIcons.Regular.Key),
-    DOWNLOADS(R.string.downloads, R.string.settings_group_downloads_summary, PhosphorIcons.Regular.DownloadSimple),
+    DOWNLOADS(R.string.downloads, R.string.settings_group_downloads_summary, FluidIcons.Download),
     CLEANUP(R.string.storage_cleanup, R.string.settings_group_cleanup_summary, PhosphorIcons.Regular.Broom),
     LANGUAGE(R.string.language, R.string.settings_group_language_summary, PhosphorIcons.Regular.Translate),
     APPEARANCE(R.string.settings_group_appearance, R.string.settings_group_appearance_summary, PhosphorIcons.Regular.Palette),
@@ -2657,7 +2663,7 @@ private enum class Group(@StringRes val title: Int, @StringRes val summary: Int,
     HOME_LOGO(R.string.settings_group_home_logo, R.string.settings_group_home_logo_summary, PhosphorIcons.Regular.Cursor),
     HOME_LAYOUT(R.string.settings_group_home_layout, R.string.settings_group_home_layout_summary, PhosphorIcons.Regular.ListBullets),
     SYSTEM(R.string.page_app_system, R.string.settings_group_system_summary, PhosphorIcons.Regular.GearSix),
-    ABOUT(R.string.about, R.string.settings_group_about_summary, PhosphorIcons.Regular.Info),
+    ABOUT(R.string.about, R.string.settings_group_about_summary, FluidIcons.Info),
     HELP(R.string.help_feedback, R.string.settings_group_help_summary, PhosphorIcons.Regular.Lifebuoy),
     PERMISSIONS(R.string.permissions_asked, R.string.settings_group_permissions_summary, PhosphorIcons.Regular.ShieldCheck),
 }

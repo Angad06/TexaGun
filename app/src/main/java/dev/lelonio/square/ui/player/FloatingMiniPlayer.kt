@@ -12,6 +12,12 @@
 
 package dev.lelonio.square.ui.player
 
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.AutoAwesome
+import dev.antigravity.fluidengine.ui.fluid.icons.Computer
+import dev.antigravity.fluidengine.ui.fluid.icons.SkipNext
+import dev.antigravity.fluidengine.ui.fluid.icons.Pause
+import dev.antigravity.fluidengine.ui.fluid.icons.PlayArrow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.border
 import androidx.compose.animation.core.Animatable
@@ -229,7 +235,7 @@ fun FloatingMiniPlayer(
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (state.smartRecommended) Icon(
-                        PhosphorIcons.Regular.Sparkle,
+                        FluidIcons.AutoAwesome,
                         contentDescription = null,
                         tint = contentColor,
                         modifier = Modifier.padding(end = 4.dp).size(14.dp),
@@ -283,7 +289,7 @@ fun FloatingMiniPlayer(
                     }
                     if (remoteLabel != null) {
                         Icon(
-                            PhosphorIcons.Fill.Devices,
+                            FluidIcons.Computer,
                             contentDescription = null,
                             tint = MiniPlayerAccent,
                             modifier = Modifier
@@ -317,7 +323,7 @@ fun FloatingMiniPlayer(
                     modifier = Modifier.width(ControlSize * (1f - fold)).height(controlSize)
                         .graphicsLayer { alpha = 1f - fold }.clipToBounds()) {
                     Icon(
-                        PhosphorIcons.Fill.SkipForward,
+                        FluidIcons.Filled.SkipNext,
                         contentDescription = stringResource(R.string.next),
                         tint = contentColor,
                         modifier = Modifier.size(22.dp),
@@ -342,7 +348,7 @@ fun FloatingMiniPlayer(
                         )
                     }
                     Icon(
-                        if (state.wantsPlay) PhosphorIcons.Fill.Pause else PhosphorIcons.Fill.Play,
+                        if (state.wantsPlay) FluidIcons.Filled.Pause else FluidIcons.Filled.PlayArrow,
                         contentDescription = stringResource(
                             if (state.wantsPlay) R.string.pause else R.string.play,
                         ),
