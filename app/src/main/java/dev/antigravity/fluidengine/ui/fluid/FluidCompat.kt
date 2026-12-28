@@ -128,6 +128,9 @@ class GlassTint(val color: Color = Color.Transparent, val alpha: Float = 0f)
 val LocalGlassBackdrop = compositionLocalOf { GlassBackdropState() }
 
 @Composable
+fun currentGlassBackdrop(): GlassBackdropState = LocalGlassBackdrop.current
+
+@Composable
 fun rememberGlassBackdrop(): GlassBackdropState = remember { GlassBackdropState() }
 
 @Composable
@@ -402,6 +405,7 @@ fun FluidStatusBadge(
     val scheme = MaterialTheme.colorScheme
     val (bg, fg) = when (tone) {
         FluidTone.Neutral -> scheme.onSurface.copy(alpha = 0.1f) to scheme.onSurfaceVariant
+        FluidTone.Info -> Color(0xFF0A84FF).copy(alpha = 0.18f) to Color(0xFF0A84FF)
         FluidTone.Accent -> scheme.primary.copy(alpha = 0.18f) to scheme.primary
         FluidTone.Success -> Color(0xFF34C759).copy(alpha = 0.18f) to Color(0xFF34C759)
         FluidTone.Warning -> Color(0xFFFF9F0A).copy(alpha = 0.18f) to Color(0xFFFF9F0A)
@@ -421,25 +425,30 @@ fun FluidStatusBadge(
 fun FluidInlineMessage(
     message: String,
     modifier: Modifier = Modifier,
+    title: String? = null,
     tone: FluidTone = FluidTone.Neutral,
     leading: (@Composable () -> Unit)? = null,
     glass: Boolean = true,
+    onClick: (() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     val tint = when (tone) {
         FluidTone.Neutral -> scheme.onSurfaceVariant
+        FluidTone.Info -> Color(0xFF0A84FF)
         FluidTone.Accent -> scheme.primary
         FluidTone.Success -> Color(0xFF34C759)
         FluidTone.Warning -> Color(0xFFFF9F0A)
         FluidTone.Danger -> scheme.error
     }
     val bg = if (glass) tint.copy(alpha = 0.12f) else scheme.surfaceVariant.copy(alpha = 0.6f)
+    val shape = ContinuousCornerShape(FluidRadius.Control)
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(ContinuousCornerShape(FluidRadius.Control))
+            .clip(shape)
             .background(bg)
-            .border(0.75.dp, tint.copy(alpha = 0.25f), ContinuousCornerShape(FluidRadius.Control))
+            .border(0.75.dp, tint.copy(alpha = 0.25f), shape)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -449,7 +458,12 @@ fun FluidInlineMessage(
                 Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) { leading() }
             }
         }
-        Text(message, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurface)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (!title.isNullOrBlank()) {
+                Text(title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = scheme.onSurface)
+            }
+            Text(message, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurface)
+        }
     }
 }
 
@@ -528,17 +542,19 @@ fun <T> FluidAlert(
 fun FluidFloatingCapsule(
     modifier: Modifier = Modifier,
     backdrop: GlassBackdropState = LocalGlassBackdrop.current,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+    minHeight: Dp = 0.dp,
     content: @Composable RowScope.() -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     Surface(
-        modifier = modifier,
+        modifier = modifier.then(if (minHeight > 0.dp) Modifier.heightIn(min = minHeight) else Modifier),
         shape = FluidCapsuleShape,
         color = scheme.onSurface.copy(alpha = 0.14f),
         border = BorderStroke(0.75.dp, scheme.onSurface.copy(alpha = 0.18f)),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier.padding(contentPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             content = content,
@@ -691,7 +707,7 @@ fun FluidListRow(
     leadingTile: Boolean = false,
     badge: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
-    disclosure: Boolean = onClick != null,
+    disclosure: Boolean? = null,
     onClick: (() -> Unit)? = null,
 ) {
     FluidListRow(
@@ -718,10 +734,11 @@ fun FluidListRow(
     leadingTile: Boolean = false,
     badge: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
-    disclosure: Boolean = onClick != null,
+    disclosure: Boolean? = null,
     onClick: (() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val showDisclosure = disclosure ?: (onClick != null)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -744,7 +761,7 @@ fun FluidListRow(
         if (badge != null) badge()
         if (trailing != null) {
             trailing()
-        } else if (disclosure) {
+        } else if (showDisclosure) {
             Icon(
                 PhosphorIcons.Regular.CaretRight,
                 contentDescription = null,

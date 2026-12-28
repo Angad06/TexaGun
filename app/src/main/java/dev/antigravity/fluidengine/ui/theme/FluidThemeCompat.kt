@@ -19,7 +19,7 @@ import dev.antigravity.fluidengine.ui.fluid.FluidListGroup as BaseListGroup
 import dev.antigravity.fluidengine.ui.fluid.FluidListRow as BaseListRow
 import dev.antigravity.fluidengine.ui.fluid.FluidStatusBadge as BaseStatusBadge
 
-enum class FluidTone { Neutral, Accent, Success, Warning, Danger }
+enum class FluidTone { Neutral, Info, Accent, Success, Warning, Danger }
 
 val FluidToneTileSize: Dp = 32.dp
 
@@ -27,10 +27,12 @@ val FluidToneTileSize: Dp = 32.dp
 fun FluidInlineMessage(
     message: String,
     modifier: Modifier = Modifier,
+    title: String? = null,
     tone: FluidTone = FluidTone.Neutral,
     leading: (@Composable () -> Unit)? = null,
     glass: Boolean = true,
-) = BaseInlineMessage(message, modifier, tone, leading, glass)
+    onClick: (() -> Unit)? = null,
+) = BaseInlineMessage(message, modifier, title, tone, leading, glass, onClick)
 
 @Composable
 fun FluidListDivider(modifier: Modifier = Modifier) = BaseListDivider(modifier)
@@ -52,7 +54,7 @@ fun FluidListRow(
     leadingTile: Boolean = false,
     badge: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
-    disclosure: Boolean = onClick != null,
+    disclosure: Boolean? = null,
     onClick: (() -> Unit)? = null,
 ) = BaseListRow(title, subtitle, modifier, enabled, leading, leadingTile, badge, trailing, disclosure, onClick)
 
@@ -66,7 +68,7 @@ fun FluidListRow(
     leadingTile: Boolean = false,
     badge: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
-    disclosure: Boolean = onClick != null,
+    disclosure: Boolean? = null,
     onClick: (() -> Unit)? = null,
 ) = BaseListRow(title, subtitle, modifier, enabled, leading, leadingTile, badge, trailing, disclosure, onClick)
 

@@ -2698,7 +2698,7 @@ fun SquareApp(
                                     host = airPodsHost,
                                     padding = settingsPadding,
                                     backdrop = airPodsBackdrop,
-                                    active = !playerCovers && !showAirPodsFromPlayer,
+                                    active = !playerCovers() && !showAirPodsFromPlayer,
                                     onBack = { navController.popBackStack() },
                                 )
                             }

@@ -113,7 +113,7 @@ internal fun AirPodsSettingsPages(
         listOfNotNull(open.takeUnless { it == AirPodsSettingsPage.AdaptiveStrength }) }
     // The settings' own red and accent, which are made to be read on the glass of a group.
     MaterialTheme(colorScheme = settingsColors()) {
-        HexaGunPageHost(stack = stack, onBack = ::up, modifier = Modifier.fillMaxSize()) { page ->
+        FluidifyPageHost(stack = stack, onBack = ::up, modifier = Modifier.fillMaxSize()) { page ->
             AirPodsPageFrame(pageTitle(page, state), backdrop, padding,
                 onBack = if (page == AirPodsSettingsPage.Main) onBack else ::up) {
                 if (page == AirPodsSettingsPage.Main && notice != null) FluidInlineMessage(
