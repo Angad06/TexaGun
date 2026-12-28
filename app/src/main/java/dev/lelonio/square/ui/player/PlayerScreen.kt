@@ -553,6 +553,8 @@ fun PlayerScreen(
     isTasteExcluded: Boolean = false,
     onToggleBlockedTrack: (() -> Unit)? = null,
     onToggleExcludedTaste: (() -> Unit)? = null,
+    /** Optional AirPods quick-control capsule shown in the player top bar. */
+    airPods: dev.lelonio.square.ui.airpods.AirPodsUiBinding? = null,
 ) {
     var panel by remember { mutableStateOf(PlayerPanel.NONE) }
     var optionsOpen by remember { mutableStateOf(false) }
@@ -1489,6 +1491,7 @@ fun PlayerScreen(
                         onOpenOptions = { optionsOpen = true },
                         modifier = barModifier,
                         dj = isDjQueue(state.contextUri),
+                        airPods = airPods,
                     )
                     }
                     if (!sideways) topBar(
@@ -2789,6 +2792,7 @@ private fun TopBar(
     modifier: Modifier = Modifier,
     /** The DJ's queue: the source is marked as the DJ's; see DjMark. */
     dj: Boolean = false,
+    airPods: dev.lelonio.square.ui.airpods.AirPodsUiBinding? = null,
 ) {
     Row(
         modifier
@@ -2839,6 +2843,13 @@ private fun TopBar(
                         if (open != null) Modifier.plainClickable(open) else Modifier,
                     ),
             )
+        }
+        if (airPods != null && airPods.capsule.homeVisible) {
+            dev.lelonio.square.ui.airpods.AirPodsCapsule(
+                binding = airPods,
+                modifier = Modifier.widthIn(max = 128.dp),
+            )
+            Spacer(Modifier.width(6.dp))
         }
         if (connectAvailable) {
             val jam by dev.lelonio.square.data.Jam.session.collectAsStateWithLifecycle()

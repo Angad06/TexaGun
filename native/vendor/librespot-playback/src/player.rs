@@ -649,6 +649,8 @@ enum PlayerCommand {
     SetAutoNormaliseAsAlbum(bool),
     /// LOCAL PATCH: the quality to ask for from the next load onwards.
     SetBitrate(Bitrate),
+    /// LOCAL PATCH: how long the next crossfade lasts, in milliseconds.
+    SetCrossfade(u32),
     /// LOCAL PATCH: whether trailing silence triggers early crossfade.
     SetTrimSilence(bool),
     /// LOCAL PATCH: see PlayerConfig::hold_end.
@@ -1169,6 +1171,11 @@ impl Player {
     /// playing keeps the file it started with; the next track gets this.
     pub fn set_bitrate(&self, bitrate: Bitrate) {
         self.command(PlayerCommand::SetBitrate(bitrate));
+    }
+
+    /// LOCAL PATCH: change the crossfade duration live without rebuilding the player.
+    pub fn set_crossfade(&self, crossfade_ms: u32) {
+        self.command(PlayerCommand::SetCrossfade(crossfade_ms));
     }
 
     /// LOCAL PATCH: whether trailing silence triggers early crossfade.
@@ -4172,6 +4179,14 @@ impl PlayerInternal {
                 }
             }
 
+            // LOCAL PATCH: see Player::set_crossfade.
+            PlayerCommand::SetCrossfade(crossfade_ms) => {
+                if self.config.crossfade_duration_ms != crossfade_ms {
+                    info!("crossfade is now {crossfade_ms} ms, from the next transition");
+                    self.config.crossfade_duration_ms = crossfade_ms;
+                }
+            }
+
             // LOCAL PATCH: see Player::set_trim_silence.
             PlayerCommand::SetTrimSilence(enabled) => {
                 info!("trim_silence is now {enabled}");
@@ -4410,6 +4425,9 @@ impl fmt::Debug for PlayerCommand {
                 .finish(),
             PlayerCommand::SetBitrate(bitrate) => {
                 f.debug_tuple("SetBitrate").field(bitrate).finish()
+            }
+            PlayerCommand::SetCrossfade(ms) => {
+                f.debug_tuple("SetCrossfade").field(ms).finish()
             }
             PlayerCommand::SetTrimSilence(enabled) => {
                 f.debug_tuple("SetTrimSilence").field(enabled).finish()

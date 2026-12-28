@@ -1115,17 +1115,21 @@ fn spawn_event_forwarder(
 /// Replacing the bundle does the same job without touching the runtime or the
 /// audio output. The queue is not restored here; the caller owns that.
 pub fn set_quality(bitrate_kbps: i32, crossfade_ms: i32) -> EngineResult<()> {
-    {
-        let mut guard = ENGINE.lock().map_err(|_| "engine mutex poisoned")?;
-        let engine = guard.as_mut().ok_or("engine not started")?;
-        engine.recipe.player_config.bitrate = match bitrate_kbps {
-            96 => Bitrate::Bitrate96,
-            160 => Bitrate::Bitrate160,
-            _ => Bitrate::Bitrate320,
-        };
-        engine.recipe.player_config.crossfade_duration_ms = crossfade_ms.max(0) as u32;
+    let bitrate = match bitrate_kbps {
+        96 => Bitrate::Bitrate96,
+        160 => Bitrate::Bitrate160,
+        _ => Bitrate::Bitrate320,
+    };
+    let crossfade = crossfade_ms.max(0) as u32;
+    let mut guard = ENGINE.lock().map_err(|_| "engine mutex poisoned")?;
+    let engine = guard.as_mut().ok_or("engine not started")?;
+    engine.recipe.player_config.bitrate = bitrate;
+    engine.recipe.player_config.crossfade_duration_ms = crossfade;
+    if let Some(bundle) = engine.bundle.as_ref() {
+        bundle.player.set_bitrate(bitrate);
+        bundle.player.set_crossfade(crossfade);
     }
-    reconnect()
+    Ok(())
 }
 
 /// Whether loudness normalisation is on, as the listener last set it.

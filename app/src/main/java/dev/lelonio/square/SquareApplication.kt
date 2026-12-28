@@ -30,6 +30,13 @@ import java.util.concurrent.TimeUnit
  */
 class SquareApplication : Application(), ImageLoaderFactory {
 
+    /** Observation is inert: no Bluetooth/service creation or automatic consent. */
+    val airPodsVisibility = dev.lelonio.square.airpods.runtime.AirPodsAppVisibility()
+
+    /** Optional process host. Installation never grants consent or starts a Bluetooth session. */
+    var airPodsRuntime: dev.lelonio.square.airpods.runtime.android.AirPodsAndroidController? = null
+        private set
+
     override fun onCreate() {
         super.onCreate()
         // First, so a crash anywhere below is written down; see Report.
@@ -38,6 +45,18 @@ class SquareApplication : Application(), ImageLoaderFactory {
         // one is being recorded (atrace -a dev.lelonio.square).
         if (BuildConfig.GLASS_FLAGS) traceCompositions()
         openStoresAhead()
+        airPodsVisibility.attach(this)
+        airPodsRuntime = dev.lelonio.square.airpods.runtime.AirPodsApplicationStartup.install(
+            this,
+            airPodsVisibility.active,
+        ) {
+            dev.lelonio.square.airpods.runtime.media.AndroidAirPodsMediaRuntime(
+                this,
+                local = dev.lelonio.square.playback.PlaybackAirPodsMediaBridge,
+            )
+        }.onFailure {
+            android.util.Log.w("HexaGunAirPods", "Optional host unavailable: ${it.javaClass.simpleName}")
+        }.getOrNull()
         // Dev builds only: the glass's switches from adb, e.g.
         //   adb shell am broadcast -a dev.lelonio.square.GLASS --ez frost false
         if (BuildConfig.GLASS_FLAGS) {

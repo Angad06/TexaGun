@@ -84,6 +84,7 @@ import com.adamglin.phosphoricons.regular.UserCircle
 import com.adamglin.phosphoricons.regular.Waveform
 import com.adamglin.phosphoricons.regular.Drop
 import com.adamglin.phosphoricons.regular.Equalizer
+import com.adamglin.phosphoricons.regular.Headphones
 import com.adamglin.phosphoricons.regular.SlidersHorizontal
 import com.adamglin.phosphoricons.regular.Info
 import com.adamglin.phosphoricons.regular.DownloadSimple
@@ -177,6 +178,8 @@ fun SettingsScreen(
     onYouTubeChannelChange: () -> Unit = {},
     /** The kept copies of the playlists are gone from the disk. */
     onListsCleared: () -> Unit = {},
+    /** Opens the full AirPods control and setup page. */
+    onOpenAirPods: () -> Unit = {},
 ) {
     val ready = state as? MainViewModel.UiState.Ready
     val context = LocalContext.current
@@ -303,7 +306,9 @@ fun SettingsScreen(
     // While one page's window is on the screen no other page is opened; that one
     // can be asked for again, which turns it round.
     val goTo: (SettingsPage?) -> Unit = { target ->
-        if (target == null) {
+        if (target == SettingsPage.AirPods) {
+            onOpenAirPods()
+        } else if (target == null) {
             open = null
         } else if (window == null || window == target || windowMotion.across <= 0f) {
             window = target
@@ -1264,6 +1269,7 @@ private enum class SettingsPage(
     Equalizer(R.string.equalizer, R.string.page_equalizer_summary, PhosphorIcons.Regular.Equalizer, 1f, -1f),
     Glass(R.string.glass, R.string.page_glass_summary, PhosphorIcons.Regular.Drop, -1f, 0.5f),
     Downloads(R.string.page_downloads, R.string.page_downloads_summary, PhosphorIcons.Regular.DownloadSimple, 1f, 0.5f),
+    AirPods(R.string.airpods_feature_title, R.string.airpods_settings_summary, PhosphorIcons.Regular.Headphones, -1f, 0.75f),
     App(R.string.page_app, R.string.page_app_summary, PhosphorIcons.Regular.SlidersHorizontal, -1f, 1f),
     About(R.string.about, R.string.page_about_summary, PhosphorIcons.Regular.Info, 1f, 1f),
 }
