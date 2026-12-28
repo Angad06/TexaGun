@@ -261,7 +261,6 @@ object Routes {
     const val LIBRARY = "library"
     const val PLAYLIST = "playlist"
     const val SETTINGS = "settings"
-    const val AIRPODS = "airpods"
 }
 
 /** How the player settles when it is not being dragged. */
@@ -1068,14 +1067,6 @@ fun SquareApp(
 
     /** The Google sign-in web view, opened from the settings. */
     var showYouTubeLogin by remember { mutableStateOf(false) }
-
-    /** AirPods host binding, quick pane state, and permission flow. */
-    val airPodsHost = dev.lelonio.square.ui.airpods.host.rememberAirPodsHostBinding(null)
-    val airPodsBackdrop = dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop()
-    var showAirPodsFromPlayer by remember { mutableStateOf(false) }
-    if (onboarded) {
-        dev.lelonio.square.ui.airpods.host.AirPodsAccess(airPodsHost)
-    }
 
     // The open track menu, if any. Held here because the menu is drawn above
     // everything the app puts over its screens.
@@ -2680,27 +2671,7 @@ fun SquareApp(
                                     viewModel.refresh()
                                     viewModel.loadYouTubeHome(force = true)
                                 },
-                                onOpenAirPods = {
-                                    navController.navigate(Routes.AIRPODS) { launchSingleTop = true }
-                                },
                             )
-                            }
-                        }
-
-                        composable(Routes.AIRPODS) {
-                            TabPage(
-                                Routes.AIRPODS,
-                                back = { navController.popBackStack() },
-                                covered = playerCovers,
-                                blocksWhileMoving = true,
-                            ) {
-                                dev.lelonio.square.ui.airpods.host.AirPodsHostPage(
-                                    host = airPodsHost,
-                                    padding = settingsPadding,
-                                    backdrop = airPodsBackdrop,
-                                    active = !playerCovers() && !showAirPodsFromPlayer,
-                                    onBack = { navController.popBackStack() },
-                                )
                             }
                         }
 
@@ -4369,7 +4340,6 @@ fun SquareApp(
                                         Unit
                                     }
                                 },
-                                airPods = airPodsHost.binding,
                             )
                           }
                           }
@@ -4979,23 +4949,6 @@ fun SquareApp(
                 // Over everything, like the tutorial: it is Google's own sign-in
                 // page and half-covering it would be the wrong thing to do with
                 // a page someone is typing a password into.
-                dev.lelonio.square.ui.airpods.host.AirPodsHostQuick(airPodsHost) {
-                    showAirPodsFromPlayer = true
-                }
-                dev.lelonio.square.ui.airpods.AirPodsPlayerSettingsOverlay(
-                    visible = showAirPodsFromPlayer,
-                    onDismiss = { showAirPodsFromPlayer = false },
-                    ground = airPodsBackdrop,
-                ) { close, backdrop ->
-                    dev.lelonio.square.ui.airpods.host.AirPodsHostPage(
-                        host = airPodsHost,
-                        padding = settingsPadding,
-                        backdrop = backdrop,
-                        active = showAirPodsFromPlayer,
-                        onBack = close,
-                    )
-                }
-
                 if (showYouTubeLogin) {
                     val account = remember(context) {
                         (context.applicationContext as dev.lelonio.square.SquareApplication)

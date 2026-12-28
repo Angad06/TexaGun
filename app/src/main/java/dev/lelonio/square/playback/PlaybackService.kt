@@ -518,7 +518,6 @@ class PlaybackService : MediaLibraryService() {
     private val audioOutput get() = container.spotifyBackend.audioOutput
 
     private lateinit var playbackStore: PlaybackStore
-    private var airPodsAttachment: java.io.Closeable? = null
     private lateinit var quality: dev.lelonio.square.data.QualityStore
     private lateinit var crossfade: dev.lelonio.square.data.CrossfadeStore
     private var saveJob: Job? = null
@@ -552,13 +551,6 @@ class PlaybackService : MediaLibraryService() {
         crossfade = container.crossfade
 
         player = buildPlayer(container.preferences.backend.value)
-        airPodsAttachment = PlaybackAirPodsMediaBridge.attach(
-            HexaGunAirPodsProvider(
-                context = this,
-                playerProvider = { if (::player.isInitialized) player else null },
-                accountEpoch = { mediaAccountEpoch },
-            ),
-        )
         HeardPosition.player = { if (::player.isInitialized) player else null }
         startListeningRecorder()
         startWidgetUpdates()
@@ -2162,24 +2154,37 @@ class PlaybackService : MediaLibraryService() {
         val engine = librespot ?: return
         if (!engineStarted) return
         rebuilding = true
-        android.util.Log.i(TAG, "updating player config live ($reason)")
+        val wasPlaying = player.playWhenReady
+        val song = player.currentMediaItem?.mediaId
+        val position = player.currentPosition.coerceAtLeast(0)
+        runCatching { savePlayback() }
+        android.util.Log.i(TAG, "rebuilding the player ($reason)")
 
         scope.launch {
+            var ok: Boolean
             do {
                 rebuildAgain = false
-                withContext(Dispatchers.IO) {
+                ok = withContext(Dispatchers.IO) {
                     runCatching {
                         android.util.Log.i(
                             TAG,
                             "quality: asking for ${quality.bitrateKbps()} kbps" +
-                                " (link estimate ${quality.linkKbps()} kbps), crossfade ${crossfade.durationMs()} ms",
+                                " (link estimate ${quality.linkKbps()} kbps)",
                         )
                         NativeBridge.setQuality(quality.bitrateKbps(), crossfade.durationMs())
                     }
-                        .onFailure { android.util.Log.e(TAG, "could not update player config: $it") }
+                        .onFailure { android.util.Log.e(TAG, "could not rebuild the player: $it") }
+                        .isSuccess
                 }
             } while (rebuildAgain)
             rebuilding = false
+            if (!ok) return@launch
+            // The queue on screen is untouched and is still the right one; the
+            // engine's copy went with the session. The place is that of the
+            // song it was read from: skipped meanwhile, the next one began as
+            // far in as the last one had been.
+            val same = player.currentMediaItem?.mediaId == song
+            engine.reloadQueue(playing = wasPlaying, positionMs = if (same) position else 0L)
         }
     }
 
@@ -3066,8 +3071,6 @@ class PlaybackService : MediaLibraryService() {
             }
             publishLiquidGlassWidget(playingOverride = false)
         }
-        airPodsAttachment?.close()
-        airPodsAttachment = null
         scope.cancel()
         HeardPosition.player = null
         session?.run {
@@ -3085,9 +3088,6 @@ class PlaybackService : MediaLibraryService() {
     }
 
     companion object {
-        /** Read-only guard for process-local AirPods automation. */
-        internal val mediaAccountEpoch: Long = 1L
-
         /** How long after a handover a change of song is the new player settling, not the music. */
         private const val HANDOVER_SETTLE_MS = 4_000L
 
