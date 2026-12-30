@@ -98,36 +98,36 @@ private object FluidHapticPatterns {
     )
 
     fun composition(event: FluidHapticEvent): List<HapticStep> = when (event) {
-        FluidHapticEvent.Tap -> listOf(HapticStep(HapticPrimitive.TICK, 0.5f))
-        FluidHapticEvent.Confirm -> listOf(HapticStep(HapticPrimitive.CLICK, 0.7f))
+        FluidHapticEvent.Tap -> listOf(HapticStep(HapticPrimitive.LOW_TICK, 0.22f))
+        FluidHapticEvent.Confirm -> listOf(HapticStep(HapticPrimitive.TICK, 0.32f))
         FluidHapticEvent.Reject -> listOf(
-            HapticStep(HapticPrimitive.LOW_TICK, 1f),
-            HapticStep(HapticPrimitive.LOW_TICK, 1f, 60),
+            HapticStep(HapticPrimitive.LOW_TICK, 0.45f),
+            HapticStep(HapticPrimitive.LOW_TICK, 0.35f, 55),
         )
         FluidHapticEvent.ToggleOn -> listOf(
-            HapticStep(HapticPrimitive.TICK, 0.6f),
-            HapticStep(HapticPrimitive.CLICK, 0.5f, 30),
+            HapticStep(HapticPrimitive.LOW_TICK, 0.24f),
+            HapticStep(HapticPrimitive.TICK, 0.22f, 28),
         )
-        FluidHapticEvent.ToggleOff -> listOf(HapticStep(HapticPrimitive.CLICK, 0.4f))
-        FluidHapticEvent.Threshold -> listOf(HapticStep(HapticPrimitive.CLICK, 0.8f))
-        FluidHapticEvent.Tick -> listOf(HapticStep(HapticPrimitive.LOW_TICK, 0.35f))
-        FluidHapticEvent.FrequentTick -> listOf(HapticStep(HapticPrimitive.LOW_TICK, 0.2f))
-        FluidHapticEvent.DragTick -> listOf(HapticStep(HapticPrimitive.LOW_TICK, 0.18f))
-        FluidHapticEvent.GestureStart -> listOf(HapticStep(HapticPrimitive.QUICK_RISE, 0.4f))
-        FluidHapticEvent.GestureEnd -> listOf(HapticStep(HapticPrimitive.QUICK_FALL, 0.4f))
-        FluidHapticEvent.Open -> listOf(HapticStep(HapticPrimitive.CLICK, 0.6f))
-        FluidHapticEvent.Close -> listOf(HapticStep(HapticPrimitive.TICK, 0.45f))
+        FluidHapticEvent.ToggleOff -> listOf(HapticStep(HapticPrimitive.LOW_TICK, 0.20f))
+        FluidHapticEvent.Threshold -> listOf(HapticStep(HapticPrimitive.TICK, 0.34f))
+        FluidHapticEvent.Tick -> listOf(HapticStep(HapticPrimitive.LOW_TICK, 0.14f))
+        FluidHapticEvent.FrequentTick -> listOf(HapticStep(HapticPrimitive.LOW_TICK, 0.10f))
+        FluidHapticEvent.DragTick -> listOf(HapticStep(HapticPrimitive.LOW_TICK, 0.09f))
+        FluidHapticEvent.GestureStart -> listOf(HapticStep(HapticPrimitive.QUICK_RISE, 0.18f))
+        FluidHapticEvent.GestureEnd -> listOf(HapticStep(HapticPrimitive.QUICK_FALL, 0.18f))
+        FluidHapticEvent.Open -> listOf(HapticStep(HapticPrimitive.TICK, 0.26f))
+        FluidHapticEvent.Close -> listOf(HapticStep(HapticPrimitive.LOW_TICK, 0.18f))
         FluidHapticEvent.Success -> listOf(
-            HapticStep(HapticPrimitive.TICK, 0.55f),
-            HapticStep(HapticPrimitive.CLICK, 0.85f, 65),
+            HapticStep(HapticPrimitive.LOW_TICK, 0.25f),
+            HapticStep(HapticPrimitive.TICK, 0.38f, 60),
         )
         FluidHapticEvent.Warning -> listOf(
-            HapticStep(HapticPrimitive.THUD, 0.65f),
-            HapticStep(HapticPrimitive.TICK, 0.55f, 70),
+            HapticStep(HapticPrimitive.THUD, 0.32f),
+            HapticStep(HapticPrimitive.LOW_TICK, 0.24f, 65),
         )
         FluidHapticEvent.Error -> listOf(
-            HapticStep(HapticPrimitive.THUD, 0.9f),
-            HapticStep(HapticPrimitive.THUD, 0.9f, 80),
+            HapticStep(HapticPrimitive.THUD, 0.42f),
+            HapticStep(HapticPrimitive.THUD, 0.36f, 75),
         )
         FluidHapticEvent.PressDown,
         FluidHapticEvent.PressRelease,
@@ -135,21 +135,17 @@ private object FluidHapticPatterns {
     }
 
     fun fallbackConstant(event: FluidHapticEvent): Int = when (event) {
-        FluidHapticEvent.PressDown -> if (Build.VERSION.SDK_INT >= 34) {
+        FluidHapticEvent.PressDown,
+        FluidHapticEvent.PressRelease -> if (Build.VERSION.SDK_INT >= 34) {
             HapticFeedbackConstants.SEGMENT_FREQUENT_TICK
         } else {
             HapticFeedbackConstants.CLOCK_TICK
         }
-        FluidHapticEvent.PressRelease -> if (Build.VERSION.SDK_INT >= 30) {
-            HapticFeedbackConstants.REJECT
-        } else {
-            HapticFeedbackConstants.CLOCK_TICK
-        }
-        FluidHapticEvent.PressClick -> HapticFeedbackConstants.CONTEXT_CLICK
+        FluidHapticEvent.PressClick -> HapticFeedbackConstants.CLOCK_TICK
         FluidHapticEvent.ToggleOn -> if (Build.VERSION.SDK_INT >= 34) {
             HapticFeedbackConstants.TOGGLE_ON
         } else {
-            HapticFeedbackConstants.CONTEXT_CLICK
+            HapticFeedbackConstants.CLOCK_TICK
         }
         FluidHapticEvent.ToggleOff -> if (Build.VERSION.SDK_INT >= 34) {
             HapticFeedbackConstants.TOGGLE_OFF
@@ -160,19 +156,19 @@ private object FluidHapticPatterns {
         FluidHapticEvent.Success -> if (Build.VERSION.SDK_INT >= 30) {
             HapticFeedbackConstants.CONFIRM
         } else {
-            HapticFeedbackConstants.CONTEXT_CLICK
+            HapticFeedbackConstants.CLOCK_TICK
         }
         FluidHapticEvent.Reject,
         FluidHapticEvent.Error,
         FluidHapticEvent.Warning -> if (Build.VERSION.SDK_INT >= 30) {
             HapticFeedbackConstants.REJECT
         } else {
-            HapticFeedbackConstants.LONG_PRESS
+            HapticFeedbackConstants.CLOCK_TICK
         }
         FluidHapticEvent.GestureStart -> if (Build.VERSION.SDK_INT >= 30) {
             HapticFeedbackConstants.GESTURE_START
         } else {
-            HapticFeedbackConstants.VIRTUAL_KEY
+            HapticFeedbackConstants.CLOCK_TICK
         }
         FluidHapticEvent.GestureEnd,
         FluidHapticEvent.Threshold -> if (Build.VERSION.SDK_INT >= 30) {
