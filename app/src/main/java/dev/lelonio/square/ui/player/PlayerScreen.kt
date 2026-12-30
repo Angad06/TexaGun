@@ -5,7 +5,6 @@ import dev.antigravity.fluidengine.ui.fluid.icons.Favorite
 import dev.antigravity.fluidengine.ui.fluid.icons.KeyboardArrowDown
 import dev.antigravity.fluidengine.ui.fluid.icons.Computer
 import dev.antigravity.fluidengine.ui.fluid.icons.Shuffle
-import dev.antigravity.fluidengine.ui.fluid.icons.Replay
 import dev.antigravity.fluidengine.ui.fluid.icons.Pause
 import dev.antigravity.fluidengine.ui.fluid.icons.PlayArrow
 import dev.antigravity.fluidengine.ui.fluid.icons.SkipNext
@@ -3251,7 +3250,11 @@ private fun MixingBars(color: Color) {
             Box(
                 Modifier
                     .weight(1f)
-                    .fillMaxHeight(h.value)
+                    .fillMaxHeight()
+                    .graphicsLayer {
+                        scaleY = h.value
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+                    }
                     .clip(RoundedCornerShape(1.dp))
                     .background(color),
             )

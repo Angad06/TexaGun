@@ -370,9 +370,9 @@ class PlayoutMap {
 /**
  * The same vocal removal, for the players that are not the Spotify engine.
  *
- * In the chain before the stretcher, because the trick rests on what the two
- * channels have in common and a resynthesised pair no longer has the same two.
- * See [CentreExtractor].
+ * In the chain before the stretcher, because vocal separation reads what the
+ * two channels have in common and a resynthesised pair no longer has the same
+ * phase relationship. Applies [EightD] afterwards.
  */
 @OptIn(UnstableApi::class)
 class VocalAudioProcessor : BaseAudioProcessor() {

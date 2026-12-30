@@ -210,6 +210,14 @@ android {
         // dependencies ship, without the Rust core: installable on an x86
         // device, and closing at once there.
         jniLibs.excludes += listOf("lib/x86/**", "lib/x86_64/**")
+        resources.excludes += listOf(
+            "META-INF/AL2.0",
+            "META-INF/LGPL2.1",
+            "META-INF/LICENSE*",
+            "META-INF/NOTICE*",
+            "META-INF/DEPENDENCIES",
+            "META-INF/INDEX.LIST",
+        )
     }
 }
 
@@ -242,7 +250,6 @@ dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.material3)
-    implementation(libs.compose.icons.extended)
     implementation(libs.compose.ui.tooling.preview)
     debugImplementation(libs.compose.ui.tooling)
 

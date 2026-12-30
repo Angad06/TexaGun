@@ -43,20 +43,42 @@ fun Modifier.automixNeonBorder(shape: Shape): Modifier = composed {
     val turn by t.animateFloat(0f, 360f, infiniteRepeatable(tween(2200, easing = LinearEasing)), label = "turn")
     val pulse by t.animateFloat(0.6f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "pulse")
     val matrix = remember { android.graphics.Matrix() }
+    val cache = remember(shape) {
+        object {
+            var width = -1f
+            var height = -1f
+            var direction: androidx.compose.ui.unit.LayoutDirection? = null
+            var shader: android.graphics.SweepGradient? = null
+            var brush: ShaderBrush? = null
+            var outline: androidx.compose.ui.graphics.Outline? = null
+        }
+    }
     drawWithContent {
         drawContent()
         // Read here, in the draw phase: the animation redraws, it does not recompose.
         val a = on
         if (a <= 0.001f) return@drawWithContent
-        val cx = size.width / 2
-        val cy = size.height / 2
+        val w = size.width
+        val h = size.height
+        val cx = w / 2f
+        val cy = h / 2f
+        if (cache.width != w || cache.height != h || cache.direction != layoutDirection || cache.shader == null) {
+            cache.width = w
+            cache.height = h
+            cache.direction = layoutDirection
+            val s = android.graphics.SweepGradient(cx, cy, NeonArgb, NeonStops)
+            cache.shader = s
+            cache.brush = ShaderBrush(s)
+            cache.outline = shape.createOutline(size, layoutDirection, this)
+        }
+        val shader = cache.shader ?: return@drawWithContent
+        val brush = cache.brush ?: return@drawWithContent
+        val outline = cache.outline ?: return@drawWithContent
         // Squashed to the pill's proportions so the light keeps an even pace along the long sides
         // instead of racing across them and dawdling round the ends.
         matrix.setRotate(turn, cx, cy)
-        matrix.postScale(1f, size.height / size.width.coerceAtLeast(1f), cx, cy)
-        val shader = android.graphics.SweepGradient(cx, cy, NeonArgb, NeonStops).apply { setLocalMatrix(matrix) }
-        val brush = ShaderBrush(shader)
-        val outline = shape.createOutline(size, layoutDirection, this)
+        matrix.postScale(1f, h / w.coerceAtLeast(1f), cx, cy)
+        shader.setLocalMatrix(matrix)
         val glow = a * pulse
         drawOutline(outline, Color(0xFF6A7BFF), alpha = 0.22f * a, style = Stroke(1.dp.toPx()))
         // Wide and faint under narrow and bright: the halo of a neon tube without a blur pass.

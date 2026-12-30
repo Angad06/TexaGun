@@ -28,7 +28,6 @@ androidx-lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-
 
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
 compose-material3 = { module = "androidx.compose.material3:material3" }
-compose-icons-extended = { module = "androidx.compose.material:material-icons-extended" }
 compose-ui = { module = "androidx.compose.ui:ui" }
 compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling" }
 compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview" }
@@ -73,7 +72,6 @@ desugaring = { module = "com.android.tools:desugar_jdk_libs_nio", version = "2.1
 # Metrolist's fork of NewPipeExtractor, which its innertube module is written
 # against. Kept alongside the upstream extractor rather than replacing it: the
 # anonymous path already works and is what runs when nobody is signed in.
-metrolist-extractor = { module = "com.github.MetrolistGroup:MetrolistExtractor", version = "3cd3341" }
 
 coil-compose = { module = "io.coil-kt:coil-compose", version = "2.7.0" }
 androidx-palette = { module = "androidx.palette:palette-ktx", version = "1.0.0" }

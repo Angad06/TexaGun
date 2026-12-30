@@ -107,7 +107,7 @@ object AudioDecoder {
     /**
      * Decodes a window straight from an http(s) stream. MediaExtractor fetches with Range
      * requests, so only the window's bytes are downloaded, not the whole file. This is what lets
-     * a streamed Subsonic track get the same outro analysis as a local one.
+     * a streamed HTTP track get the same outro analysis as a local one.
      */
     fun decodeUrl(
         url: String,
