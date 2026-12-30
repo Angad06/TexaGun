@@ -863,7 +863,7 @@ private fun Header(
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, top = 8.dp),
+                .padding(start = 20.dp, end = 20.dp, top = 8.dp),
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically,
         ) {

@@ -221,33 +221,24 @@ private fun LogIn(
 }
 
 /**
- * Which player plays the music: librespot, ready as it is, or Spotify's own
- * Soloist, which asks for a key, a download and one sign-in. Optional, and
- * the default needs nothing; the same steps are in the settings for later.
+ * Spotify's Soloist engine setup (librespot audio playback was removed in 1.4.5).
  */
 @Composable
 private fun Engine(soloist: dev.lelonio.square.ui.settings.SoloistSetupUi) {
     StepHeader(stringResource(R.string.engine), stringResource(R.string.onboarding_optional), PhosphorIcons.Regular.Waveform)
-    ProseText(stringResource(R.string.onboarding_engine_intro))
+    ProseText(stringResource(R.string.soloist_key_note))
 
     Column(
         Modifier.padding(top = 18.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         EngineCard(
-            title = stringResource(R.string.engine_librespot),
-            detail = stringResource(R.string.onboarding_engine_librespot),
-            selected = !soloist.chosen,
-            onClick = { soloist.choose(false) },
-        )
-        EngineCard(
             title = stringResource(R.string.engine_soloist),
             detail = stringResource(R.string.onboarding_engine_soloist),
-            selected = soloist.chosen,
+            selected = true,
             onClick = { soloist.choose(true) },
         )
     }
-    if (!soloist.chosen) Note(stringResource(R.string.onboarding_engine_later))
 }
 
 /** Soloist's steps, one page each, in the guide and from the settings. */
