@@ -868,7 +868,7 @@ private fun Header(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             var capsuleShown by remember { mutableStateOf(false) }
-            LaunchedEffect(Unit) { capsuleShown = true }
+            androidx.compose.runtime.LaunchedEffect(Unit) { capsuleShown = true }
             val capsuleProgress by androidx.compose.animation.core.animateFloatAsState(
                 targetValue = if (capsuleShown) 1f else 0f,
                 animationSpec = dev.lelonio.square.ui.theme.FluidMotion.smooth(),
