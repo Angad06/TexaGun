@@ -12,6 +12,7 @@ import dev.antigravity.fluidengine.ui.fluid.icons.Settings
 import dev.antigravity.fluidengine.ui.fluid.icons.Info
 import dev.antigravity.fluidengine.ui.fluid.icons.ChevronRight
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -324,23 +325,30 @@ fun SettingsScreen(
     // The page's own heading, wherever the page puts it: in the scrolling list
     // for most of them, above a pinned preview for the glass.
     val heading: @Composable (SettingsPage?) -> Unit = { shown ->
-        Row(
+        Column(
             Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 24.dp, top = 8.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             LiquidButton(
                 onClick = { if (shown != null) goTo(null) else onBack() },
                 backdrop = backdrop,
+                contentHeight = 42.dp,
+                contentPadding = 12.dp,
                 modifier = Modifier.arrives("button"),
             ) {
-                Icon(PhosphorIcons.Regular.ArrowLeft, contentDescription = stringResource(R.string.back))
+                Icon(
+                    PhosphorIcons.Regular.ArrowLeft,
+                    contentDescription = stringResource(R.string.back),
+                    modifier = Modifier.size(20.dp),
+                )
             }
             Text(
                 stringResource(shown?.title ?: R.string.settings),
                 style = MaterialTheme.typography.displayLarge,
-                modifier = Modifier.arrives("title").padding(start = 14.dp),
+                color = Ink,
+                modifier = Modifier.arrives("title"),
             )
         }
     }
@@ -1329,93 +1337,96 @@ private fun SettingsIndex(
     behind: () -> Float,
     onOpen: (SettingsPage) -> Unit,
 ) {
-    // Read by the tiles as they are drawn, so it has to see the page of the moment.
     val openedNow = androidx.compose.runtime.rememberUpdatedState(opened)
+    val cardShape = RoundedCornerShape(26.dp)
+    val cardFill = Ink.copy(alpha = 0.08f)
+    val cardRim = androidx.compose.ui.graphics.Brush.verticalGradient(
+        listOf(Ink.copy(alpha = 0.20f), Ink.copy(alpha = 0.06f)),
+    )
     Column(
-        Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // The grey button comes up behind the picture and its words, which
-        // arrive by themselves: the picture travels from where it was, and the
-        // name and the count come out of it.
-        val filmInk = Ink
-        Box(
+        // Unified Fluidify frosted glass card containing Account + all settings pages.
+        Column(
             Modifier
                 .fillMaxWidth()
-                .recedes(opened != SettingsPage.Account, behind)
-                .tileSpot(tiles, SettingsPage.Account.name) { openedNow.value == SettingsPage.Account },
-        ) {
-        Box(
-            Modifier
-                .matchParentSize()
                 .arrives("chip")
-                .clip(RoundedCornerShape(24.dp))
+                .clip(cardShape)
                 .background(dev.lelonio.square.ui.theme.pageGround())
-                .drawBehind { drawRect(filmInk.copy(alpha = 0.07f)) },
-        )
-        val accountPress = remember { MutableInteractionSource() }
-        PressHighlight(accountPress, Modifier.matchParentSize())
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
-                .clickable(interactionSource = accountPress, indication = null) { onOpen(SettingsPage.Account) }
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .drawBehind { drawRect(cardFill) }
+                .border(0.75.dp, cardRim, cardShape),
         ) {
-            dev.lelonio.square.ui.components.ProfilePicture(
-                url = avatarUrl,
-                name = name,
-                size = 56.dp,
-                modifier = Modifier
-                    .size(56.dp)
-                    .softShadow(CircleShape, elevation = 10.dp),
-                decodeSize = 56.dp,
-            )
-            Column(
-                Modifier
-                    .weight(1f)
-                    .padding(start = 14.dp),
-            ) {
-                Text(
-                    name ?: stringResource(R.string.not_connected),
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.arrives("caption", emerge = true),
-                )
-                Text(
-                    note,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = InkDim,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.arrives("caption", emerge = true),
-                )
-            }
-            Icon(
-                FluidIcons.ChevronRight,
-                contentDescription = null,
-                tint = InkDim,
-                modifier = Modifier.arrives("chip").size(18.dp),
-            )
-        }
-        }
-
-        val pages = SettingsPage.entries.filter { it != SettingsPage.Account }
-        val rows = pages.chunked(2)
-        rows.forEachIndexed { index, pair ->
-            val last = index == rows.lastIndex
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                pair.forEach { page ->
-                    PageTile(
-                        page,
-                        Modifier.weight(1f).recedes(page != opened, behind)
-                            .tileSpot(tiles, page.name) { openedNow.value == page },
-                    ) { onOpen(page) }
+            SettingsPage.entries.forEachIndexed { index, page ->
+                if (index > 0) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(start = 62.dp, end = 16.dp)
+                            .height(0.6.dp)
+                            .background(Ink.copy(alpha = 0.12f)),
+                    )
                 }
-                if (last && pair.size == 1) {
-                    Spacer(Modifier.weight(1f))
+                val isAccount = page == SettingsPage.Account
+                val rowPress = remember { MutableInteractionSource() }
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .recedes(page != opened, behind)
+                        .tileSpot(tiles, page.name) { openedNow.value == page },
+                ) {
+                    PressHighlight(rowPress, Modifier.matchParentSize())
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable(interactionSource = rowPress, indication = null) { onOpen(page) }
+                            .padding(horizontal = 16.dp, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            Modifier
+                                .size(32.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(Ink.copy(alpha = 0.11f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                page.icon,
+                                contentDescription = null,
+                                tint = Ink.copy(alpha = 0.90f),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .padding(start = 14.dp, end = 8.dp),
+                        ) {
+                            Text(
+                                text = stringResource(page.title),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = Ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (isAccount) {
+                                Text(
+                                    text = if (!name.isNullOrBlank()) "$name · $note" else note,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = InkDim,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        Icon(
+                            FluidIcons.ChevronRight,
+                            contentDescription = null,
+                            tint = InkDim.copy(alpha = 0.7f),
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                 }
             }
         }
@@ -2666,20 +2677,26 @@ private fun DownloadSwitch(
 private fun Section(title: String?, content: @Composable () -> Unit) {
     // Under a group of the same name, said once, by the group.
     val group = LocalGroupTitle.current
+    val shape = RoundedCornerShape(26.dp)
+    val rim = androidx.compose.ui.graphics.Brush.verticalGradient(
+        listOf(Ink.copy(alpha = 0.20f), Ink.copy(alpha = 0.06f)),
+    )
     Column(Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) {
         if (title != null && !title.equals(group, ignoreCase = true)) {
             Text(
-                title.uppercase(),
-                style = MaterialTheme.typography.labelLarge,
-                color = InkDim,
+                title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = Ink,
                 modifier = Modifier.padding(start = 6.dp, bottom = 8.dp),
             )
         }
         Column(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
-                .background(Ink.copy(alpha = 0.07f)),
+                .clip(shape)
+                .background(Ink.copy(alpha = 0.08f))
+                .border(0.75.dp, rim, shape),
             content = { content() },
         )
     }

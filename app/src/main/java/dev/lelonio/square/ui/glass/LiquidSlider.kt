@@ -198,6 +198,7 @@ fun LiquidSlider(
         // From the first down rather than from the drag: a slider that only
         // comes alive once the finger has travelled the touch slop feels like
         // it noticed late.
+        val haptics = dev.lelonio.square.ui.haptics.rememberFluidHaptics()
         Box(
             Modifier
                 .matchParentSize()
@@ -206,6 +207,7 @@ fun LiquidSlider(
                     latestOnFinished()
                 }
                 .pointerInput(animationScope, trackWidth) {
+                    var lastDetent = -1
                     fun seekTo(x: Float) {
                         // Nothing to divide by before the track has been
                         // measured, and the answer if you try is an enormous
@@ -219,6 +221,19 @@ fun LiquidSlider(
                             (if (isLtr) valueRange.start + delta
                             else valueRange.endInclusive - delta)
                                 .coerceIn(valueRange)
+                        val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(1e-6f)
+                        val norm = ((target - valueRange.start) / span).coerceIn(0f, 1f)
+                        val bucket = (norm * 20f).fastRoundToInt()
+                        if (bucket != lastDetent) {
+                            if (lastDetent != -1) {
+                                if (bucket == 0 || bucket == 20) {
+                                    haptics.play(dev.lelonio.square.ui.haptics.FluidHapticEvent.Threshold)
+                                } else {
+                                    haptics.play(dev.lelonio.square.ui.haptics.FluidHapticEvent.DragTick)
+                                }
+                            }
+                            lastDetent = bucket
+                        }
                         dampedDragAnimation.updateValue(target)
                         latestOnValueChange(target)
                     }
@@ -238,6 +253,8 @@ fun LiquidSlider(
                                 start = slid
                             }
                         }
+                        lastDetent = -1
+                        haptics.play(dev.lelonio.square.ui.haptics.FluidHapticEvent.GestureStart)
                         dampedDragAnimation.press()
                         start.consume()
                         seekTo(start.position.x)
@@ -259,6 +276,7 @@ fun LiquidSlider(
                             // and lensed after the finger is gone reads as the
                             // control being stuck mid-drag.
                             dampedDragAnimation.release()
+                            haptics.play(dev.lelonio.square.ui.haptics.FluidHapticEvent.GestureEnd)
                             latestOnFinished()
                         }
                     }

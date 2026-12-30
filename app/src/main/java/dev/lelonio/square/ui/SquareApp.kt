@@ -3144,6 +3144,7 @@ fun SquareApp(
                                 djSpeaking = djSpeaking,
                                 positionMs = positionMs,
                                 remoteLabel = remote?.takeIf { showConnectedDevice }?.let { remoteLabel },
+                                lyrics = lyrics,
                                 modifier = accessoryModifier
                                     .fillMaxWidth()
                                     .then(pillGlass)

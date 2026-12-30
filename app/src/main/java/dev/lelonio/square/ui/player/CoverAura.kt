@@ -61,8 +61,8 @@ fun CoverAura(
     // turns rather than switches.
     val blended = colors.mapIndexed { index, target ->
         androidx.compose.animation.animateColorAsState(
-            targetValue = target,
-            animationSpec = tween(700),
+            targetValue = dev.lelonio.square.ui.theme.FluidColorMath.richAuraColor(target),
+            animationSpec = dev.lelonio.square.ui.theme.FluidMotion.color(700),
             label = "aura$index",
         ).value
     }
@@ -73,10 +73,7 @@ fun CoverAura(
     val phase by transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(CYCLE_MS, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
+        animationSpec = dev.lelonio.square.ui.theme.FluidMotion.loop(CYCLE_MS),
         label = "phase",
     )
 

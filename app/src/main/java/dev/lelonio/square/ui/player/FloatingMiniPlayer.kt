@@ -24,6 +24,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -108,6 +109,8 @@ fun FloatingMiniPlayer(
     /** Folded: the strip has room for the song and one button, nothing else. */
     inline: Boolean = false,
     collapseProgress: Float? = null,
+    /** Optional current track lyrics for Fluidify-style live glowing ticker line. */
+    lyrics: dev.lelonio.square.data.Lyrics? = null,
     onClick: () -> Unit,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
@@ -124,9 +127,10 @@ fun FloatingMiniPlayer(
     // touched.
     val pressInteractionSource = remember { MutableInteractionSource() }
     val isPressed by pressInteractionSource.collectIsPressedAsState()
+    val haptics = dev.lelonio.square.ui.haptics.rememberFluidHaptics()
     val pressScale by animateFloatAsState(
         targetValue = if (isPressed) 1.04f else 1f,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        animationSpec = dev.lelonio.square.ui.theme.FluidMotion.snappy(),
         label = "accessoryPressScale",
     )
 
@@ -145,7 +149,7 @@ fun FloatingMiniPlayer(
     val offsetX = remember { Animatable(0f) }
     var dragStart by remember { mutableStateOf(0L) }
     var dragged by remember { mutableStateOf(0f) }
-    val settle = remember { spring<Float>(stiffness = Spring.StiffnessMediumLow) }
+    val settle = remember { dev.lelonio.square.ui.theme.FluidMotion.standard<Float>() }
 
     Box(
         contentAlignment = Alignment.CenterStart,
@@ -191,6 +195,7 @@ fun FloatingMiniPlayer(
                         val threshold = size.width * 0.28f
                         val far = abs(offsetX.value)
                         if (far > threshold || (velocity > 0.55f && far > threshold * 0.25f)) {
+                            haptics.play(dev.lelonio.square.ui.haptics.FluidHapticEvent.Threshold)
                             if (offsetX.value > 0 && state.hasPrevious) onPrevious()
                             else if (offsetX.value <= 0 && state.hasNext) onNext()
                         }
@@ -297,31 +302,80 @@ fun FloatingMiniPlayer(
                                 .padding(end = 0.dp),
                         )
                     }
-                    Text(
-                        text = remoteLabel ?: inJam?.let { jamTitle(it) } ?: state.artist,
-                        style = androidx.compose.ui.text.lerp(
-                            MaterialTheme.typography.bodySmall,
-                            MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp),
-                            fold,
-                        ),
-                        color = if (remoteLabel != null) {
-                            MiniPlayerAccent
-                        } else {
-                            contentColor.copy(alpha = 0.7f)
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = if (remoteLabel != null) 4.dp else 0.dp),
+                    val activeLyric by remember(lyrics) {
+                        androidx.compose.runtime.derivedStateOf {
+                            if (lyrics?.synced != true || remoteLabel != null || inJam != null) null
+                            else {
+                                val now = positionMs.value
+                                lyrics.lines.lastOrNull { (it.startTimeMs ?: Long.MAX_VALUE) <= now }
+                                    ?.text?.trim()?.takeIf { it.isNotBlank() }
+                            }
+                        }
+                    }
+                    val lyricGlow = dev.lelonio.square.ui.theme.SlidingAccent
+                    val subtitleStyle = androidx.compose.ui.text.lerp(
+                        MaterialTheme.typography.bodySmall,
+                        MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp),
+                        fold,
                     )
+                    if (activeLyric != null) {
+                        androidx.compose.animation.AnimatedContent(
+                            targetState = activeLyric.orEmpty(),
+                            transitionSpec = {
+                                (androidx.compose.animation.fadeIn(dev.lelonio.square.ui.theme.FluidMotion.fadeIn(240)) +
+                                    androidx.compose.animation.slideInVertically(
+                                        dev.lelonio.square.ui.theme.FluidMotion.intOffset(),
+                                    ) { it / 2 })
+                                    .togetherWith(
+                                        androidx.compose.animation.fadeOut(dev.lelonio.square.ui.theme.FluidMotion.fadeOut(170)),
+                                    )
+                            },
+                            label = "miniLyric",
+                        ) { line ->
+                            Text(
+                                text = line,
+                                style = subtitleStyle.copy(
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                                    shadow = androidx.compose.ui.graphics.Shadow(
+                                        color = lyricGlow.copy(alpha = 0.6f),
+                                        offset = androidx.compose.ui.geometry.Offset.Zero,
+                                        blurRadius = 12f,
+                                    ),
+                                ),
+                                color = contentColor.copy(alpha = 0.94f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = remoteLabel ?: inJam?.let { jamTitle(it) } ?: state.artist,
+                            style = subtitleStyle,
+                            color = if (remoteLabel != null) {
+                                MiniPlayerAccent
+                            } else {
+                                contentColor.copy(alpha = 0.7f)
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(start = if (remoteLabel != null) 4.dp else 0.dp),
+                        )
+                    }
                 }
             }
 
             // Skip first and play second, which is the order asked for: the
             // button that starts the music is the one nearest the thumb.
             if (fold < 1f) {
-                IconButton(onClick = onNext, enabled = fold < 0.5f,
+                IconButton(
+                    onClick = {
+                        haptics.play(dev.lelonio.square.ui.haptics.FluidHapticEvent.PressClick)
+                        onNext()
+                    },
+                    enabled = fold < 0.5f,
                     modifier = Modifier.width(ControlSize * (1f - fold)).height(controlSize)
-                        .graphicsLayer { alpha = 1f - fold }.clipToBounds()) {
+                        .graphicsLayer { alpha = 1f - fold }.clipToBounds(),
+                ) {
                     Icon(
                         FluidIcons.Filled.SkipNext,
                         contentDescription = stringResource(R.string.next),
@@ -332,7 +386,10 @@ fun FloatingMiniPlayer(
             }
 
             IconButton(
-                onClick = onTogglePlay,
+                onClick = {
+                    haptics.play(dev.lelonio.square.ui.haptics.FluidHapticEvent.PressClick)
+                    onTogglePlay()
+                },
                 modifier = Modifier.size(controlSize),
             ) {
                 // The same ring the full player draws, for the same reason: a

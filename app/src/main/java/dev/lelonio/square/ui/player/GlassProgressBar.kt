@@ -106,14 +106,14 @@ fun GlassProgressBar(
     // A finger within SNAP_REACH of a mark is taken to it: a tap on a dot
     // lands on it, and a drag is pulled onto one as it passes, with a tick.
     val density = androidx.compose.ui.platform.LocalDensity.current
-    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val haptics = dev.lelonio.square.ui.haptics.rememberFluidHaptics()
     var barWidth by remember { mutableStateOf(0) }
     var heldOn by remember { mutableStateOf<Float?>(null) }
     val snap: (Float) -> Float = { at ->
         val reach = if (barWidth > 0) with(density) { SNAP_REACH.toPx() } / barWidth else 0f
         val near = fractions.minByOrNull { abs(it - at) }?.takeIf { abs(it - at) < reach }
         if (near != null && near != heldOn) {
-            haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
+            haptics.play(dev.lelonio.square.ui.haptics.FluidHapticEvent.Threshold)
         }
         heldOn = near
         near ?: at

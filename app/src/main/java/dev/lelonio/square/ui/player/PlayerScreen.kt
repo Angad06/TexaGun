@@ -2086,6 +2086,21 @@ fun PlayerScreen(
                             )
                         }
 
+                        // Fluidify-style live glowing lyric capsule directly on the cover screen
+                        // above the title pill; tapping it jumps straight to the full Lyrics view.
+                        if (!sideways && panel == PlayerPanel.NONE && lyrics?.synced == true) {
+                            SungLineCapsule(
+                                lyrics = lyrics,
+                                positionMs = positionMs,
+                                backdrop = lowerBackdrop,
+                                onOpenLyrics = { panel = PlayerPanel.LYRICS },
+                                modifier = Modifier
+                                    .retreat { chrome }
+                                    .fillMaxWidth()
+                                    .padding(bottom = 10.dp),
+                            )
+                        }
+
                         // Title and artist on their own capsule, with the two
                         // per-track actions on the right.
                         //
@@ -2268,7 +2283,7 @@ fun PlayerScreen(
                                 onScrub = { scrubMs = it },
                                 marks = chorus,
                                 markerMs = automixStatus.triggerAtMs,
-                                accentColor = GlassInk,
+                                accentColor = dev.lelonio.square.ui.theme.SlidingAccent,
                                 trackColor = GlassInk.copy(alpha = 0.28f),
                                 // The cover's own layer, which carries its
                                 // colours down to here: the ground alone is
@@ -4142,6 +4157,82 @@ private fun SungLine(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.fillMaxWidth(),
         )
+    }
+}
+
+/**
+ * Fluidify-style live glowing lyric capsule placed directly above the title
+ * pill on the cover screen. Cross-fades smoothly between lines, animates its
+ * height on a critically damped spring, and opens the full Lyrics tab on tap.
+ */
+@Composable
+private fun SungLineCapsule(
+    lyrics: dev.lelonio.square.data.Lyrics,
+    positionMs: State<Long>,
+    backdrop: Backdrop,
+    onOpenLyrics: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val line by remember(lyrics) {
+        androidx.compose.runtime.derivedStateOf {
+            val now = positionMs.value
+            lyrics.lines.lastOrNull { (it.startTimeMs ?: Long.MAX_VALUE) <= now }
+                ?.text?.trim().orEmpty()
+        }
+    }
+    if (line.isBlank()) return
+    val glowColor = dev.lelonio.square.ui.theme.SlidingAccent
+    val glowStyle = MaterialTheme.typography.titleMedium.copy(
+        fontWeight = FontWeight.SemiBold,
+        shadow = androidx.compose.ui.graphics.Shadow(
+            color = glowColor.copy(alpha = 0.55f),
+            offset = androidx.compose.ui.geometry.Offset.Zero,
+            blurRadius = 18f,
+        ),
+    )
+    GlassSurface(
+        backdrop = backdrop,
+        shape = RoundedCornerShape(24.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpenLyrics),
+    ) {
+        androidx.compose.animation.AnimatedContent(
+            targetState = line,
+            transitionSpec = {
+                (fadeIn(dev.lelonio.square.ui.theme.FluidMotion.fadeIn(260)) +
+                    androidx.compose.animation.slideInVertically(
+                        dev.lelonio.square.ui.theme.FluidMotion.intOffset(),
+                    ) { it / 4 })
+                    .togetherWith(
+                        fadeOut(dev.lelonio.square.ui.theme.FluidMotion.fadeOut(190)) +
+                            androidx.compose.animation.slideOutVertically(
+                                dev.lelonio.square.ui.theme.FluidMotion.intOffset(),
+                            ) { -it / 5 },
+                    )
+                    .using(
+                        androidx.compose.animation.SizeTransform(clip = false) { _, _ ->
+                            dev.lelonio.square.ui.theme.FluidMotion.intSize(
+                                dampingRatio = dev.lelonio.square.ui.theme.FluidMotion.DampingChrome,
+                                stiffness = dev.lelonio.square.ui.theme.FluidMotion.ResponseSmooth,
+                            )
+                        },
+                    )
+            },
+            label = "sungLineCapsule",
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+        ) { text ->
+            Text(
+                text = text,
+                style = glowStyle,
+                color = GlassInk,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 

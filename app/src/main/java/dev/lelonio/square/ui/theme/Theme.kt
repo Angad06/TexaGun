@@ -145,7 +145,12 @@ fun SquareTheme(
         }
     }
 
-    CompositionLocalProvider(LocalLightTheme provides !darkTheme, LocalAccent provides accentState) {
+    val haptics = dev.lelonio.square.ui.haptics.rememberAndroidFluidHaptics()
+    CompositionLocalProvider(
+        LocalLightTheme provides !darkTheme,
+        LocalAccent provides accentState,
+        dev.lelonio.square.ui.haptics.LocalFluidHaptics provides haptics,
+    ) {
         // The listener's choice of face; see PreferencesStore.systemFont.
         val context = androidx.compose.ui.platform.LocalContext.current
         val systemFont by remember(context) {

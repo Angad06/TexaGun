@@ -97,6 +97,8 @@ import com.adamglin.phosphoricons.Fill
 import com.adamglin.phosphoricons.fill.PushPin
 import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.regular.ArrowsDownUp
+import com.adamglin.phosphoricons.regular.ClockCounterClockwise
+import com.adamglin.phosphoricons.regular.MusicNotes
 import com.adamglin.phosphoricons.regular.DotsSixVertical
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyGridState
@@ -252,6 +254,7 @@ fun LibraryScreen(
             }
             var sortOpen by remember { mutableStateOf(false) }
             var recapOpen by remember { mutableStateOf(false) }
+            var historyOpen by remember { mutableStateOf(false) }
             // Recorded so the menu has the tiles behind it to blur, rather than
             // the page colour: over a flat fill glass has nothing to bend and
             // comes out looking like a hole. Safe to record — the menu is drawn
@@ -387,20 +390,34 @@ fun LibraryScreen(
             // The month in music takes the library's place while it is open,
             // and gives it back as it was: the scroll positions and choices
             // above are held outside this.
+            val libPage = when {
+                historyOpen && listeningEvents != null -> 1
+                recapOpen && listeningEvents != null -> 2
+                else -> 0
+            }
             AnimatedContent(
-                targetState = recapOpen && listeningEvents != null,
-                transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) },
+                targetState = libPage,
+                transitionSpec = {
+                    fadeIn(dev.lelonio.square.ui.theme.FluidMotion.fadeIn(220)) togetherWith
+                        fadeOut(dev.lelonio.square.ui.theme.FluidMotion.fadeOut(160))
+                },
                 label = "libraryRecap",
-            ) { showRecap ->
-            if (showRecap) {
-                MonthlyListeningPage(
+            ) { page ->
+            when (page) {
+                1 -> ListeningHistoryPage(
+                    events = listeningEvents.orEmpty(),
+                    backdrop = backdrop,
+                    contentPadding = contentPadding,
+                    onBack = { historyOpen = false },
+                )
+                2 -> MonthlyListeningPage(
                     events = listeningEvents.orEmpty(),
                     fromSpotify = listeningFromSpotify,
                     backdrop = backdrop,
                     contentPadding = contentPadding,
                     onBack = { recapOpen = false },
                 )
-            } else {
+                else -> {
             Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
                 // On its side the screen is short, and the heading held still
@@ -526,6 +543,26 @@ fun LibraryScreen(
                             }
                         }
 
+                        if (listeningEvents != null && query.isBlank()) {
+                            item(span = { GridItemSpan(maxLineSpan) }, key = "fluid_history_entry") {
+                                FluidLibraryEntryCard(
+                                    icon = PhosphorIcons.Regular.ClockCounterClockwise,
+                                    title = "Listening history",
+                                    onClick = { historyOpen = true },
+                                    modifier = Modifier.arrives("row"),
+                                )
+                            }
+                            item(span = { GridItemSpan(maxLineSpan) }, key = "fluid_stats_entry") {
+                                FluidLibraryEntryCard(
+                                    icon = PhosphorIcons.Regular.MusicNotes,
+                                    title = "Listening stats",
+                                    subtitle = "Your month in music",
+                                    onClick = { recapOpen = true },
+                                    modifier = Modifier.arrives("row"),
+                                )
+                            }
+                        }
+
                         if (artistShelf) {
                             item(span = { GridItemSpan(maxLineSpan) }, key = "artists") {
                                 ArtistShelf(artists, onOpenArtist)
@@ -607,6 +644,26 @@ fun LibraryScreen(
                                 dev.lelonio.square.ui.components.SignInHint(
                                     onSignIn = onSignIn,
                                     modifier = Modifier.arrives("row").padding(horizontal = 20.dp, vertical = 6.dp),
+                                )
+                            }
+                        }
+
+                        if (listeningEvents != null && query.isBlank()) {
+                            item(key = "fluid_history_entry") {
+                                FluidLibraryEntryCard(
+                                    icon = PhosphorIcons.Regular.ClockCounterClockwise,
+                                    title = "Listening history",
+                                    onClick = { historyOpen = true },
+                                    modifier = Modifier.arrives("row").padding(vertical = 3.dp),
+                                )
+                            }
+                            item(key = "fluid_stats_entry") {
+                                FluidLibraryEntryCard(
+                                    icon = PhosphorIcons.Regular.MusicNotes,
+                                    title = "Listening stats",
+                                    subtitle = "Your month in music",
+                                    onClick = { recapOpen = true },
+                                    modifier = Modifier.arrives("row").padding(vertical = 3.dp),
                                 )
                             }
                         }
@@ -742,6 +799,7 @@ fun LibraryScreen(
                         color = Ink,
                     )
                 }
+            }
             }
             }
             }

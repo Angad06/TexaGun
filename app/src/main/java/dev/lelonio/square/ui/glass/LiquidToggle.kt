@@ -95,6 +95,7 @@ fun LiquidToggle(
     // as well. Set by the thumb, read by the tap on the whole switch.
     var movedThisPress by remember { mutableStateOf(false) }
     var fraction by remember { mutableFloatStateOf(if (selected()) 1f else 0f) }
+    val haptics = dev.lelonio.square.ui.haptics.rememberFluidHaptics()
     val dampedDragAnimation = remember(animationScope) {
         DampedDragAnimation(
             animationScope = animationScope,
@@ -103,11 +104,18 @@ fun LiquidToggle(
             visibilityThreshold = 0.001f,
             initialScale = 1f,
             pressedScale = 1.5f,
-            onDragStarted = {},
+            onDragStarted = {
+                haptics.play(dev.lelonio.square.ui.haptics.FluidHapticEvent.PressDown)
+            },
             onDragStopped = {
                 if (didDrag) {
-                    fraction = if (targetValue >= 0.5f) 1f else 0f
-                    onSelect(fraction == 1f)
+                    val next = targetValue >= 0.5f
+                    fraction = if (next) 1f else 0f
+                    haptics.play(
+                        if (next) dev.lelonio.square.ui.haptics.FluidHapticEvent.ToggleOn
+                        else dev.lelonio.square.ui.haptics.FluidHapticEvent.ToggleOff,
+                    )
+                    onSelect(next)
                     didDrag = false
                 }
                 // A tap is the whole switch's; see below.
@@ -152,8 +160,13 @@ fun LiquidToggle(
                 role = Role.Switch
                 toggleableState = ToggleableState(selected())
                 onClick {
-                    fraction = if (selected()) 0f else 1f
-                    onSelect(fraction == 1f)
+                    val next = !selected()
+                    fraction = if (next) 1f else 0f
+                    haptics.play(
+                        if (next) dev.lelonio.square.ui.haptics.FluidHapticEvent.ToggleOn
+                        else dev.lelonio.square.ui.haptics.FluidHapticEvent.ToggleOff,
+                    )
+                    onSelect(next)
                     true
                 }
             }
@@ -164,8 +177,13 @@ fun LiquidToggle(
                     onPress = { movedThisPress = false },
                     onTap = {
                         if (!movedThisPress) {
-                            fraction = if (selected()) 0f else 1f
-                            onSelect(fraction == 1f)
+                            val next = !selected()
+                            fraction = if (next) 1f else 0f
+                            haptics.play(
+                                if (next) dev.lelonio.square.ui.haptics.FluidHapticEvent.ToggleOn
+                                else dev.lelonio.square.ui.haptics.FluidHapticEvent.ToggleOff,
+                            )
+                            onSelect(next)
                         }
                     },
                 )

@@ -201,23 +201,35 @@ fun LiquidButton(
             // GestureDetector sit outside LiquidStretch.
             .then(if (isInteractive) press.gestureModifier else Modifier)
             .then(
-                if (onLongClick != null) {
-                    Modifier.combinedClickable(
-                        interactionSource = null,
-                        indication = if (isInteractive) null else LocalIndication.current,
-                        enabled = enabled,
-                        role = Role.Button,
-                        onClick = onClick,
-                        onLongClick = onLongClick,
-                    )
-                } else {
-                    Modifier.clickable(
-                        interactionSource = null,
-                        indication = if (isInteractive) null else LocalIndication.current,
-                        enabled = enabled,
-                        role = Role.Button,
-                        onClick = onClick,
-                    )
+                run {
+                    val haptics = dev.lelonio.square.ui.haptics.rememberFluidHaptics()
+                    if (onLongClick != null) {
+                        Modifier.combinedClickable(
+                            interactionSource = null,
+                            indication = if (isInteractive) null else LocalIndication.current,
+                            enabled = enabled,
+                            role = Role.Button,
+                            onClick = {
+                                haptics.play(dev.lelonio.square.ui.haptics.FluidHapticEvent.PressClick)
+                                onClick()
+                            },
+                            onLongClick = {
+                                haptics.play(dev.lelonio.square.ui.haptics.FluidHapticEvent.Confirm)
+                                onLongClick()
+                            },
+                        )
+                    } else {
+                        Modifier.clickable(
+                            interactionSource = null,
+                            indication = if (isInteractive) null else LocalIndication.current,
+                            enabled = enabled,
+                            role = Role.Button,
+                            onClick = {
+                                haptics.play(dev.lelonio.square.ui.haptics.FluidHapticEvent.PressClick)
+                                onClick()
+                            },
+                        )
+                    }
                 }
             )
             .then(

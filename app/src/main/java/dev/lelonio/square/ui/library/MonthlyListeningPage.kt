@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -287,15 +288,20 @@ private fun SongOfTheMonth(track: CatalogTrack) {
 
 @Composable
 private fun Stat(value: String, label: String, modifier: Modifier = Modifier) {
+    val shape = ContinuousRoundedRectangle(24.dp)
+    val rim = Brush.verticalGradient(
+        listOf(Ink.copy(alpha = 0.22f), Ink.copy(alpha = 0.06f)),
+    )
     Column(
         modifier
-            .clip(ContinuousRoundedRectangle(22.dp))
+            .clip(shape)
             .background(FILM)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .border(0.75.dp, rim, shape)
+            .padding(horizontal = 18.dp, vertical = 16.dp),
     ) {
         Text(
             value,
-            style = MaterialTheme.typography.headlineMedium,
+            style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
             fontWeight = FontWeight.Bold,
             color = Ink,
             maxLines = 1,

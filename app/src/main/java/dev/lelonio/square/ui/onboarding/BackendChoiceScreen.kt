@@ -115,8 +115,8 @@ private fun SourceCard(
         Box(
             Modifier
                 .size(44.dp)
-                .clip(CircleShape)
-                .background(Ink.copy(alpha = 0.1f)),
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                .background(Ink.copy(alpha = 0.11f)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(logo, contentDescription = null, tint = Ink, modifier = Modifier.size(26.dp))

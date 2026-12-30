@@ -3,6 +3,7 @@ package dev.lelonio.square.ui.theme
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.TweenSpec
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 
@@ -76,4 +77,37 @@ object FluidMotion {
     fun <T> smooth(): SpringSpec<T> = spring(DampingStandard, ResponseSmooth)
     fun <T> gentle(): SpringSpec<T> = spring(DampingChrome, ResponseGentle)
     fun <T> fluid(): SpringSpec<T> = spring(DampingFluid, ResponseStandard)
+
+    fun intSize(
+        dampingRatio: Float = DampingChrome,
+        stiffness: Float = ResponseStandard,
+    ): SpringSpec<androidx.compose.ui.unit.IntSize> = spring(
+        dampingRatio = dampingRatio,
+        stiffness = stiffness,
+        visibilityThreshold = androidx.compose.ui.unit.IntSize.VisibilityThreshold,
+    )
+
+    fun intOffset(
+        dampingRatio: Float = DampingStandard,
+        stiffness: Float = ResponseStandard,
+    ): SpringSpec<androidx.compose.ui.unit.IntOffset> = spring(
+        dampingRatio = dampingRatio,
+        stiffness = stiffness,
+        visibilityThreshold = androidx.compose.ui.unit.IntOffset.VisibilityThreshold,
+    )
+
+    private val EnterEasing = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+    private val ExitEasing = androidx.compose.animation.core.CubicBezierEasing(0.4f, 0f, 1f, 1f)
+
+    fun fadeIn(durationMs: Int = 220): TweenSpec<Float> = tween(durationMs, easing = EnterEasing)
+    fun fadeOut(durationMs: Int = 160): TweenSpec<Float> = tween(durationMs, easing = ExitEasing)
+    fun crossFade(durationMs: Int = 280): TweenSpec<Float> = tween(durationMs, easing = EnterEasing)
+    fun color(durationMs: Int = 600): androidx.compose.animation.core.FiniteAnimationSpec<androidx.compose.ui.graphics.Color> =
+        tween(durationMs, easing = EnterEasing)
+
+    fun loop(durationMs: Int): androidx.compose.animation.core.InfiniteRepeatableSpec<Float> =
+        androidx.compose.animation.core.infiniteRepeatable(
+            animation = tween(durationMs, easing = androidx.compose.animation.core.LinearEasing),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Restart,
+        )
 }
