@@ -59,7 +59,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Bold
+import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.bold.Check
+import com.adamglin.phosphoricons.regular.Info
 import dev.lelonio.square.ui.glass.LiquidButton
 import dev.lelonio.square.ui.glass.backdrop.Backdrop
 import dev.lelonio.square.ui.glass.backdrop.backdrops.emptyBackdrop
@@ -152,12 +154,18 @@ internal fun SetupScaffold(
                         .padding(top = 12.dp, bottom = 24.dp),
                     content = content,
                 )
-                Column(Modifier.padding(horizontal = PAGE_PAD).padding(bottom = 12.dp)) {
-                    if (primary != null) primary()
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = PAGE_PAD)
+                        .padding(top = 8.dp, bottom = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     if (progress != null) {
-                        Spacer(Modifier.height(18.dp))
                         StepDots(progress.second, progress.first)
                     }
+                    Spacer(Modifier.weight(1f))
+                    if (primary != null) primary()
                 }
             }
         }
@@ -278,10 +286,13 @@ internal fun AppIcon(size: androidx.compose.ui.unit.Dp = 84.dp) {
 internal val Prose: Color
     @Composable get() = Ink.copy(alpha = 0.72f)
 
+private val FluidIris = Color(0xFF8A89E2)
+private val FluidIrisContainer = Color(0xFF2B2945)
+private val FluidNoteFill = Color(0xFF1A1A22)
+
 /**
- * The way on: the app's liquid button, filled near white with a dark label,
- * the one prominent control on the sheet; dimmed while the step it closes is
- * not done.
+ * Compact Iris pill CTA used in the bottom-right corner of the setup footer
+ * (matching Fluidify's "Next" / "Start" pill).
  */
 @Composable
 internal fun PrimaryButton(
@@ -290,15 +301,15 @@ internal fun PrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    val bg = if (enabled) Color.White else Color.White.copy(alpha = 0.14f)
+    val bg = if (enabled) FluidIris else FluidIrisContainer.copy(alpha = 0.65f)
     val fg = if (enabled) Color(0xFF0A0A0E) else Color.White.copy(alpha = 0.45f)
-    androidx.compose.foundation.layout.Box(
+    Box(
         modifier = modifier
-            .fillMaxWidth()
-            .height(54.dp)
+            .height(48.dp)
             .clip(CircleShape)
             .background(bg)
-            .pressable(onClick = onClick, enabled = enabled, pressedScale = 0.97f),
+            .pressable(onClick = onClick, enabled = enabled, pressedScale = 0.96f)
+            .padding(horizontal = 24.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -313,8 +324,8 @@ internal fun PrimaryButton(
 }
 
 /**
- * An action inside a step (logging in, linking a key, saving): a row of its
- * own, centred, in the group style; the one way on stays [PrimaryButton].
+ * Inline Iris action pill inside a setup step (e.g. "Log in with Spotify",
+ * "Connect"), sized to content like Fluidify's onboarding screenshots.
  */
 @Composable
 internal fun SecondaryButton(
@@ -325,20 +336,21 @@ internal fun SecondaryButton(
 ) {
     Box(
         modifier
-            .fillMaxWidth()
-            .height(52.dp)
-            .setupCard(RowShape)
-            .pressable({ if (!busy) onClick() }, pressedScale = 0.98f),
+            .height(48.dp)
+            .clip(CircleShape)
+            .background(FluidIris)
+            .pressable({ if (!busy) onClick() }, pressedScale = 0.96f)
+            .padding(horizontal = 24.dp),
         contentAlignment = Alignment.Center,
     ) {
         if (busy) {
-            CircularProgressIndicator(strokeWidth = 2.dp, color = Ink, modifier = Modifier.size(18.dp))
+            CircularProgressIndicator(strokeWidth = 2.dp, color = Color(0xFF0A0A0E), modifier = Modifier.size(18.dp))
         } else {
             Text(
                 text,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = Ink,
+                color = Color(0xFF0A0A0E),
                 maxLines = 1,
             )
         }
@@ -363,7 +375,7 @@ internal fun CardButton(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = Ink)
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = FluidIris)
             if (detail != null) {
                 Text(
                     detail,
@@ -393,21 +405,19 @@ internal fun RoundButton(icon: ImageVector, contentDescription: String, onClick:
     }
 }
 
-/** Words that can be tapped and are not the point (skipping, closing, copying). */
+/** Quiet Iris text action (e.g. "Skip", "Close") matching Fluidify's top-right header action. */
 @Composable
 internal fun QuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    LiquidButton(
-        onClick = onClick,
-        backdrop = LocalSetupBackdrop.current,
-        contentHeight = 40.dp,
-        contentPadding = 16.dp,
-        // A clear pane, not the ground's blue: inside a step it sits over
-        // other glass, and bending that came out a dark blot.
-        surfaceColor = Color.White.copy(alpha = 0.1f),
-        modifier = modifier,
-    ) {
-        Text(text, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = Ink)
-    }
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
+        color = FluidIris,
+        modifier = modifier
+            .clip(CircleShape)
+            .pressable(onClick = onClick, pressedScale = 0.95f)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+    )
 }
 
 /**
@@ -421,14 +431,14 @@ internal fun StepHeader(title: String, overline: String? = null, icon: ImageVect
             overline.uppercase(),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
-            color = InkDim,
+            color = FluidIris,
             modifier = Modifier.padding(bottom = 6.dp),
         )
     }
     Text(
         title,
-        style = MaterialTheme.typography.headlineMedium,
-        fontWeight = FontWeight.SemiBold,
+        style = MaterialTheme.typography.displayLarge,
+        fontWeight = FontWeight.Bold,
         color = Ink,
     )
 }
@@ -444,15 +454,42 @@ internal fun ProseText(text: String) {
     )
 }
 
-/** What is worth knowing and not worth a paragraph: small, under the rest. */
+/** Rounded dark info callout card with an icon badge on the left, matching Fluidify's onboarding. */
 @Composable
 internal fun Note(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.bodySmall,
-        color = InkDim,
-        modifier = Modifier.padding(top = 14.dp),
-    )
+    Row(
+        modifier = Modifier
+            .padding(top = 16.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(FluidNoteFill)
+            .border(0.75.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp))
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .background(Color.White.copy(alpha = 0.09f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = PhosphorIcons.Regular.Info,
+                contentDescription = null,
+                tint = Ink,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            color = InkDim,
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 12.dp),
+        )
+    }
 }
 
 /** The green the system says "done" in. */
@@ -481,28 +518,26 @@ internal fun DoneRow(label: String) {
     }
 }
 
-/** Where in the steps this is: a short line for the one shown, dots for the rest. */
+/** Bottom-left step dots: active step is a slightly larger white dot, inactive dots are muted. */
 @Composable
 internal fun StepDots(count: Int, current: Int) {
     Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         repeat(count) { i ->
-            val width by animateDpAsState(if (i == current) 18.dp else 6.dp, tween(260), label = "dot")
+            val size by animateDpAsState(if (i == current) 8.dp else 6.dp, tween(220), label = "dot")
             Box(
                 Modifier
-                    .width(width)
-                    .height(6.dp)
+                    .size(size)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = if (i == current) 0.9f else 0.25f)),
+                    .background(Color.White.copy(alpha = if (i == current) 0.95f else 0.30f)),
             )
         }
     }
 }
 
-/** One numbered row of a checklist group. */
+/** One numbered row of a checklist group with an Iris-tinted badge. */
 @Composable
 internal fun ListStep(
     index: Int,
@@ -512,12 +547,12 @@ internal fun ListStep(
     Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
         Box(
             Modifier
-                .size(22.dp)
+                .size(24.dp)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.12f)),
+                .background(FluidIrisContainer),
             contentAlignment = Alignment.Center,
         ) {
-            Text("$index", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = Ink)
+            Text("$index", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = FluidIris)
         }
         Column(
             Modifier
