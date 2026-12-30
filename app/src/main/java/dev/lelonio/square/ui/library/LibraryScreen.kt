@@ -867,9 +867,23 @@ private fun Header(
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            var capsuleShown by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) { capsuleShown = true }
+            val capsuleProgress by androidx.compose.animation.core.animateFloatAsState(
+                targetValue = if (capsuleShown) 1f else 0f,
+                animationSpec = dev.lelonio.square.ui.theme.FluidMotion.smooth(),
+                label = "libraryCapsuleMorph",
+            )
             Row(
                 Modifier
-                    .arrives("button")
+                    .graphicsLayer {
+                        val p = capsuleProgress
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0.5f)
+                        translationX = (1f - p) * 28.dp.toPx()
+                        scaleX = 0.42f + 0.58f * p
+                        scaleY = 0.82f + 0.18f * p
+                        alpha = p.coerceIn(0f, 1f)
+                    }
                     .clip(pillShape)
                     .background(Ink.copy(alpha = 0.09f))
                     .border(0.75.dp, pillRim, pillShape)
