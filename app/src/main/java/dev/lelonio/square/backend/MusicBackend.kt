@@ -283,4 +283,5 @@ interface MusicBackend {
 interface PlaybackHost {
     val context: android.content.Context
     val looper: android.os.Looper
+    fun onActivePlayerChanged(player: androidx.media3.common.Player) {}
 }

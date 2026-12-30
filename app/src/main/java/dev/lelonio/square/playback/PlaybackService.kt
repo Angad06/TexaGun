@@ -532,6 +532,9 @@ class PlaybackService : MediaLibraryService() {
     private val playbackHost = object : dev.lelonio.square.backend.PlaybackHost {
         override val context get() = this@PlaybackService
         override val looper get() = mainLooper
+        override fun onActivePlayerChanged(player: androidx.media3.common.Player) {
+            followReverb()
+        }
     }
 
     override fun onCreate() {

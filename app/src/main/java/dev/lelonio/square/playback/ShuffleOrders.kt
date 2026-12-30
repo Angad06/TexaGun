@@ -71,7 +71,9 @@ object ShuffleOrders {
 
     fun isQueued(item: MediaItem) = item.mediaMetadata.extras?.getBoolean(dev.lelonio.square.ui.EXTRA_PLAY_NEXT) == true
 
-    private fun isFirst(item: MediaItem) = item.mediaMetadata.extras?.getBoolean(dev.lelonio.square.ui.EXTRA_PLAY_FIRST) == true
+    private const val EXTRA_PLAY_FIRST = "dev.lelonio.square.PLAY_FIRST"
+
+    private fun isFirst(item: MediaItem) = item.mediaMetadata.extras?.getBoolean(EXTRA_PLAY_FIRST) == true
 
     /**
      * Where [items] go in the list: "Play next" right after the song playing, "Add to queue"

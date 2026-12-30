@@ -263,20 +263,6 @@ class YumaDualDeckPlayer private constructor(
                         val uri = spec.uri.toString()
                         if (LocalLibrary.isLocal(uri)) {
                             spec.buildUpon().setUri(LocalLibrary.contentUri(uri)).build()
-                        } else if (uri.startsWith("subsonic:track:")) {
-                            val app = host.context.applicationContext as? dev.lelonio.square.SquareApplication
-                            val offlineUri = app?.offlineTrackStore?.getLocalUri(uri)
-                            if (offlineUri != null) {
-                                spec.buildUpon().setUri(offlineUri).build()
-                            } else {
-                                val songId = uri.removePrefix("subsonic:track:")
-                                val streamUrl = app?.subsonicClient?.buildStreamUrl(songId).orEmpty()
-                                if (streamUrl.isNotBlank()) {
-                                    spec.buildUpon().setUri(android.net.Uri.parse(streamUrl)).build()
-                                } else {
-                                    spec
-                                }
-                            }
                         } else {
                             spec
                         }
@@ -425,30 +411,12 @@ class YumaDualDeckPlayer private constructor(
                 return@launch
             }
 
-            val app = host.context.applicationContext as? dev.lelonio.square.SquareApplication
-            val isSubsonic = mediaId.startsWith("subsonic:track:")
-            val offlineUri = if (isSubsonic) app?.offlineTrackStore?.getLocalUri(mediaId) else null
-            if (isSubsonic && offlineUri == null) {
-                // Streamed: decode the head and tail over HTTP so the outro (fade to silence) is
-                // found, instead of mixing blind at duration - fade into a quiet tail.
-                val durationSec = mediaItem.mediaMetadata.durationMs?.takeIf { it > 0 }?.div(1000.0)
-                    ?: return@launch
-                val url = app?.subsonicClient?.buildStreamUrl(mediaId.removePrefix("subsonic:track:"))
-                    ?.takeIf { it.isNotBlank() } ?: return@launch
-                val result = TrackAnalyzer.analyzeUrl(mediaId, url, durationSec)
-                if (result != null) applyAnalysisIfCurrent(mediaId, result)
-                return@launch
-            }
-            val uri = if (offlineUri != null) {
-                offlineUri
-            } else {
-                // A phone file's item URI is its `local:track:` id, which no
-                // resolver opens: the analysis failed for every one of them.
-                (if (LocalLibrary.isLocal(mediaId)) LocalLibrary.contentUri(mediaId) else null)
-                    ?: mediaItem.localConfiguration?.uri
-                    ?: runCatching { android.net.Uri.parse(mediaId) }.getOrNull()
-                    ?: return@launch
-            }
+            // A phone file's item URI is its `local:track:` id, which no
+            // resolver opens: the analysis failed for every one of them.
+            val uri = (if (LocalLibrary.isLocal(mediaId)) LocalLibrary.contentUri(mediaId) else null)
+                ?: mediaItem.localConfiguration?.uri
+                ?: runCatching { android.net.Uri.parse(mediaId) }.getOrNull()
+                ?: return@launch
 
             val durationSec = mediaItem.mediaMetadata.durationMs?.takeIf { it > 0 }?.toDouble()?.div(1000.0)
 

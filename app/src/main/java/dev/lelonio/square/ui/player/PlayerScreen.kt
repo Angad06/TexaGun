@@ -3192,7 +3192,7 @@ internal fun AutomixBadge(status: dev.lelonio.square.playback.AutomixStatus) {
                     )
                 } else if (detail && !status.nextTrackTitle.isNullOrBlank()) {
                     Icon(
-                        imageVector = PhosphorIcons.Fill.Waveform,
+                        imageVector = PhosphorIcons.Bold.Waveform,
                         contentDescription = null,
                         tint = GlassInk,
                         modifier = Modifier.size(11.dp),
@@ -3207,7 +3207,7 @@ internal fun AutomixBadge(status: dev.lelonio.square.playback.AutomixStatus) {
                     )
                 } else {
                     Icon(
-                        imageVector = PhosphorIcons.Fill.Waveform,
+                        imageVector = PhosphorIcons.Bold.Waveform,
                         contentDescription = null,
                         tint = GlassInkDim,
                         modifier = Modifier.size(11.dp),
@@ -3232,14 +3232,13 @@ private fun MixingBars(color: Color) {
     val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "mixBars")
     val phases = listOf(0, 180, 90)
     val heights = phases.map { delayMs ->
-        androidx.compose.animation.core.animateFloat(
+        t.animateFloat(
             initialValue = 0.3f,
             targetValue = 1f,
             animationSpec = androidx.compose.animation.core.infiniteRepeatable(
                 animation = tween(420, delayMillis = delayMs, easing = androidx.compose.animation.core.LinearEasing),
                 repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
             ),
-            transition = t,
             label = "bar$delayMs",
         )
     }
