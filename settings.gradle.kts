@@ -36,3 +36,4 @@ dependencyResolutionManagement {
 rootProject.name = "HexaGun"
 include(":app")
 include(":innertube")
+include(":core:audio-dsp")

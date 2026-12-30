@@ -136,6 +136,8 @@ android {
          */
         create("dev") {
             initWith(getByName("release"))
+            // The Yuma modules (:core:audio-dsp) have only debug and release.
+            matchingFallbacks += listOf("release")
             isMinifyEnabled = false
             isShrinkResources = false
             // This build type is release-shaped, so BuildConfig.DEBUG is false
@@ -216,6 +218,8 @@ dependencies {
     // The real org.json for the JVM tests: android.jar carries only stubs.
     testImplementation("org.json:json:20240303")
     implementation(libs.timber)
+    implementation(project(":core:audio-dsp"))
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.28.0")
     // The Jam's invite as a QR code; see JamSection.
     implementation("com.google.zxing:core:3.5.3")
     // Scanning someone's Jam code: Google's own scanner, which needs no camera

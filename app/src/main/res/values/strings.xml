@@ -1102,4 +1102,8 @@
     <string name="search_history_query">Search</string>
     <string name="search_history_song">Song • %1$s</string>
     <string name="remove_from_history">Remove from history</string>
+    <string name="smart_automix">Smart Automix (BPM &amp; Beat Matching)</string>
+    <string name="automix_bass_swap">DJ Low-End Bass Swap</string>
+    <string name="automix_legacy_engine">Legacy automix engine</string>
+    <string name="automix_albums">Automix Albums</string>
 </resources>

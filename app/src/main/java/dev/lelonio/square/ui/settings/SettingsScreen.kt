@@ -91,6 +91,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.layout.heightIn
 import com.adamglin.phosphoricons.regular.UserCircle
 import com.adamglin.phosphoricons.regular.Waveform
+import com.adamglin.phosphoricons.regular.VinylRecord
 import com.adamglin.phosphoricons.regular.Drop
 import com.adamglin.phosphoricons.regular.Equalizer
 import com.adamglin.phosphoricons.regular.SlidersHorizontal
@@ -1949,6 +1950,10 @@ private fun CrossfadeSection(backdrop: Backdrop) {
     val chosen by store.seconds.collectAsStateWithLifecycle()
     val trimSilence by preferences.trimSilence.collectAsStateWithLifecycle()
     val skipFade by preferences.skipFade.collectAsStateWithLifecycle()
+    val automixEnabled by dev.lelonio.square.playback.AudioEffects.smartAutomix.collectAsStateWithLifecycle()
+    val bassSwapEnabled by dev.lelonio.square.playback.AudioEffects.automixBassSwap.collectAsStateWithLifecycle()
+    val legacyEngine by dev.lelonio.square.playback.AudioEffects.automixLegacy.collectAsStateWithLifecycle()
+    val albumsEnabled by dev.lelonio.square.playback.AudioEffects.automixAlbums.collectAsStateWithLifecycle()
 
     Section(stringResource(R.string.crossfade)) {
         CrossfadeSteps.forEachIndexed { index, seconds ->
@@ -1960,7 +1965,10 @@ private fun CrossfadeSection(backdrop: Backdrop) {
                     stringResource(R.string.crossfade_seconds, seconds)
                 },
                 selected = seconds == chosen,
-            ) { store.set(seconds) }
+            ) {
+                store.set(seconds)
+                dev.lelonio.square.playback.AudioEffects.setCrossfadeSeconds(seconds)
+            }
         }
         RowDivider()
         DownloadSwitch(
@@ -1982,6 +1990,40 @@ private fun CrossfadeSection(backdrop: Backdrop) {
             backdrop = backdrop,
             onChange = preferences::setSkipFade,
         )
+        RowDivider()
+        DownloadSwitch(
+            label = stringResource(R.string.smart_automix),
+            icon = FluidIcons.AutoAwesome,
+            checked = automixEnabled,
+            backdrop = backdrop,
+            onChange = dev.lelonio.square.playback.AudioEffects::setSmartAutomix,
+        )
+        if (automixEnabled) {
+            RowDivider()
+            DownloadSwitch(
+                label = stringResource(R.string.automix_bass_swap),
+                icon = FluidIcons.Tune,
+                checked = bassSwapEnabled,
+                backdrop = backdrop,
+                onChange = dev.lelonio.square.playback.AudioEffects::setAutomixBassSwap,
+            )
+            RowDivider()
+            DownloadSwitch(
+                label = stringResource(R.string.automix_legacy_engine),
+                icon = FluidIcons.GraphicEq,
+                checked = legacyEngine,
+                backdrop = backdrop,
+                onChange = dev.lelonio.square.playback.AudioEffects::setAutomixLegacy,
+            )
+            RowDivider()
+            DownloadSwitch(
+                label = stringResource(R.string.automix_albums),
+                icon = PhosphorIcons.Regular.VinylRecord,
+                checked = albumsEnabled,
+                backdrop = backdrop,
+                onChange = dev.lelonio.square.playback.AudioEffects::setAutomixAlbums,
+            )
+        }
         RowDivider()
         Text(
             stringResource(R.string.skip_fade_note),

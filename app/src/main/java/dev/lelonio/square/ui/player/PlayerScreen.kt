@@ -26,6 +26,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateDpAsState
@@ -2259,12 +2260,14 @@ fun PlayerScreen(
                             val chorus = remember(lyrics) {
                                 dev.lelonio.square.backend.lyrics.Chorus.starts(lyrics)
                             }
+                            val automixStatus by dev.lelonio.square.playback.AutomixStateHolder.state.collectAsStateWithLifecycle()
                             GlassProgressBar(
                                 positionMs = positionMs,
                                 durationMs = state.durationMs,
                                 onSeek = onSeek,
                                 onScrub = { scrubMs = it },
                                 marks = chorus,
+                                markerMs = automixStatus.triggerAtMs,
                                 accentColor = GlassInk,
                                 trackColor = GlassInk.copy(alpha = 0.28f),
                                 // The cover's own layer, which carries its
@@ -2274,7 +2277,7 @@ fun PlayerScreen(
                                 // out grey over a brown page.
                                 backdrop = glassBackdrop,
                             )
-                            TimeRow(shownPosition, state.durationMs)
+                            TimeRow(shownPosition, state.durationMs, automixStatus = automixStatus)
 
                             Spacer(Modifier.height(if (sideways) 6.dp else 14.dp))
                         }
@@ -3105,18 +3108,155 @@ private fun Modifier.plainClickable(onClick: () -> Unit): Modifier {
 
 /** Isolated so the ticking position recomposes only these two labels. */
 @Composable
-internal fun TimeRow(positionMs: State<Long>, durationMs: Long) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+internal fun TimeRow(
+    positionMs: State<Long>,
+    durationMs: Long,
+    automixStatus: dev.lelonio.square.playback.AutomixStatus? = null,
+) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(
             formatDuration(positionMs.value),
             style = MaterialTheme.typography.bodySmall,
             color = GlassInkDim,
         )
+        if (automixStatus != null && (automixStatus.isCrossfading || !automixStatus.quality.isNullOrEmpty() || automixStatus.nextTrackTitle != null && automixStatus.triggerAtMs != null)) {
+            AutomixBadge(automixStatus)
+        }
         Text(
             formatDuration(durationMs),
             style = MaterialTheme.typography.bodySmall,
             color = GlassInkDim,
         )
+    }
+}
+
+/**
+ * Interactive Automix / quality pill between the timestamps: shows live mixing progress,
+ * animated pulsing bars, and (on tap or while mixing) a preview of the upcoming target track.
+ */
+@Composable
+internal fun AutomixBadge(status: dev.lelonio.square.playback.AutomixStatus) {
+    var expanded by remember { mutableStateOf(false) }
+    val showDetail = expanded || (status.isCrossfading && !status.nextTrackTitle.isNullOrBlank())
+    val hasDetail = !status.nextTrackTitle.isNullOrBlank()
+    AnimatedContent(
+        targetState = Triple(status.isCrossfading, showDetail, status.quality.orEmpty()),
+        transitionSpec = {
+            (fadeIn(tween(280)) + scaleIn(tween(280), initialScale = 0.92f)) togetherWith
+                (fadeOut(tween(180)) + scaleOut(tween(180), targetScale = 0.92f)) using
+                SizeTransform(clip = false)
+        },
+        label = "automixBadge",
+    ) { (mixing, detail, quality) ->
+        Box(
+            Modifier
+                .widthIn(max = 200.dp)
+                .clip(RoundedCornerShape(50))
+                .background(GlassInk.copy(alpha = if (mixing) 0.18f else 0.10f))
+                .then(
+                    if (hasDetail) Modifier.clickable { expanded = !expanded } else Modifier,
+                ),
+        ) {
+            if (mixing && status.crossfadeProgress > 0f) {
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .fillMaxWidth(status.crossfadeProgress.coerceIn(0f, 1f))
+                        .background(GlassInk.copy(alpha = 0.18f)),
+                )
+            }
+            Row(
+                Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                if (mixing) {
+                    MixingBars(GlassInk)
+                    val pct = (status.crossfadeProgress.coerceIn(0f, 1f) * 100).toInt()
+                    val label = if (detail && !status.nextTrackTitle.isNullOrBlank()) {
+                        "→ ${status.nextTrackTitle} · $pct%"
+                    } else {
+                        "Automix · $pct%"
+                    }
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = GlassInk,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                } else if (detail && !status.nextTrackTitle.isNullOrBlank()) {
+                    Icon(
+                        imageVector = PhosphorIcons.Fill.Waveform,
+                        contentDescription = null,
+                        tint = GlassInk,
+                        modifier = Modifier.size(11.dp),
+                    )
+                    Text(
+                        "Next · ${status.nextTrackTitle}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = GlassInk,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                } else {
+                    Icon(
+                        imageVector = PhosphorIcons.Fill.Waveform,
+                        contentDescription = null,
+                        tint = GlassInkDim,
+                        modifier = Modifier.size(11.dp),
+                    )
+                    Text(
+                        quality.ifEmpty { "Automix" },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = GlassInkDim,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Three bars bouncing out of phase: the "two songs are playing together" signal. */
+@Composable
+private fun MixingBars(color: Color) {
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "mixBars")
+    val phases = listOf(0, 180, 90)
+    val heights = phases.map { delayMs ->
+        androidx.compose.animation.core.animateFloat(
+            initialValue = 0.3f,
+            targetValue = 1f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                animation = tween(420, delayMillis = delayMs, easing = androidx.compose.animation.core.LinearEasing),
+                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
+            ),
+            transition = t,
+            label = "bar$delayMs",
+        )
+    }
+    Row(
+        Modifier.size(width = 11.dp, height = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(1.5.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        heights.forEach { h ->
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight(h.value)
+                    .clip(RoundedCornerShape(1.dp))
+                    .background(color),
+            )
+        }
     }
 }
 
@@ -4095,14 +4235,16 @@ private fun SongCard(
             }
         }
         Column(Modifier.widthIn(max = 420.dp).padding(top = 12.dp)) {
+            val automixStatus by dev.lelonio.square.playback.AutomixStateHolder.state.collectAsStateWithLifecycle()
             GlassProgressBar(
                 positionMs = positionMs,
                 durationMs = state.durationMs,
                 onSeek = onSeek,
+                markerMs = automixStatus.triggerAtMs,
                 accentColor = GlassInk,
                 trackColor = GlassInk.copy(alpha = 0.28f),
             )
-            TimeRow(positionMs, state.durationMs)
+            TimeRow(positionMs, state.durationMs, automixStatus = automixStatus)
         }
         Text(
             state.title,

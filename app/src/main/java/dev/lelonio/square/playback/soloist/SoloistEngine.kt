@@ -329,10 +329,10 @@ object SoloistEngine {
     fun isEnabled(context: Context): Boolean = isWanted(context) && isReady(context) && _failed.value == null
 
     /**
-     * Why Soloist was given up on for now, librespot playing meanwhile: it
-     * would not stay up, or its build ran out. Cleared by anything that may
-     * have mended it (a key, a new build, the choice made again, a new run of
-     * the app).
+     * Why Soloist was given up on for now (librespot playback is removed, so
+     * Spotify audio stays paused until Soloist recovers). Cleared by anything
+     * that may have mended it (a key, a new build, the choice made again, a new
+     * run of the app).
      */
     private val _failed = MutableStateFlow<String?>(null)
     val failed: StateFlow<String?> = _failed.asStateFlow()
@@ -342,15 +342,14 @@ object SoloistEngine {
     private var crashes = 0
 
     private fun giveUp(reason: String?) {
-        Log.w(TAG, "giving up on Soloist for now: $reason")
+        Log.w(TAG, "Soloist stopped (no librespot fallback): $reason")
         _failed.value = reason ?: "Soloist stopped"
         refresh(app)
         // A build past its date is the likeliest cause, and the cure.
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             SoloistDownload.fetch(app, force = true)
         }
-        // For non-expired builds, automatically retry after a breather instead of
-        // staying permanently fallen back on librespot until app restart.
+        // Automatically retry after a breather instead of staying stopped until app restart.
         val expired = (_setup.value.expiresInDays ?: 1) <= 0
         if (!expired && !autoRetryScheduled && isWanted(app)) {
             autoRetryScheduled = true

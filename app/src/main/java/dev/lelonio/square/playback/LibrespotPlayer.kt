@@ -143,6 +143,10 @@ class LibrespotPlayer(
                     }.onFailure { android.util.Log.w("SquarePlayer", "could not take over", it) }
                 }
                 if (generation != queueLoadGeneration) return@engine
+                if (!isRemotePlayback) {
+                    android.util.Log.i("SquarePlayer", "librespot local playback removed; awaiting Soloist")
+                    return@engine
+                }
                 NativeBridge.djSetActive(djActive)
                 NativeBridge.loadQueue(tracks.map { it.uri }, index, wanted, positionMs, contextUri)
                 // A load leaves the engine with nothing repeated, whatever was
@@ -170,7 +174,7 @@ class LibrespotPlayer(
     private val focus = AudioFocusController(
         context,
         onPause = { engine("pause") { NativeBridge.pause() } },
-        onResume = { engine("play") { NativeBridge.play() } },
+        onResume = { if (isRemotePlayback) engine("play") { NativeBridge.play() } },
         onDuck = { onDuck(it) },
         pauseOnLoss = {
             !parked && (context.applicationContext as? dev.lelonio.square.SquareApplication)
@@ -713,19 +717,8 @@ class LibrespotPlayer(
         }
     }
 
-    private val resumeHereHandler: (dev.lelonio.square.data.RemotePlayback) -> Unit = { target ->
-        handler.post {
-            if (!released && focus.requestFocus()) {
-                engine("resume Connect playback") {
-                    runCatching {
-                        NativeBridge.resumeHere(target.realContext.orEmpty(), target.uri, target.positionMs.toInt())
-                    }.onFailure {
-                        handler.post { if (!released) focus.abandonFocus() }
-                        throw it
-                    }
-                }
-            }
-        }
+    private val resumeHereHandler: (dev.lelonio.square.data.RemotePlayback) -> Unit = { _ ->
+        android.util.Log.i("SquarePlayer", "librespot local playback removed; ignoring resumeHere")
     }
 
     init {
@@ -1211,7 +1204,7 @@ class LibrespotPlayer(
                     engineStopped = false
                     pushQueue(startPlaying = true, positionMs = positionMs.toInt())
                     invalidateState()
-                } else {
+                } else if (isRemotePlayback) {
                     val generation = queueLoadGeneration
                     engine("play") {
                         runCatching { NativeBridge.play() }.onFailure {
@@ -1227,6 +1220,8 @@ class LibrespotPlayer(
                             throw it
                         }
                     }
+                } else {
+                    android.util.Log.i("SquarePlayer", "librespot local playback removed; awaiting Soloist")
                 }
             }
             // A pending switch can still have the previous song buffered.

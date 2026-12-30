@@ -112,6 +112,93 @@ object AudioEffects {
         prefs?.edit()?.putFloat(KEY_EIGHT_D, wanted)?.commit()
     }
 
+    private val _bassBoost = MutableStateFlow(0)
+    val bassBoost: StateFlow<Int> = _bassBoost.asStateFlow()
+
+    private val _virtualizer = MutableStateFlow(0)
+    val virtualizer: StateFlow<Int> = _virtualizer.asStateFlow()
+
+    private val _outputGainMb = MutableStateFlow(0)
+    val outputGainMb: StateFlow<Int> = _outputGainMb.asStateFlow()
+
+    private val _audioOffload = MutableStateFlow(true)
+    val audioOffload: StateFlow<Boolean> = _audioOffload.asStateFlow()
+
+    private val _smartAutomix = MutableStateFlow(true)
+    val smartAutomix: StateFlow<Boolean> = _smartAutomix.asStateFlow()
+
+    private val _automixBassSwap = MutableStateFlow(true)
+    val automixBassSwap: StateFlow<Boolean> = _automixBassSwap.asStateFlow()
+
+    // The pre-Pulse pair planner, kept one release as a fallback; removed in the release after.
+    private val _automixLegacy = MutableStateFlow(false)
+    val automixLegacy: StateFlow<Boolean> = _automixLegacy.asStateFlow()
+
+    // Off: an album played in order is left to gapless playback.
+    private val _automixAlbums = MutableStateFlow(false)
+    val automixAlbums: StateFlow<Boolean> = _automixAlbums.asStateFlow()
+
+    private val _crossfadeSeconds = MutableStateFlow(6)
+    val crossfadeSeconds: StateFlow<Int> = _crossfadeSeconds.asStateFlow()
+
+    fun setBassBoost(strength: Int) {
+        val wanted = strength.coerceIn(0, 1000)
+        if (wanted == _bassBoost.value) return
+        _bassBoost.value = wanted
+        prefs?.edit()?.putInt(KEY_BASS_BOOST, wanted)?.commit()
+    }
+
+    fun setVirtualizer(strength: Int) {
+        val wanted = strength.coerceIn(0, 1000)
+        if (wanted == _virtualizer.value) return
+        _virtualizer.value = wanted
+        prefs?.edit()?.putInt(KEY_VIRTUALIZER, wanted)?.commit()
+    }
+
+    fun setOutputGainMb(gainMb: Int) {
+        val wanted = gainMb.coerceIn(-1500, 1500)
+        if (wanted == _outputGainMb.value) return
+        _outputGainMb.value = wanted
+        prefs?.edit()?.putInt(KEY_OUTPUT_GAIN, wanted)?.commit()
+    }
+
+    fun setAudioOffload(enabled: Boolean) {
+        if (enabled == _audioOffload.value) return
+        _audioOffload.value = enabled
+        prefs?.edit()?.putBoolean(KEY_AUDIO_OFFLOAD, enabled)?.commit()
+    }
+
+    fun setSmartAutomix(enabled: Boolean) {
+        if (enabled == _smartAutomix.value) return
+        _smartAutomix.value = enabled
+        prefs?.edit()?.putBoolean(KEY_SMART_AUTOMIX, enabled)?.commit()
+    }
+
+    fun setAutomixBassSwap(enabled: Boolean) {
+        if (enabled == _automixBassSwap.value) return
+        _automixBassSwap.value = enabled
+        prefs?.edit()?.putBoolean(KEY_AUTOMIX_BASS_SWAP, enabled)?.commit()
+    }
+
+    fun setAutomixLegacy(enabled: Boolean) {
+        if (enabled == _automixLegacy.value) return
+        _automixLegacy.value = enabled
+        prefs?.edit()?.putBoolean(KEY_AUTOMIX_LEGACY, enabled)?.commit()
+    }
+
+    fun setAutomixAlbums(enabled: Boolean) {
+        if (enabled == _automixAlbums.value) return
+        _automixAlbums.value = enabled
+        prefs?.edit()?.putBoolean(KEY_AUTOMIX_ALBUMS, enabled)?.commit()
+    }
+
+    fun setCrossfadeSeconds(seconds: Int) {
+        val wanted = seconds.coerceIn(0, 20)
+        if (wanted == _crossfadeSeconds.value) return
+        _crossfadeSeconds.value = wanted
+        prefs?.edit()?.putInt(KEY_CROSSFADE_SECONDS, wanted)?.commit()
+    }
+
     fun load(context: Context) {
         if (prefs != null) return
         val store = context.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
@@ -122,10 +209,16 @@ object AudioEffects {
         _karaoke.value = store.getFloat(KEY_KARAOKE, 0f)
         _acapella.value = store.getFloat(KEY_ACAPELLA, 0f)
         _eightD.value = store.getFloat(KEY_EIGHT_D, 0f)
+        _audioOffload.value = store.getBoolean(KEY_AUDIO_OFFLOAD, true)
+        _smartAutomix.value = store.getBoolean(KEY_SMART_AUTOMIX, true)
+        _automixBassSwap.value = store.getBoolean(KEY_AUTOMIX_BASS_SWAP, true)
+        _automixLegacy.value = store.getBoolean(KEY_AUTOMIX_LEGACY, false)
+        _automixAlbums.value = store.getBoolean(KEY_AUTOMIX_ALBUMS, false)
+        _crossfadeSeconds.value = store.getInt(KEY_CROSSFADE_SECONDS, 6)
         dev.lelonio.square.playback.stems.Stems.init(context)
         android.util.Log.i(
             "SpotAudio",
-            "effects restored: reverb=${_reverb.value} speed=${_speed.value} pitch=${_pitch.value}",
+            "effects restored: reverb=${_reverb.value} speed=${_speed.value} pitch=${_pitch.value} automix=${_smartAutomix.value}",
         )
     }
 
@@ -187,4 +280,13 @@ object AudioEffects {
     private const val KEY_KARAOKE = "karaoke"
     private const val KEY_ACAPELLA = "acapella"
     private const val KEY_EIGHT_D = "eight_d"
+    private const val KEY_BASS_BOOST = "bass_boost"
+    private const val KEY_VIRTUALIZER = "virtualizer"
+    private const val KEY_OUTPUT_GAIN = "output_gain_mb"
+    private const val KEY_AUDIO_OFFLOAD = "audio_offload"
+    private const val KEY_SMART_AUTOMIX = "smart_automix"
+    private const val KEY_AUTOMIX_BASS_SWAP = "automix_bass_swap"
+    private const val KEY_AUTOMIX_LEGACY = "automix_legacy_engine"
+    private const val KEY_AUTOMIX_ALBUMS = "automix_albums"
+    private const val KEY_CROSSFADE_SECONDS = "crossfade_seconds"
 }

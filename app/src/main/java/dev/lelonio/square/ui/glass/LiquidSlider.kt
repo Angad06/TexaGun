@@ -101,6 +101,8 @@ fun LiquidSlider(
     // LOCAL CHANGE: false puts the thumb where the value is however far that
     // is, for a value caught up with before anybody has seen it.
     springs: () -> Boolean = { true },
+    markerMs: Long? = null,
+    durationMs: Long = 0L,
 ) {
 
     val trackBackdrop = rememberLayerBackdrop()
@@ -286,6 +288,27 @@ fun LiquidSlider(
                     .height(6f.dp)
                     .fillMaxWidth()
             )
+
+            if (markerMs != null && durationMs > 0L) {
+                val markerFraction = (markerMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+                if (markerFraction < 1f) {
+                    Box(
+                        Modifier
+                            .clip(ContinuousCapsule())
+                            .background(accentColor.copy(alpha = 0.38f))
+                            .height(6f.dp)
+                            .fillMaxWidth()
+                            .layout { measurable, constraints ->
+                                val placeable = measurable.measure(constraints)
+                                val startX = (constraints.maxWidth * markerFraction).fastRoundToInt()
+                                val width = (constraints.maxWidth - startX).coerceAtLeast(0)
+                                layout(width, placeable.height) {
+                                    placeable.place(startX, 0)
+                                }
+                            }
+                    )
+                }
+            }
 
             Box(
                 Modifier

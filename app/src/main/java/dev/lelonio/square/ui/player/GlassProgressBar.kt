@@ -96,6 +96,8 @@ fun GlassProgressBar(
      * close to one lands on it.
      */
     marks: List<Long> = emptyList(),
+    /** Optional start position (ms) of the planned Smart Automix transition zone. */
+    markerMs: Long? = null,
 ) {
     val fractions = remember(marks, durationMs) {
         if (durationMs <= 0) emptyList()
@@ -254,6 +256,25 @@ fun GlassProgressBar(
                 .clip(RoundedCornerShape(50))
                 .background(trackColor),
         )
+        if (markerMs != null && durationMs > 0L) {
+            val markerFraction = (markerMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+            if (markerFraction < 1f) {
+                Box(
+                    Modifier
+                        .padding(vertical = 11.dp)
+                        .height(6.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(50))
+                        .background(accentColor.copy(alpha = 0.38f))
+                        .layout { measurable, constraints ->
+                            val placeable = measurable.measure(constraints)
+                            val startX = (constraints.maxWidth * markerFraction).roundToInt()
+                            val w = (constraints.maxWidth - startX).coerceAtLeast(0)
+                            layout(w, placeable.height) { placeable.place(startX, 0) }
+                        },
+                )
+            }
+        }
         Box(
             Modifier
                 .padding(vertical = 11.dp)

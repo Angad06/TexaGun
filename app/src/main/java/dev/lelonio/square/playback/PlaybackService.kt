@@ -1126,6 +1126,7 @@ class PlaybackService : MediaLibraryService() {
      */
     private fun exoOf(player: androidx.media3.common.Player?): androidx.media3.exoplayer.ExoPlayer? =
         player as? androidx.media3.exoplayer.ExoPlayer
+            ?: (player as? dev.lelonio.square.playback.engine.YumaDualDeckPlayer)?.forwardingPlayer?.activePlayer as? androidx.media3.exoplayer.ExoPlayer
             ?: (player as? androidx.media3.common.ForwardingPlayer)?.wrappedPlayer as? androidx.media3.exoplayer.ExoPlayer
 
     /** Puts the room on the player in front, or takes it off the one leaving. */
@@ -1685,12 +1686,9 @@ class PlaybackService : MediaLibraryService() {
             built.restorePlaybackParameters(AudioEffects.speed.value, AudioEffects.pitch.value)
 
             NativeBridge.initContext(this)
-            // Before connectEngine: the sink is built as soon as playback starts
-            // and has nowhere to write without it.
-            NativeBridge.setAudioOutput(audioOutput)
-
-            // Reverb is not part of the Player interface, so it arrives here
-            // rather than through the media session.
+            // Hard-removed librespot audio playback: do NOT attach audioOutput to NativeBridge so
+            // librespot can never emit local audio (audioOutput stays dedicated to Soloist offline files).
+            // NativeBridge session stays alive solely for Spotify login, catalogue, playlists, and Connect/Soloist.
             scope.launch {
                 AudioEffects.reverb.collect(audioOutput::setReverbAmount)
             }
