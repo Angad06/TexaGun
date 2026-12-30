@@ -99,11 +99,15 @@ fun OnboardingScreen(
     androidx.activity.compose.BackHandler(enabled = step > 0 || fromSettings) {
         if (step > 0) step-- else onFinish()
     }
-    val loggedIn = state is MainViewModel.UiState.Ready
     // The engine page only where Soloist runs (arm64).
     val context = androidx.compose.ui.platform.LocalContext.current
+    val app = remember(context) { context.applicationContext as? dev.lelonio.square.SquareApplication }
     val engine = remember { dev.lelonio.square.playback.soloist.SoloistRuntime.isSupported(context) }
     val soloist = dev.lelonio.square.ui.settings.rememberSoloistSetup()
+    val hasSpotifySession = remember(state, soloist.signedIn) {
+        app?.let { runCatching { it.tokenStore.isLoggedIn }.getOrDefault(false) } == true
+    }
+    val loggedIn = state is MainViewModel.UiState.Ready || hasSpotifySession || soloist.signedIn
     // Soloist chosen: its three steps follow the choice, one page each.
     val pages = buildList {
         add(Page.WELCOME); add(Page.LOG_IN)
@@ -155,7 +159,7 @@ fun OnboardingScreen(
                     Page.WELCOME -> Welcome(language, onLanguage)
                     Page.LOG_IN -> LogIn(
                         loggedIn = loggedIn,
-                        connecting = state is MainViewModel.UiState.Loading,
+                        connecting = state is MainViewModel.UiState.Loading || state is MainViewModel.UiState.Connecting,
                         onLogIn = onLogIn,
                     )
                     Page.ENGINE -> Engine(soloist)
