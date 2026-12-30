@@ -1353,7 +1353,7 @@ private fun SettingsIndex(
                 .fillMaxWidth()
                 .arrives("chip")
                 .clip(cardShape)
-                .background(dev.lelonio.square.ui.theme.pageGround())
+                .background(dev.lelonio.square.ui.theme.pageGround().copy(alpha = 0.42f))
                 .drawBehind { drawRect(cardFill) }
                 .border(0.75.dp, cardRim, cardShape),
         ) {

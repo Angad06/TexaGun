@@ -274,7 +274,7 @@
     <string name="onboarding_step_of">Step %1$d of %2$d</string>
     <string name="onboarding_login_title">Log in to Spotify</string>
     <string name="onboarding_login_1">The browser opens on Spotify\'s page. You authorise, and it brings you back here.</string>
-    <string name="onboarding_login_2">You only ever type your password on Spotify\'s own page: Square never sees it.</string>
+    <string name="onboarding_login_2">You only ever type your password on Spotify\'s own page: HexaGun never sees it.</string>
     <string name="onboarding_login_done">Logged in</string>
     <string name="onboarding_open_dashboard">Open the dashboard</string>
     <string name="onboarding_done_title">All set</string>
@@ -880,9 +880,10 @@
     <string name="eq_save_preset">Save as preset</string>
     <string name="eq_reset">Reset to flat</string>
     <string name="eq_hint">Touch and drag the bands</string>
-    <string name="eq_note">Each output keeps its own curve. When you connect other headphones, Square switches to theirs. Boosts lower the overall level by the same amount, so nothing clips.</string>
+    <string name="eq_note">Each output keeps its own curve. When you connect other headphones, HexaGun switches to theirs. Boosts lower the overall level by the same amount, so nothing clips.</string>
     <string name="eq_flat">Flat</string>
     <string name="eq_bass_boost">Bass boost</string>
+    <string name="volume_boost">Volume boost</string>
     <string name="eq_bass_reducer">Bass reducer</string>
     <string name="eq_treble_boost">Treble boost</string>
     <string name="eq_treble_reducer">Treble reducer</string>

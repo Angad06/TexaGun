@@ -2092,6 +2092,9 @@ fun PlayerScreen(
                             SungLineCapsule(
                                 lyrics = lyrics,
                                 positionMs = positionMs,
+                                isPlaying = state.isPlaying,
+                                auraColors = auraColors,
+                                coverTone = coverTone,
                                 backdrop = lowerBackdrop,
                                 onOpenLyrics = { panel = PlayerPanel.LYRICS },
                                 modifier = Modifier
@@ -4169,35 +4172,121 @@ private fun SungLine(
 }
 
 /**
- * Fluidify-style live glowing lyric capsule placed directly above the title
- * pill on the cover screen. Cross-fades smoothly between lines, animates its
- * height on a critically damped spring, and opens the full Lyrics tab on tap.
+ * Live glowing lyric capsule placed directly above the title pill on the cover
+ * screen. Reuses [SyllableSyncLine] so it plays the exact same word-by-word
+ * karaoke sweep, glow bloom, and spring bounce as the full Lyrics tab, and
+ * falls back to smooth synthesized word-by-word timing for line-synced lyrics.
  */
 @Composable
 private fun SungLineCapsule(
     lyrics: dev.lelonio.square.data.Lyrics,
     positionMs: State<Long>,
+    isPlaying: Boolean,
+    auraColors: List<Color>,
+    coverTone: Color,
     backdrop: Backdrop,
     onOpenLyrics: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val line by remember(lyrics) {
-        androidx.compose.runtime.derivedStateOf {
-            val now = positionMs.value
-            lyrics.lines.lastOrNull { (it.startTimeMs ?: Long.MAX_VALUE) <= now }
-                ?.text?.trim().orEmpty()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val preferences = remember(context) {
+        (context.applicationContext as dev.lelonio.square.SquareApplication).preferences
+    }
+    val syncMode by preferences.lyricsSyncMode.collectAsStateWithLifecycle()
+    val inactiveBlur by preferences.lyricsInactiveBlur.collectAsStateWithLifecycle()
+    val glowIntensity by preferences.lyricsGlowIntensity.collectAsStateWithLifecycle()
+    val glowRadius by preferences.lyricsGlowRadius.collectAsStateWithLifecycle()
+    val jumpStrength by preferences.lyricsJumpStrength.collectAsStateWithLifecycle()
+    val lyricsColorMode by preferences.lyricsColorMode.collectAsStateWithLifecycle()
+    val lyricsCustomColor by preferences.lyricsCustomColor.collectAsStateWithLifecycle()
+    val output = rememberAudioOutput()
+    val offsets by preferences.lyricsOffsets.collectAsStateWithLifecycle()
+    val delayMs by androidx.compose.runtime.rememberUpdatedState((offsets[output.key] ?: 0).toLong())
+
+    val dynamicColor = remember(auraColors, coverTone) {
+        dynamicLyricsColor(auraColors, coverTone)
+    }
+    val targetLyricsColor = when (lyricsColorMode) {
+        dev.lelonio.square.data.PreferencesStore.LyricsColorMode.WHITE -> Color.White
+        dev.lelonio.square.data.PreferencesStore.LyricsColorMode.DYNAMIC -> dynamicColor
+        dev.lelonio.square.data.PreferencesStore.LyricsColorMode.CUSTOM -> Color(lyricsCustomColor)
+    }
+    val lyricsColor by androidx.compose.animation.animateColorAsState(
+        targetValue = targetLyricsColor,
+        animationSpec = tween(700),
+        label = "capsuleLyricsColor",
+    )
+
+    // Frame-rate clock matching LyricsView's live progression so the karaoke sweep is silky smooth.
+    val liveMs = remember { androidx.compose.runtime.mutableLongStateOf(positionMs.value) }
+    androidx.compose.runtime.LaunchedEffect(isPlaying, lyrics) {
+        if (!isPlaying) {
+            liveMs.longValue = ((dev.lelonio.square.playback.HeardPosition.now() ?: positionMs.value) - delayMs).coerceAtLeast(0L)
+            return@LaunchedEffect
+        }
+        while (true) {
+            androidx.compose.runtime.withFrameNanos {
+                liveMs.longValue = ((dev.lelonio.square.playback.HeardPosition.now() ?: positionMs.value) - delayMs).coerceAtLeast(0L)
+            }
         }
     }
-    if (line.isBlank()) return
-    val glowColor = dev.lelonio.square.ui.theme.SlidingAccent
-    val glowStyle = MaterialTheme.typography.titleMedium.copy(
-        fontWeight = FontWeight.SemiBold,
-        shadow = androidx.compose.ui.graphics.Shadow(
-            color = glowColor.copy(alpha = 0.55f),
-            offset = androidx.compose.ui.geometry.Offset.Zero,
-            blurRadius = 18f,
-        ),
+    val progressProvider = remember { { liveMs.longValue } }
+
+    val activeIndex by remember(lyrics) {
+        androidx.compose.runtime.derivedStateOf {
+            val now = liveMs.longValue
+            val idx = lyrics.lines.indexOfLast { (it.startTimeMs ?: Long.MAX_VALUE) <= now }
+            idx
+        }
+    }
+    val activeLine = lyrics.lines.getOrNull(activeIndex)
+    val lineText = activeLine?.text?.trim().orEmpty()
+    if (activeLine == null || lineText.isBlank() || lineText == "♪") return
+
+    val nextStartMs = lyrics.lines.getOrNull(activeIndex + 1)?.startTimeMs
+    val capsuleLine = remember(activeLine, nextStartMs) {
+        if (activeLine.words.isNotEmpty()) {
+            activeLine
+        } else {
+            val start = activeLine.startTimeMs ?: 0L
+            val end = (activeLine.endTimeMs ?: nextStartMs ?: (start + 3_500L)).coerceAtLeast(start + 400L)
+            val tokens = lineText.split(Regex("\\s+")).filter { it.isNotEmpty() }
+            if (tokens.isEmpty()) {
+                activeLine
+            } else {
+                val totalChars = tokens.sumOf { it.length.coerceAtLeast(1) }.toFloat()
+                var cursor = start.toFloat()
+                val span = (end - start).toFloat()
+                val built = tokens.mapIndexed { i, token ->
+                    val share = (token.length.coerceAtLeast(1) / totalChars) * span
+                    val wStart = cursor.toLong()
+                    val wEnd = if (i == tokens.lastIndex) end else (cursor + share).toLong().coerceAtLeast(wStart + 40L)
+                    cursor += share
+                    dev.lelonio.square.data.LyricWord(wStart, wEnd, token)
+                }
+                activeLine.copy(words = built, endTimeMs = end, isEstimatedWords = true)
+            }
+        }
+    }
+
+    val compactSettings = remember(inactiveBlur, glowIntensity, glowRadius, jumpStrength) {
+        LyricVisualSettings(
+            inactiveBlur = inactiveBlur,
+            glowIntensity = glowIntensity.coerceAtLeast(0.95f),
+            glowRadius = (glowRadius * 0.65f).coerceIn(0.45f, 0.9f),
+            jumpStrength = (jumpStrength * 0.42f).coerceIn(0.3f, 0.65f),
+            lyricsSize = 1f,
+        )
+    }
+    val compactStyle = MaterialTheme.typography.titleMedium.copy(
+        fontWeight = FontWeight.Bold,
+        fontSize = 16.sp,
+        lineHeight = 22.sp,
     )
+    val useSyllable = (syncMode == dev.lelonio.square.data.PreferencesStore.LyricsSyncMode.SYLLABLE ||
+        syncMode == dev.lelonio.square.data.PreferencesStore.LyricsSyncMode.WORD) &&
+        capsuleLine.words.isNotEmpty()
+
     GlassSurface(
         backdrop = backdrop,
         shape = RoundedCornerShape(24.dp),
@@ -4205,41 +4294,67 @@ private fun SungLineCapsule(
             .fillMaxWidth()
             .clickable(onClick = onOpenLyrics),
     ) {
-        androidx.compose.animation.AnimatedContent(
-            targetState = line,
-            transitionSpec = {
-                (fadeIn(dev.lelonio.square.ui.theme.FluidMotion.fadeIn(260)) +
-                    androidx.compose.animation.slideInVertically(
-                        dev.lelonio.square.ui.theme.FluidMotion.intOffset(),
-                    ) { it / 4 })
-                    .togetherWith(
-                        fadeOut(dev.lelonio.square.ui.theme.FluidMotion.fadeOut(190)) +
-                            androidx.compose.animation.slideOutVertically(
-                                dev.lelonio.square.ui.theme.FluidMotion.intOffset(),
-                            ) { -it / 5 },
+        androidx.compose.runtime.CompositionLocalProvider(
+            LocalLyricVisualSettings provides compactSettings,
+            LocalLyricsColor provides lyricsColor,
+            LocalLyricTextStyleOverride provides compactStyle,
+        ) {
+            androidx.compose.animation.AnimatedContent(
+                targetState = capsuleLine,
+                contentKey = { "${it.startTimeMs}:${it.text}" },
+                transitionSpec = {
+                    (fadeIn(dev.lelonio.square.ui.theme.FluidMotion.fadeIn(260)) +
+                        androidx.compose.animation.slideInVertically(
+                            dev.lelonio.square.ui.theme.FluidMotion.intOffset(),
+                        ) { it / 4 })
+                        .togetherWith(
+                            fadeOut(dev.lelonio.square.ui.theme.FluidMotion.fadeOut(190)) +
+                                androidx.compose.animation.slideOutVertically(
+                                    dev.lelonio.square.ui.theme.FluidMotion.intOffset(),
+                                ) { -it / 5 },
+                        )
+                        .using(
+                            androidx.compose.animation.SizeTransform(clip = false) { _, _ ->
+                                dev.lelonio.square.ui.theme.FluidMotion.intSize(
+                                    dampingRatio = dev.lelonio.square.ui.theme.FluidMotion.DampingChrome,
+                                    stiffness = dev.lelonio.square.ui.theme.FluidMotion.ResponseSmooth,
+                                )
+                            },
+                        )
+                },
+                label = "sungLineCapsule",
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer { clip = false }
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+            ) { currentLine ->
+                if (useSyllable) {
+                    SyllableSyncLine(
+                        line = currentLine,
+                        syncMode = syncMode,
+                        progressProvider = progressProvider,
+                        isBackground = false,
+                        isOppositeAligned = false,
                     )
-                    .using(
-                        androidx.compose.animation.SizeTransform(clip = false) { _, _ ->
-                            dev.lelonio.square.ui.theme.FluidMotion.intSize(
-                                dampingRatio = dev.lelonio.square.ui.theme.FluidMotion.DampingChrome,
-                                stiffness = dev.lelonio.square.ui.theme.FluidMotion.ResponseSmooth,
-                            )
-                        },
+                } else {
+                    val shadowBlur = 10f * compactSettings.glowIntensity * compactSettings.glowRadius
+                    val shadowAlpha = (0.85f * compactSettings.glowIntensity).coerceIn(0f, 1f)
+                    Text(
+                        text = currentLine.text,
+                        style = compactStyle.copy(
+                            shadow = androidx.compose.ui.graphics.Shadow(
+                                color = lyricsColor.copy(alpha = shadowAlpha),
+                                offset = androidx.compose.ui.geometry.Offset.Zero,
+                                blurRadius = shadowBlur,
+                            ),
+                        ),
+                        color = lyricsColor,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth(),
                     )
-            },
-            label = "sungLineCapsule",
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-        ) { text ->
-            Text(
-                text = text,
-                style = glowStyle,
-                color = GlassInk,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth(),
-            )
+                }
+            }
         }
     }
 }

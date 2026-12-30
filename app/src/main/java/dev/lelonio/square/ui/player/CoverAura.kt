@@ -107,7 +107,7 @@ fun CoverAura(
             val radius = size.maxDimension * 0.62f
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(color.copy(alpha = 0.5f), Color.Transparent),
+                    colors = listOf(color.copy(alpha = 0.58f), Color.Transparent),
                     center = centre,
                     radius = radius,
                 ),

@@ -69,6 +69,7 @@ import com.adamglin.phosphoricons.regular.Sparkle
 import com.adamglin.phosphoricons.regular.Trash
 import com.adamglin.phosphoricons.regular.X
 import dev.lelonio.square.R
+import dev.lelonio.square.ui.components.Artwork
 import dev.lelonio.square.ui.glass.pressable
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -359,7 +360,7 @@ internal fun QueueList(
             }
 
             // Room for the bars that float over the bottom of the list.
-            item(key = "end") { Box(Modifier.padding(bottom = if (selecting || actions.onUndo != null) 104.dp else 8.dp)) }
+            item(key = "end") { Box(Modifier.padding(bottom = if (selecting || actions.onUndo != null) 116.dp else 8.dp)) }
             }
         }
 
@@ -501,6 +502,14 @@ private fun TrackRow(
                 }
             }
         }
+        Artwork(
+            url = entry.artworkUrl,
+            title = entry.title,
+            corner = 10.dp,
+            decodeSize = 46.dp,
+            modifier = Modifier.size(46.dp),
+        )
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 entry.title,
@@ -710,18 +719,18 @@ private fun ActionBar(
 ) {
     Box(
         Modifier
-            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 14.dp)
             .fillMaxWidth(),
     ) {
         GlassSurface(
             backdrop = backdrop,
             shape = RoundedCornerShape(50),
             blurScale = 1.6f,
-            minBlurDp = 22f,
-            surfaceColor = Color(0xCC1A1A22),
+            minBlurDp = 24f,
+            surfaceColor = Color(0xF015151C),
             modifier = Modifier
                 .fillMaxWidth()
-                .shadow(18.dp, RoundedCornerShape(50), ambientColor = Color.Black, spotColor = Color.Black),
+                .shadow(20.dp, RoundedCornerShape(50), ambientColor = Color.Black, spotColor = Color.Black),
         ) {
             Row(
                 Modifier

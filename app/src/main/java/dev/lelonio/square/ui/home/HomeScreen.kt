@@ -801,7 +801,7 @@ private fun Header(
             // leaves no band when there is nothing scrolled under it.
             .background(
                 Brush.verticalGradient(
-                    0f to dev.lelonio.square.ui.theme.pageGround(),
+                    0f to dev.lelonio.square.ui.theme.pageGround().copy(alpha = 0.28f),
                     1f to Color.Transparent,
                 ),
             )
