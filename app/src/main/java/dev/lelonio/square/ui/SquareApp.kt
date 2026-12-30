@@ -573,33 +573,30 @@ private fun tabOrigin() = androidx.compose.ui.graphics.TransformOrigin(TabMotion
 
 private fun tabEnter(step: Int, pop: Boolean = false): androidx.compose.animation.EnterTransition {
     TabMotion.step = step
-    // Going back, the page left is the one on top, so it is the one that fades,
-    // over a page that is already there.
-    if (pop && TabMotion.pieces) return androidx.compose.animation.EnterTransition.None
-    // The page itself comes up from its top (see TabPage); it needs no fade.
-    if (TabMotion.pieces && step != 0) return androidx.compose.animation.EnterTransition.None
-    // With the pieces on, the page's first cover travels to its place above
-    // the pages while the page itself only fades; the old page stays whole
-    // until the new one is up, so the dark behind never shows.
-    if (TabMotion.pieces) {
-        return androidx.compose.animation.fadeIn(tween(180))
-    }
-    // Off, the change is the one the app had before: the page slides in a short
-    // way as the old one is nearly gone.
+    // With pieces on and moving forward, the arriving page's elements cascade
+    // in individually (see PageArrival). When popping back (e.g. Search -> Home),
+    // always run a smooth reveal so the returning page never snaps in blankly.
+    if (TabMotion.pieces && step != 0 && !pop) return androidx.compose.animation.EnterTransition.None
+    val settle = if (TabMotion.pieces) 0 else TAB_SETTLE_MS
     return androidx.compose.animation.slideInHorizontally(
-        FluidMotion.standard(),
+        tween(280, delayMillis = settle, easing = androidx.compose.animation.core.EaseOutCubic),
     ) { it * step / 16 } +
-        androidx.compose.animation.fadeIn(FluidMotion.snappy())
+        androidx.compose.animation.fadeIn(tween(220, delayMillis = settle / 2, easing = TravelEasing))
 }
 
-private fun tabExit(pop: Boolean = false): androidx.compose.animation.ExitTransition {
-    val step = TabMotion.step
-    // The elements of the page left go up by themselves (see PageArrival); the
-    // page is only kept until they have gone.
+private fun tabExit(step: Int = TabMotion.step, pop: Boolean = false): androidx.compose.animation.ExitTransition {
+    // Smoothly fade and nudge the leaving page out (avoiding the 340ms freeze +
+    // 1ms snap that made non-annotated Search views vanish abruptly).
     if (TabMotion.pieces && step != 0) {
-        return androidx.compose.animation.fadeOut(tween(1, delayMillis = dev.lelonio.square.ui.components.LEAVE_KEEP_MS))
+        return androidx.compose.animation.slideOutHorizontally(
+            tween(240, easing = TravelEasing),
+        ) { -it * step / 24 } +
+            androidx.compose.animation.fadeOut(tween(220, easing = TravelEasing))
     }
-    return androidx.compose.animation.fadeOut(FluidMotion.instant())
+    return androidx.compose.animation.slideOutHorizontally(
+        tween(220, delayMillis = TAB_SETTLE_MS, easing = androidx.compose.animation.core.EaseOutCubic),
+    ) { -it * step / 24 } +
+        androidx.compose.animation.fadeOut(tween(180, delayMillis = TAB_SETTLE_MS, easing = TravelEasing))
 }
 
 /**
@@ -1818,15 +1815,19 @@ fun SquareApp(
                  */
                 var searchOpen by rememberSaveable { mutableStateOf(false) }
 
-                LaunchedEffect(route) {
-                    if (route in TAB_ROUTES) activeTab = route.orEmpty()
-                    if (route != Routes.SEARCH) searchOpen = false
-                }
-
                 val focus = androidx.compose.ui.platform.LocalFocusManager.current
                 // Clearing the focus is usually enough to put the keyboard away,
                 // but not on every phone: this asks for it directly.
                 val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+
+                LaunchedEffect(route) {
+                    if (route in TAB_ROUTES) activeTab = route.orEmpty()
+                    if (route != Routes.SEARCH) {
+                        searchOpen = false
+                        focus.clearFocus()
+                        keyboard?.hide()
+                    }
+                }
 
                 // Read here as well as at the bar: what the page does about the
                 // keyboard depends on it, and the bar is built much further down.
@@ -2120,7 +2121,7 @@ fun SquareApp(
                             ) {
                                 detailExit()
                             } else if (step != null) {
-                                tabExit()
+                                tabExit(step)
                             } else {
                                 fadeOut(tween(180))
                             }
@@ -2150,7 +2151,7 @@ fun SquareApp(
                             ) {
                                 detailExit()
                             } else if (step != null) {
-                                tabExit(pop = true)
+                                tabExit(step, pop = true)
                             } else {
                                 slideOutHorizontally(tween(260)) { it / 5 } + fadeOut(tween(200))
                             }
@@ -2503,7 +2504,7 @@ fun SquareApp(
                         }
 
                         composable(Routes.SEARCH) {
-                            TabPage(Routes.SEARCH) {
+                            TabPage(Routes.SEARCH, back = tabBack, covered = playerCovers) {
                             SearchScreen(
                                 state = search,
                                 onQuery = viewModel::onSearchQuery,
