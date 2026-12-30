@@ -303,7 +303,7 @@ fun LiquidSlider(
                             latestOnFinished()
                         }
                     }
-                    .height(6f.dp)
+                    .height(9f.dp)
                     .fillMaxWidth()
             )
 
@@ -314,7 +314,7 @@ fun LiquidSlider(
                         Modifier
                             .clip(ContinuousCapsule())
                             .background(accentColor.copy(alpha = 0.38f))
-                            .height(6f.dp)
+                            .height(9f.dp)
                             .fillMaxWidth()
                             .layout { measurable, constraints ->
                                 val placeable = measurable.measure(constraints)
@@ -332,7 +332,7 @@ fun LiquidSlider(
                 Modifier
                     .clip(ContinuousCapsule())
                     .background(accentColor)
-                    .height(6f.dp)
+                    .height(9f.dp)
                     .layout { measurable, constraints ->
                         val placeable = measurable.measure(constraints)
                         val width = (constraints.maxWidth * dampedDragAnimation.progress).fastRoundToInt()

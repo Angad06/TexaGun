@@ -182,9 +182,15 @@ internal fun soloistStepDone(page: Page, soloist: dev.lelonio.square.ui.settings
 
 @Composable
 private fun Welcome(language: String, onLanguage: (String) -> Unit) {
-    AppIcon()
-    Spacer(Modifier.height(24.dp))
-    SquareWordmark(height = 26.dp)
+    Spacer(Modifier.height(12.dp))
+    AppIcon(size = 76.dp)
+    Spacer(Modifier.height(22.dp))
+    Text(
+        text = "HexaGun",
+        style = MaterialTheme.typography.displayLarge,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+        color = Ink,
+    )
     ProseText(stringResource(R.string.onboarding_welcome_1))
     // First screen, before a word of the setup: someone who cannot read this
     // page is exactly the person who needs the picker.

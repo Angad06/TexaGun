@@ -79,16 +79,15 @@ fun TabHeader(
                 Box(
                     Modifier
                         .arrives("title")
-                        .padding(top = 10.dp)
-                        .height(44.dp),
+                        .padding(top = 6.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
-                    // Raised by half the accents' room, so the capitals sit
-                    // where the wordmark's do in a row of this height.
-                    SquareTitle(
-                        title,
-                        height = TITLE_HEIGHT,
-                        modifier = Modifier.offset(y = -TITLE_HEIGHT * 0.05f),
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.displayLarge,
+                        color = dev.lelonio.square.ui.theme.Ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }

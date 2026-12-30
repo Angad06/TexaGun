@@ -187,7 +187,7 @@ fun GlassProgressBar(
             // Small at rest, and grows under the finger to the size it is
             // drawn at.
             thumbSize = DpSize(THUMB_HELD, THUMB_HELD),
-            thumbRestScale = 14f / 36f,
+            thumbRestScale = 22f / 36f,
             thumbPressedScale = 1f,
             reading = reading,
             readValue = readValue,
@@ -250,9 +250,9 @@ fun GlassProgressBar(
     ) {
         Box(
             Modifier
-                .padding(vertical = 11.dp)
+                .padding(vertical = 9.5.dp)
                 .fillMaxWidth()
-                .height(6.dp)
+                .height(9.dp)
                 .clip(RoundedCornerShape(50))
                 .background(trackColor),
         )
@@ -261,8 +261,8 @@ fun GlassProgressBar(
             if (markerFraction < 1f) {
                 Box(
                     Modifier
-                        .padding(vertical = 11.dp)
-                        .height(6.dp)
+                        .padding(vertical = 9.5.dp)
+                        .height(9.dp)
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(50))
                         .background(accentColor.copy(alpha = 0.38f))
@@ -277,8 +277,8 @@ fun GlassProgressBar(
         }
         Box(
             Modifier
-                .padding(vertical = 11.dp)
-                .height(6.dp)
+                .padding(vertical = 9.5.dp)
+                .height(9.dp)
                 .clip(RoundedCornerShape(50))
                 .background(accentColor)
                 .fillMaxHeight()

@@ -92,6 +92,7 @@ import dev.lelonio.square.ui.glass.backdrop.backdrops.rememberLayerBackdrop
 import dev.lelonio.square.ui.glass.backdrop.backdrops.rememberBackdropFreeze
 import com.adamglin.PhosphorIcons
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.ui.text.font.FontWeight
 import com.adamglin.phosphoricons.Fill
 import com.adamglin.phosphoricons.fill.PushPin
@@ -849,140 +850,153 @@ private fun Header(
     create: (@Composable () -> Unit)? = null,
     onOpenRecap: (() -> Unit)? = null,
 ) {
+    val pillShape = RoundedCornerShape(50)
+    val pillRim = androidx.compose.ui.graphics.Brush.verticalGradient(
+        listOf(Ink.copy(alpha = 0.24f), Ink.copy(alpha = 0.08f)),
+    )
     Column(
         Modifier
             .fillMaxWidth()
             .padding(top = topPadding),
     ) {
-        // Laid out as every main tab's heading is (see TabHeader): the title
-        // in the wordmark's letters where the wordmark stands on the home
-        // page, the count over it where the account is there.
+        // Fluidify top bar: right-aligned grouped frosted glass [+ | ☰] capsule
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(start = 24.dp, end = 20.dp, top = 18.dp),
-            verticalAlignment = Alignment.Bottom,
+                .padding(horizontal = 20.dp, top = 8.dp),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f)) {
-                // Counting whatever the chips are showing, and saying so: the
-                // same number labelled "playlists" under the albums chip is a
-                // line that contradicts the screen it sits on.
-                Text(
-                    pluralStringResource(filter.count, count, count),
-                    modifier = Modifier.arrives("overline"),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = InkDim,
-                )
+            Row(
+                Modifier
+                    .arrives("button")
+                    .clip(pillShape)
+                    .background(Ink.copy(alpha = 0.09f))
+                    .border(0.75.dp, pillRim, pillShape)
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (canEdit && create != null) {
+                    create()
+                } else if (canEdit) {
+                    Box(
+                        Modifier
+                            .size(40.dp)
+                            .clip(androidx.compose.foundation.shape.CircleShape)
+                            .pressable(onCreatePlaylist, pressedScale = 0.90f),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            PhosphorIcons.Regular.Plus,
+                            contentDescription = stringResource(R.string.new_playlist),
+                            tint = Ink,
+                            modifier = Modifier.size(21.dp),
+                        )
+                    }
+                }
+                if (canEdit) {
+                    Box(
+                        Modifier
+                            .width(0.6.dp)
+                            .height(20.dp)
+                            .background(Ink.copy(alpha = 0.16f)),
+                    )
+                }
                 Box(
                     Modifier
-                        .arrives("title")
-                        .padding(top = 10.dp)
-                        .height(44.dp),
-                    contentAlignment = Alignment.CenterStart,
+                        .size(40.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .pressable({ onLayout(if (layout == Layout.GRID) Layout.LIST else Layout.GRID) }, pressedScale = 0.90f),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    dev.lelonio.square.ui.components.SquareTitle(
-                        stringResource(R.string.library),
-                        height = dev.lelonio.square.ui.components.TITLE_HEIGHT,
-                        modifier = Modifier.offset(y = -dev.lelonio.square.ui.components.TITLE_HEIGHT * 0.05f),
+                    Icon(
+                        if (layout == Layout.GRID) PhosphorIcons.Regular.ListBullets
+                        else PhosphorIcons.Regular.SquaresFour,
+                        contentDescription = stringResource(R.string.change_layout),
+                        tint = Ink,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
             }
-
-            // Upstream's blend group: a pressed button swells into its
-            // neighbour and the two melt like drops.
-            dev.lelonio.square.ui.glass.GlassBlendGroup(backdrop = backdrop) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (onOpenRecap != null) {
-                        LiquidButton(
-                            onClick = onOpenRecap, backdrop = backdrop,
-                            modifier = Modifier.arrives("button").padding(end = 8.dp).size(42.dp),
-                            contentHeight = 42.dp, contentPadding = 0.dp,
-                        ) {
-                            Icon(PhosphorIcons.Regular.ChartBar,
-                                contentDescription = stringResource(R.string.recap_title),
-                                tint = Ink, modifier = Modifier.size(20.dp))
-                        }
-                    }
-
-                    // Only where a playlist can actually be made: on a source with no
-                    // account signed in, a plus that always failed would be worse than
-                    // no plus at all.
-                    if (canEdit && create != null) {
-                        create()
-                    } else if (canEdit) {
-                        LiquidButton(
-                            onClick = onCreatePlaylist,
-                            backdrop = backdrop,
-                            modifier = Modifier
-                                .arrives("button")
-                                .padding(end = 8.dp)
-                                .size(42.dp),
-                            contentHeight = 42.dp,
-                            contentPadding = 0.dp,
-                        ) {
-                            Icon(
-                                PhosphorIcons.Regular.Plus,
-                                contentDescription = stringResource(R.string.new_playlist),
-                                tint = Ink,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
-
-                    // One button that swaps between the two arrangements rather than a
-                    // pair of them: with two options, a toggle showing the *other* one
-                    // is both smaller and unambiguous.
-                    LiquidButton(
-                        onClick = { onLayout(if (layout == Layout.GRID) Layout.LIST else Layout.GRID) },
-                        backdrop = backdrop,
-                        modifier = Modifier.arrives("button").size(42.dp),
-                        contentHeight = 42.dp,
-                        contentPadding = 0.dp,
-                    ) {
-                        Icon(
-                            if (layout == Layout.GRID) PhosphorIcons.Regular.ListBullets
-                            else PhosphorIcons.Regular.SquaresFour,
-                            contentDescription = stringResource(R.string.change_layout),
-                            tint = Ink,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-            }
-            }
         }
 
-        // The chips say what is being shown, the whole width to themselves:
-        // the sort went up beside the other buttons, since it is a choice made
-        // once and then left alone, and the chips need the room.
+        // Bold Fluidify Inter Display large title
+        Text(
+            text = stringResource(R.string.library),
+            style = MaterialTheme.typography.displayLarge,
+            fontWeight = FontWeight.Bold,
+            color = Ink,
+            modifier = Modifier
+                .arrives("title")
+                .padding(horizontal = 20.dp, vertical = 4.dp),
+        )
+
+        // Dedicated Fluidify sort row: count · [Recently opened ⌄] · (⇅)
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(top = 14.dp, bottom = 6.dp),
+                .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // Scrolled sideways rather than squeezed, edge to edge, and fading
-            // out where it runs on under the sort button (#166).
-            val chipsScroll = rememberScrollState()
+            Text(
+                pluralStringResource(filter.count, count, count),
+                style = MaterialTheme.typography.bodySmall,
+                color = InkDim,
+                maxLines = 1,
+                modifier = Modifier.arrives("overline"),
+            )
+            val nextOrder = Order.entries[(order.ordinal + 1) % Order.entries.size]
             Row(
                 Modifier
                     .weight(1f)
-                    .room(10.dp)
-                    .then(dev.lelonio.square.ui.components.SideScrollNoBack)
-                    .horizontalEdgeFade(chipsScroll)
-                    .horizontalScroll(chipsScroll)
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    .height(42.dp)
+                    .clip(pillShape)
+                    .background(Ink.copy(alpha = 0.09f))
+                    .border(0.75.dp, pillRim, pillShape)
+                    .pressable({ onOrder(nextOrder) }, shape = pillShape, pressedScale = 0.97f)
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
+                Text(
+                    text = stringResource(order.label),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = Ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    PhosphorIcons.Regular.ArrowsDownUp,
+                    contentDescription = null,
+                    tint = InkDim,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+            sort()
+        }
+
+        // Full-width Fluidify pill filter chips
+        val chipsScroll = rememberScrollState()
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .room(8.dp)
+                .then(dev.lelonio.square.ui.components.SideScrollNoBack)
+                .horizontalEdgeFade(chipsScroll)
+                .horizontalScroll(chipsScroll)
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Filter.entries.filter { it != Filter.PODCASTS || hasPodcasts }.forEach { entry ->
                 dev.lelonio.square.ui.components.FilterChip(
-                backdrop = backdrop,
+                    backdrop = backdrop,
                     label = stringResource(entry.label),
                     selected = entry == picked,
                     onClick = { onFilter(entry) },
                 )
             }
-            }
-            sort()
         }
     }
 }

@@ -212,35 +212,34 @@ private fun LightStatusIcons() {
     }
 }
 
-private val Ground = Color(0xFF07080D)
-private val Deep = Color(0xFF06301A)
-private val Glow = Color(0xFF39D97A)
+private val Ground = Color(0xFF0A0A0E)
+private val DeepIris = Color(0xFF151328)
+private val SoftIris = Color(0xFF232046)
 
 /**
- * The ground: black where the words are, deepening to the green of the app's
- * mark at the foot, where the button is. Still: nothing on this page moves but what the
- * person touches. The colour low down is what the glass button has to bend.
+ * Fluidify-style setup backdrop: clean dark slate with a quiet, subtle Iris
+ * ambient glow at the bottom edge (replacing the old neon green gradient).
  */
 @Composable
 private fun SetupGround(modifier: Modifier) {
     androidx.compose.foundation.layout.Box(
-        modifier.background(
-            Brush.verticalGradient(
-                0f to Ground,
-                0.42f to Ground,
-                0.72f to Deep,
-                1f to Glow,
+        modifier
+            .background(Ground)
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(SoftIris.copy(alpha = 0.55f), DeepIris.copy(alpha = 0.25f), Color.Transparent),
+                    center = Offset(0.5f, 1.0f),
+                    radius = 1600f,
+                ),
             ),
-        ),
     )
 }
 
 /**
- * A group of rows: a pane of faint glass with a hairline rim, the rows printed
- * on it as in the settings.
+ * A group of rows: Fluidify frosted glass pane with crisp specular rim.
  */
 @Composable
-internal fun Modifier.setupCard(shape: Shape = GroupShape, fill: Float = 0.06f): Modifier =
+internal fun Modifier.setupCard(shape: Shape = GroupShape, fill: Float = 0.08f): Modifier =
     this
         .clip(shape)
         .background(Color.White.copy(alpha = fill))
@@ -291,23 +290,24 @@ internal fun PrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    LiquidButton(
-        onClick = onClick,
-        backdrop = LocalSetupBackdrop.current,
-        enabled = enabled,
-        surfaceColor = Color.White.copy(alpha = if (enabled) 0.16f else 0.06f),
-        contentHeight = 54.dp,
-        contentPadding = 20.dp,
-        modifier = modifier.fillMaxWidth(),
+    val bg = if (enabled) Color.White else Color.White.copy(alpha = 0.14f)
+    val fg = if (enabled) Color(0xFF0A0A0E) else Color.White.copy(alpha = 0.45f)
+    androidx.compose.foundation.layout.Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(54.dp)
+            .clip(CircleShape)
+            .background(bg)
+            .pressable(onClick = onClick, enabled = enabled, pressedScale = 0.97f),
+        contentAlignment = Alignment.Center,
     ) {
         Text(
             text,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
-            color = if (enabled) Color.White else Color.White.copy(alpha = 0.45f),
+            color = fg,
             textAlign = TextAlign.Center,
             maxLines = 1,
-            modifier = Modifier.weight(1f),
         )
     }
 }
@@ -546,5 +546,5 @@ internal fun ListDivider() {
 internal val PAGE_MARGIN = 0.dp // the page pads its steps itself
 private val PAGE_PAD = 24.dp
 private val TOP_BAR = 60.dp
-private val GroupShape = RoundedCornerShape(16.dp)
-private val RowShape = RoundedCornerShape(16.dp)
+private val GroupShape = RoundedCornerShape(26.dp)
+private val RowShape = RoundedCornerShape(26.dp)

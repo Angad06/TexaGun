@@ -2141,121 +2141,129 @@ fun PlayerScreen(
                                     },
                                     onOpenAlbum = onOpenAlbum,
                                 )
-                                // The two discs in one blend group, as the
-                                // transport's are: dragged, one swells as a
-                                // drop and melts into the other.
-                                dev.lelonio.square.ui.glass.OnPane { GlassBlendGroup(backdrop = lowerBackdrop) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                // The song's link, built from its own id so it goes without
-                                // a network too. A file of the phone's has none to give.
-                                val shareContext = androidx.compose.ui.platform.LocalContext.current
-                                val shareLink = state.mediaId?.let { songLink(it) }
-                                if (shareLink != null) {
-                                    RoundGlassButton(
-                                        backdrop = lowerBackdrop,
-                                        size = 40.dp,
-                                        onClick = {
-                                            shareContext.startActivity(
-                                                android.content.Intent.createChooser(
-                                                    android.content.Intent(android.content.Intent.ACTION_SEND)
-                                                        .setType("text/plain")
-                                                        .putExtra(android.content.Intent.EXTRA_TEXT, shareLink),
-                                                    null,
-                                                ),
-                                            )
-                                        },
-                                    ) {
-                                        Icon(
-                                            PhosphorIcons.Regular.Export,
-                                            contentDescription = stringResource(R.string.share_song),
-                                            tint = panelTint(false),
-                                            modifier = Modifier.size(20.dp),
+                                // Fluidify nested frosted action capsule inside the title pill
+                                // (matching screenshot 1: Share / Radio / Heart grouped in one
+                                // capsule with a circular tinted disc behind Heart when active).
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(GlassInk.copy(alpha = 0.08f))
+                                        .border(
+                                            0.75.dp,
+                                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                                listOf(GlassInk.copy(alpha = 0.24f), GlassInk.copy(alpha = 0.08f)),
+                                            ),
+                                            RoundedCornerShape(50),
                                         )
-                                    }
-                                    if (onRadio != null) Spacer(Modifier.size(8.dp))
-                                }
-                                // A station built from this track, the way the
-                                // official client's own radio button does it.
-                                if (onRadio != null) {
-                                    RoundGlassButton(
-                                        backdrop = lowerBackdrop,
-                                        size = 40.dp,
-                                        onClick = onRadio,
-                                    ) {
-                                        Icon(
-                                            PhosphorIcons.Regular.Broadcast,
-                                            contentDescription = stringResource(R.string.radio),
-                                            tint = panelTint(false),
-                                            modifier = Modifier.size(20.dp),
-                                        )
-                                    }
-                                }
-                                if (playlistEditAvailable) {
-                                Spacer(Modifier.size(8.dp))
-                                RoundGlassButton(
-                                    backdrop = lowerBackdrop,
-                                    size = 40.dp,
-                                    onClick = {
-                                        // A tick opens the lists, where it can
-                                        // be taken back; a heart, filled or
-                                        // not, is the like itself.
-                                        if (onToggleLike != null && (inLikedSongs || !alreadySaved)) {
-                                            onToggleLike()
-                                        } else {
-                                            panel = if (panel == PlayerPanel.ADD_TO_PLAYLIST) {
-                                                PlayerPanel.NONE
-                                            } else {
-                                                onAddToPlaylist()
-                                                PlayerPanel.ADD_TO_PLAYLIST
-                                            }
-                                        }
-                                    },
-                                    onLongClick = {
-                                        panel = if (panel == PlayerPanel.ADD_TO_PLAYLIST) {
-                                            PlayerPanel.NONE
-                                        } else {
-                                            onAddToPlaylist()
-                                            PlayerPanel.ADD_TO_PLAYLIST
-                                        }
-                                    },
+                                        .padding(horizontal = 4.dp, vertical = 3.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                                 ) {
-                                    // A heart where a tap likes the song, a plus
-                                    // where the tap opens the lists instead: the
-                                    // picture says what pressing it does. And a
-                                    // tick where the song is in one of the
-                                    // listener's playlists and not liked: the
-                                    // heart had taken its place, which left no
-                                    // way to see that, or to take the song back
-                                    // out of the list it was playing from.
-                                    val hearts = onToggleLike != null
-                                    Icon(
-                                        when {
-                                            hearts && inLikedSongs -> FluidIcons.Filled.Favorite
-                                            alreadySaved -> PhosphorIcons.Regular.Check
-                                            !hearts -> PhosphorIcons.Regular.Plus
-                                            else -> FluidIcons.Favorite
-                                        },
-                                        contentDescription = stringResource(
-                                            when {
-                                                hearts && inLikedSongs -> R.string.remove_from_liked
-                                                alreadySaved -> R.string.in_a_playlist
-                                                !hearts -> R.string.add_to_playlist
-                                                else -> R.string.liked_songs
-                                            },
-                                        ),
-                                        tint = when {
-                                            panel == PlayerPanel.ADD_TO_PLAYLIST ->
-                                                panelTint(true)
-                                            hearts && inLikedSongs -> SavedInk
-                                            alreadySaved -> SavedInk
-                                            else -> panelTint(false)
-                                        },
-                                        modifier = Modifier.size(20.dp),
-                                    )
+                                    val shareContext = androidx.compose.ui.platform.LocalContext.current
+                                    val shareLink = state.mediaId?.let { songLink(it) }
+                                    if (shareLink != null) {
+                                        Box(
+                                            Modifier
+                                                .size(38.dp)
+                                                .clip(CircleShape)
+                                                .pressable({
+                                                    shareContext.startActivity(
+                                                        android.content.Intent.createChooser(
+                                                            android.content.Intent(android.content.Intent.ACTION_SEND)
+                                                                .setType("text/plain")
+                                                                .putExtra(android.content.Intent.EXTRA_TEXT, shareLink),
+                                                            null,
+                                                        ),
+                                                    )
+                                                }, pressedScale = 0.90f),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                PhosphorIcons.Regular.Export,
+                                                contentDescription = stringResource(R.string.share_song),
+                                                tint = panelTint(false),
+                                                modifier = Modifier.size(19.dp),
+                                            )
+                                        }
+                                    }
+                                    if (onRadio != null) {
+                                        Box(
+                                            Modifier
+                                                .size(38.dp)
+                                                .clip(CircleShape)
+                                                .pressable(onRadio, pressedScale = 0.90f),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                PhosphorIcons.Regular.Broadcast,
+                                                contentDescription = stringResource(R.string.radio),
+                                                tint = panelTint(false),
+                                                modifier = Modifier.size(19.dp),
+                                            )
+                                        }
+                                    }
+                                    if (playlistEditAvailable) {
+                                        val hearts = onToggleLike != null
+                                        val activeSaved = (hearts && inLikedSongs) || alreadySaved
+                                        Box(
+                                            Modifier
+                                                .size(38.dp)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    if (activeSaved) SavedInk.copy(alpha = 0.22f)
+                                                    else GlassInk.copy(alpha = 0.14f),
+                                                )
+                                                .pressable(
+                                                    onClick = {
+                                                        if (onToggleLike != null && (inLikedSongs || !alreadySaved)) {
+                                                            onToggleLike()
+                                                        } else {
+                                                            panel = if (panel == PlayerPanel.ADD_TO_PLAYLIST) {
+                                                                PlayerPanel.NONE
+                                                            } else {
+                                                                onAddToPlaylist()
+                                                                PlayerPanel.ADD_TO_PLAYLIST
+                                                            }
+                                                        }
+                                                    },
+                                                    onLongClick = {
+                                                        panel = if (panel == PlayerPanel.ADD_TO_PLAYLIST) {
+                                                            PlayerPanel.NONE
+                                                        } else {
+                                                            onAddToPlaylist()
+                                                            PlayerPanel.ADD_TO_PLAYLIST
+                                                        }
+                                                    },
+                                                    pressedScale = 0.90f,
+                                                ),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                when {
+                                                    hearts && inLikedSongs -> FluidIcons.Filled.Favorite
+                                                    alreadySaved -> PhosphorIcons.Regular.Check
+                                                    !hearts -> PhosphorIcons.Regular.Plus
+                                                    else -> FluidIcons.Favorite
+                                                },
+                                                contentDescription = stringResource(
+                                                    when {
+                                                        hearts && inLikedSongs -> R.string.remove_from_liked
+                                                        alreadySaved -> R.string.in_a_playlist
+                                                        !hearts -> R.string.add_to_playlist
+                                                        else -> R.string.liked_songs
+                                                    },
+                                                ),
+                                                tint = when {
+                                                    panel == PlayerPanel.ADD_TO_PLAYLIST -> panelTint(true)
+                                                    hearts && inLikedSongs -> SavedInk
+                                                    alreadySaved -> SavedInk
+                                                    else -> panelTint(false)
+                                                },
+                                                modifier = Modifier.size(19.dp),
+                                            )
+                                        }
+                                    }
                                 }
-                                }
-                                }
-                                } }
                             }
                         }
 

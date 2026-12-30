@@ -40,9 +40,14 @@ fun FilterChip(
 ) {
     val light = lightPage()
     val base = if (light) Color.Black else Color.White
-    val contentColor = if (ink != Color.Unspecified) ink else base.copy(alpha = 0.9f)
-    val selectedColor = base.copy(alpha = if (light) 0.1f else 0.3f)
-    val glowUnselected = base.copy(alpha = if (light) 0.05f else 0.2f)
+    val selectedSurface = if (light) Color(0xFF141418) else Color.White.copy(alpha = 0.88f)
+    val selectedInk = if (light) Color.White else Color(0xFF111116)
+    val contentColor = when {
+        selected -> selectedInk
+        ink != Color.Unspecified -> ink
+        else -> base.copy(alpha = 0.92f)
+    }
+    val glowUnselected = base.copy(alpha = if (light) 0.06f else 0.16f)
 
     LiquidButton(
         onClick = onClick,
@@ -51,15 +56,12 @@ fun FilterChip(
         interactionScale = 1.03f,
         stretch = 0.3f,
         anchor = AnchorStretchSettings(),
-        glowColor = if (selected) selectedColor else glowUnselected,
+        glowColor = if (selected) selectedSurface.copy(alpha = 0.2f) else glowUnselected,
         glowRadius = 0.8f,
-        // The theme's glow blur, which an explicit radius falls back to.
         glowBlurSigma = 4f,
-        surfaceColor = if (selected) selectedColor else Color.Unspecified,
+        surfaceColor = if (selected) selectedSurface else base.copy(alpha = if (light) 0.06f else 0.08f),
         contentHeight = CHIP_HEIGHT,
-        contentPadding = 12.dp,
-        // Glass with nothing read from behind: film, light and edge are what a
-        // chip reads by, and sampling the page behind five of them is not.
+        contentPadding = 16.dp,
         clear = true,
     ) {
         // One child, so the button's own 8 between children does not add to

@@ -886,15 +886,12 @@ private fun Header(
                 // reading at a glance; it shrinks a little as the header
                 // collapses rather than leaving, because a bar with nothing in
                 // it says nothing about where you are.
-                val logoHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+                val logoHaptics = dev.lelonio.square.ui.haptics.rememberFluidHaptics()
                 val latestTap by androidx.compose.runtime.rememberUpdatedState(onHomeLogoTap6)
                 var logoSpinTurns by remember { mutableStateOf(0) }
                 val logoRotation by androidx.compose.animation.core.animateFloatAsState(
                     targetValue = logoSpinTurns * 360f,
-                    animationSpec = androidx.compose.animation.core.tween(
-                        durationMillis = 560,
-                        easing = androidx.compose.animation.core.FastOutSlowInEasing,
-                    ),
+                    animationSpec = dev.lelonio.square.ui.theme.FluidMotion.smooth(),
                     label = "logoTapSpin",
                 )
                 AppLockup(
@@ -909,9 +906,7 @@ private fun Header(
                     },
                     onIconClick = {
                         logoSpinTurns += 1
-                        logoHaptics.performHapticFeedback(
-                            androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress,
-                        )
+                        logoHaptics.play(dev.lelonio.square.ui.haptics.FluidHapticEvent.Confirm)
                         latestTap()
                     },
                     modifier = Modifier
