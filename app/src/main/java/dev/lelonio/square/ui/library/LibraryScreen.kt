@@ -59,10 +59,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import dev.lelonio.square.ui.components.horizontalEdgeFade
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -444,31 +442,6 @@ fun LibraryScreen(
                         modifier = buttonModifier,
                     )
                 }
-                val collapseRangePx = with(androidx.compose.ui.platform.LocalDensity.current) { 96.dp.toPx() }
-                val scrollCollapse = remember(layout, gridState, listState, collapseRangePx) {
-                    {
-                        val hasItems = if (layout == Layout.GRID) {
-                            gridState.layoutInfo.visibleItemsInfo.isNotEmpty()
-                        } else {
-                            listState.layoutInfo.visibleItemsInfo.isNotEmpty()
-                        }
-                        if (!hasItems || collapseRangePx <= 0f) {
-                            0f
-                        } else {
-                            val index = if (layout == Layout.GRID) {
-                                gridState.firstVisibleItemIndex
-                            } else {
-                                listState.firstVisibleItemIndex
-                            }
-                            val offset = if (layout == Layout.GRID) {
-                                gridState.firstVisibleItemScrollOffset
-                            } else {
-                                listState.firstVisibleItemScrollOffset
-                            }
-                            if (index > 0) 1f else (offset / collapseRangePx).coerceIn(0f, 1f)
-                        }
-                    }
-                }
                 val heading: @Composable () -> Unit = {
                     Header(
                         count = playlists.size,
@@ -479,7 +452,6 @@ fun LibraryScreen(
                         hasPodcasts = podcasts.isNotEmpty(),
                         backdrop = backdrop,
                         topPadding = contentPadding.calculateTopPadding(),
-                        scrollCollapse = scrollCollapse,
                         onLayout = {
                             layout = it
                             view.grid = it == Layout.GRID
@@ -867,8 +839,6 @@ private fun Header(
     hasPodcasts: Boolean = false,
     backdrop: Backdrop,
     topPadding: Dp,
-    /** 0 at the top of the list, 1 once scrolled far enough to merge into the avatar. */
-    scrollCollapse: () -> Float = { 0f },
     onLayout: (Layout) -> Unit,
     onOrder: (Order) -> Unit,
     onFilter: (Filter) -> Unit,
@@ -889,192 +859,69 @@ private fun Header(
             .fillMaxWidth()
             .padding(top = topPadding),
     ) {
-        // Fluidify top bar: scroll-responsive & tab-entry liquid glass capsule
-        // morphing organically into/out of the stationary profile avatar using
-        // FluidPhysicsNeck (pinch exponent 1/2, nominal blend 16dp) and
-        // GlassContentCurves (exit alpha/scale + API 31+ optical blur).
+        // Simple top bar: right-aligned frosted glass [+ | list] capsule beside profile avatar.
         val account = dev.lelonio.square.ui.components.LocalTabAccount.current
-        var capsuleEntered by remember { mutableStateOf(false) }
-        androidx.compose.runtime.LaunchedEffect(Unit) { capsuleEntered = true }
-        val enterProgress by androidx.compose.animation.core.animateFloatAsState(
-            targetValue = if (capsuleEntered) 1f else 0f,
-            animationSpec = dev.lelonio.square.ui.theme.FluidMotion.smooth(),
-            label = "libraryCapsuleEnter",
-        )
-        // Only flips once when crossing the touch/semantics cutoff — zero per-frame recomposition.
-        val capsuleHidden by remember(scrollCollapse) {
-            androidx.compose.runtime.derivedStateOf {
-                (enterProgress * (1f - scrollCollapse())) <= 0.12f
-            }
-        }
-        val blurSupported = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
-        val inkColor = Ink
-        val neckFillBase = Ink.copy(alpha = 0.09f)
-        val neckRimTop = Ink.copy(alpha = 0.24f)
-        val neckRimBottom = Ink.copy(alpha = 0.08f)
-        val neckPath = remember { androidx.compose.ui.graphics.Path() }
-        val topEdgePath = remember { androidx.compose.ui.graphics.Path() }
-        val bottomEdgePath = remember { androidx.compose.ui.graphics.Path() }
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(start = 20.dp, end = 20.dp, top = 8.dp)
-                .then(
-                    if (account != null) {
-                        Modifier.drawBehind {
-                            val open = (enterProgress * (1f - scrollCollapse())).coerceIn(0f, 1f)
-                            val phase = 1f - open
-                            // Metaball bridge appears smoothly during motion (FluidPhysicsNeck ν^(1/2) law).
-                            val motionWindow = kotlin.math.sin(phase.coerceIn(0f, 1f) * Math.PI.toFloat())
-                            val bridgeStrength = kotlin.math.sqrt(motionWindow.coerceIn(0f, 1f))
-                            if (bridgeStrength > 0.02f) {
-                                val avatarSize = 44.dp.toPx()
-                                val avatarCenterX = size.width - avatarSize / 2f
-                                val centerY = size.height / 2f
-                                val restGap = 10.dp.toPx()
-                                val capsuleRight = size.width - avatarSize - restGap + phase * (restGap + avatarSize * 0.55f)
-                                val rightX = avatarCenterX - avatarSize * 0.34f
-                                val leftX = capsuleRight - 14.dp.toPx()
-                                if (rightX > leftX) {
-                                    val midX = (leftX + rightX) * 0.5f
-                                    val halfH = (avatarSize * 0.44f) * (0.45f + 0.55f * bridgeStrength)
-                                    val waistH = halfH * (0.36f + 0.50f * bridgeStrength)
-                                    neckPath.reset()
-                                    neckPath.moveTo(leftX, centerY - halfH)
-                                    neckPath.quadraticTo(midX, centerY - waistH, rightX, centerY - halfH)
-                                    neckPath.lineTo(rightX, centerY + halfH)
-                                    neckPath.quadraticTo(midX, centerY + waistH, leftX, centerY + halfH)
-                                    neckPath.close()
-                                    drawPath(neckPath, color = neckFillBase.copy(alpha = neckFillBase.alpha * bridgeStrength))
-                                    // Subtle top & bottom specular meniscus edge matching the capsule & avatar rim
-                                    topEdgePath.reset()
-                                    topEdgePath.moveTo(leftX, centerY - halfH)
-                                    topEdgePath.quadraticTo(midX, centerY - waistH, rightX, centerY - halfH)
-                                    bottomEdgePath.reset()
-                                    bottomEdgePath.moveTo(leftX, centerY + halfH)
-                                    bottomEdgePath.quadraticTo(midX, centerY + waistH, rightX, centerY + halfH)
-                                    val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.75.dp.toPx())
-                                    drawPath(topEdgePath, color = neckRimTop.copy(alpha = neckRimTop.alpha * bridgeStrength), style = stroke)
-                                    drawPath(bottomEdgePath, color = neckRimBottom.copy(alpha = neckRimBottom.alpha * bridgeStrength), style = stroke)
-                                }
-                            }
-                        }
-                    } else {
-                        Modifier
-                    },
-                ),
+                .padding(start = 20.dp, end = 20.dp, top = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
+            Row(
                 Modifier
-                    .then(if (capsuleHidden) Modifier.clearAndSetSemantics { } else Modifier)
-                    .graphicsLayer {
-                        val open = (enterProgress * (1f - scrollCollapse())).coerceIn(0f, 1f)
-                        val phase = 1f - open
-                        // Fluidify capsule travel: contracts cleanly into the avatar on the right.
-                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0.5f)
-                        val travelPx = if (account != null) 38.dp.toPx() else 16.dp.toPx()
-                        translationX = phase * travelPx
-                        scaleX = 0.28f + 0.72f * open
-                        scaleY = 0.80f + 0.20f * open
-                        // GlassContentCurves exit alpha (holds bright early, dissolves smoothly before vanishing).
-                        alpha = when {
-                            phase <= 0.30f -> 1f - (phase / 0.30f) * 0.20f
-                            phase <= 0.62f -> 0.80f - ((phase - 0.30f) / 0.32f) * 0.52f
-                            else -> ((1f - phase) / 0.38f * 0.28f).coerceIn(0f, 0.28f)
-                        }
-                    }
                     .clip(pillShape)
-                    .background(inkColor.copy(alpha = 0.09f))
-                    .border(0.75.dp, pillRim, pillShape),
+                    .background(Ink.copy(alpha = 0.09f))
+                    .border(0.75.dp, pillRim, pillShape)
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    Modifier
-                        .graphicsLayer {
-                            val open = (enterProgress * (1f - scrollCollapse())).coerceIn(0f, 1f)
-                            val phase = 1f - open
-                            // GlassContentCurves: smoothstep blur rise up to PeakBlur * 26dp (≈ 3dp sigma),
-                            // exit scale 1.0 -> 0.90 across 0.25..0.55.
-                            val s = (phase / 0.65f).coerceIn(0f, 1f)
-                            val smooth = s * s * (3f - 2f * s)
-                            val iconScale = 1f - 0.10f * ((phase - 0.20f) / 0.35f).coerceIn(0f, 1f)
-                            scaleX = iconScale
-                            scaleY = iconScale
-                            alpha = (1f - smooth * 1.15f).coerceIn(0f, 1f)
-                            if (blurSupported && smooth > 0.04f) {
-                                val blurPx = smooth * (0.15f * 0.75f * 24.dp.toPx())
-                                renderEffect = androidx.compose.ui.graphics.BlurEffect(
-                                    blurPx,
-                                    blurPx,
-                                    androidx.compose.ui.graphics.TileMode.Decal,
-                                )
-                            } else {
-                                renderEffect = null
-                            }
-                        }
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (canEdit && create != null) {
-                        create()
-                    } else if (canEdit) {
-                        Box(
-                            Modifier
-                                .size(40.dp)
-                                .clip(androidx.compose.foundation.shape.CircleShape)
-                                .pressable(onCreatePlaylist, enabled = !capsuleHidden, pressedScale = 0.90f),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                PhosphorIcons.Regular.Plus,
-                                contentDescription = stringResource(R.string.new_playlist),
-                                tint = dev.lelonio.square.ui.theme.SlidingAccent,
-                                modifier = Modifier.size(21.dp),
-                            )
-                        }
-                    }
-                    if (canEdit) {
-                        Box(
-                            Modifier
-                                .width(0.6.dp)
-                                .height(20.dp)
-                                .background(Ink.copy(alpha = 0.16f)),
-                        )
-                    }
+                if (canEdit && create != null) {
+                    create()
+                } else if (canEdit) {
                     Box(
                         Modifier
                             .size(40.dp)
                             .clip(androidx.compose.foundation.shape.CircleShape)
-                            .pressable(
-                                { onLayout(if (layout == Layout.GRID) Layout.LIST else Layout.GRID) },
-                                enabled = !capsuleHidden,
-                                pressedScale = 0.90f,
-                            ),
+                            .pressable(onCreatePlaylist, pressedScale = 0.90f),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            if (layout == Layout.GRID) PhosphorIcons.Regular.ListBullets
-                            else PhosphorIcons.Regular.SquaresFour,
-                            contentDescription = stringResource(R.string.change_layout),
+                            PhosphorIcons.Regular.Plus,
+                            contentDescription = stringResource(R.string.new_playlist),
                             tint = dev.lelonio.square.ui.theme.SlidingAccent,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(21.dp),
                         )
                     }
+                }
+                if (canEdit) {
+                    Box(
+                        Modifier
+                            .width(0.6.dp)
+                            .height(20.dp)
+                            .background(Ink.copy(alpha = 0.16f)),
+                    )
+                }
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .pressable({ onLayout(if (layout == Layout.GRID) Layout.LIST else Layout.GRID) }, pressedScale = 0.90f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        if (layout == Layout.GRID) PhosphorIcons.Regular.ListBullets
+                        else PhosphorIcons.Regular.SquaresFour,
+                        contentDescription = stringResource(R.string.change_layout),
+                        tint = dev.lelonio.square.ui.theme.SlidingAccent,
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
             }
             if (account != null) {
                 Box(
                     Modifier
                         .size(44.dp)
-                        .graphicsLayer {
-                            val open = (enterProgress * (1f - scrollCollapse())).coerceIn(0f, 1f)
-                            val phase = 1f - open
-                            // Subtle liquid-drop bloom as the capsule absorbs into or emerges from the avatar.
-                            val bloom = 1f + 0.06f * kotlin.math.sin(phase * Math.PI.toFloat())
-                            scaleX = bloom
-                            scaleY = bloom
-                        }
                         .clip(androidx.compose.foundation.shape.CircleShape)
                         .border(0.75.dp, pillRim, androidx.compose.foundation.shape.CircleShape)
                         .pressable(account.onOpenSettings, pressedScale = 0.92f),
