@@ -26,6 +26,11 @@ class AudioOutput {
 
     private var reverb: EnvironmentalReverb? = null
     private var auxAttached = false
+    private var bassBoostEffect: android.media.audiofx.BassBoost? = null
+    private var loudnessEnhancerEffect: android.media.audiofx.LoudnessEnhancer? = null
+    private var boostSessionId = 0
+    private var appliedBassBoost = -1
+    private var appliedOutputGainMb = Int.MIN_VALUE
 
     private var writtenFrames = 0L
     private var lastPlaybackHead = 0L
@@ -267,8 +272,76 @@ class AudioOutput {
      */
     private var reverbOnSession = false
 
+    private fun syncBoostEffects(output: AudioTrack?) {
+        if (output == null || output.state != AudioTrack.STATE_INITIALIZED) {
+            dropBoostEffects()
+            return
+        }
+        val sessionId = output.audioSessionId
+        if (sessionId <= 0) return
+        if (sessionId != boostSessionId) {
+            dropBoostEffects()
+            boostSessionId = sessionId
+        }
+
+        val wantedBass = AudioEffects.bassBoost.value.coerceIn(0, 1000)
+        if (wantedBass != appliedBassBoost || (wantedBass > 0 && bassBoostEffect == null)) {
+            if (wantedBass > 0) {
+                val effect = bassBoostEffect ?: runCatching {
+                    android.media.audiofx.BassBoost(0, sessionId)
+                }.onFailure {
+                    android.util.Log.w(TAG, "bass boost unavailable: ${it.message}")
+                }.getOrNull()
+                bassBoostEffect = effect
+                effect?.runCatching {
+                    setStrength(wantedBass.toShort())
+                    enabled = true
+                }
+            } else {
+                bassBoostEffect?.runCatching { enabled = false }
+            }
+            appliedBassBoost = wantedBass
+        }
+
+        val wantedGain = AudioEffects.outputGainMb.value.coerceIn(-1500, 1500)
+        if (wantedGain != appliedOutputGainMb || (wantedGain != 0 && loudnessEnhancerEffect == null)) {
+            if (wantedGain != 0) {
+                val effect = loudnessEnhancerEffect ?: runCatching {
+                    android.media.audiofx.LoudnessEnhancer(sessionId)
+                }.onFailure {
+                    android.util.Log.w(TAG, "loudness enhancer unavailable: ${it.message}")
+                }.getOrNull()
+                loudnessEnhancerEffect = effect
+                effect?.runCatching {
+                    setTargetGain(wantedGain)
+                    enabled = true
+                }
+            } else {
+                loudnessEnhancerEffect?.runCatching { enabled = false }
+            }
+            appliedOutputGainMb = wantedGain
+        }
+    }
+
+    private fun dropBoostEffects() {
+        bassBoostEffect?.runCatching {
+            enabled = false
+            release()
+        }
+        bassBoostEffect = null
+        loudnessEnhancerEffect?.runCatching {
+            enabled = false
+            release()
+        }
+        loudnessEnhancerEffect = null
+        boostSessionId = 0
+        appliedBassBoost = -1
+        appliedOutputGainMb = Int.MIN_VALUE
+    }
+
     private fun applyReverb() {
         val output = track
+        syncBoostEffects(output)
         val amount = reverbAmount
 
         // Only while this output is the one making sound. The room lives on the
@@ -1256,6 +1329,7 @@ class AudioOutput {
         synchronized(this) {
             fadeGeneration.incrementAndGet()
             suspendReverb()
+            dropBoostEffects()
             resetBufferedPosition()
             synchronized(stretcherLock) { resetStretcher() }
             track?.run {

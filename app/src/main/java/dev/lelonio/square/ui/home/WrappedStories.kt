@@ -297,19 +297,14 @@ private fun sizeOf(style: Int) = when (style) {
  */
 private val storyFonts = java.util.concurrent.ConcurrentHashMap<Pair<Int, Int>, androidx.compose.ui.text.font.FontFamily>()
 
-@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
 internal fun wrappedFont(weight: Int, width: Int): androidx.compose.ui.text.font.FontFamily {
     val w = weight.coerceIn(100, 1000)
-    val wd = width.coerceIn(25, 151)
-    return storyFonts.getOrPut(w to wd) {
+    val res = if (w >= 650) R.font.inter_display_bold else R.font.inter_bold
+    return storyFonts.getOrPut(res to 0) {
         androidx.compose.ui.text.font.FontFamily(
             androidx.compose.ui.text.font.Font(
-                R.font.roboto_flex,
+                res,
                 weight = FontWeight(w),
-                variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(
-                    androidx.compose.ui.text.font.FontVariation.weight(w),
-                    androidx.compose.ui.text.font.FontVariation.width(wd.toFloat()),
-                ),
             ),
         )
     }
