@@ -633,7 +633,7 @@ private fun LanguageChips(language: String, backdrop: dev.lelonio.square.ui.glas
         modifier = Modifier
             .padding(top = 22.dp)
             .fillMaxWidth()
-            .then(androidx.compose.foundation.horizontalScroll(androidx.compose.foundation.rememberScrollState())),
+            .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
