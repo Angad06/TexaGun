@@ -145,7 +145,12 @@ fun SquareTheme(
         }
     }
 
-    CompositionLocalProvider(LocalLightTheme provides !darkTheme, LocalAccent provides accentState) {
+    val haptics = dev.lelonio.square.ui.haptics.rememberAndroidFluidHaptics()
+    CompositionLocalProvider(
+        LocalLightTheme provides !darkTheme,
+        LocalAccent provides accentState,
+        dev.lelonio.square.ui.haptics.LocalFluidHaptics provides haptics,
+    ) {
         // The listener's choice of face; see PreferencesStore.systemFont.
         val context = androidx.compose.ui.platform.LocalContext.current
         val systemFont by remember(context) {
@@ -160,7 +165,7 @@ fun SquareTheme(
     }
 }
 
-private val DarkBase = Color(0xFF0D0E11)
+private val DarkBase = Color(0xFF0A0A0D)
 private val LightBase = Color(0xFFF1F2F6)
 
 /**
@@ -171,10 +176,10 @@ private val LightBase = Color(0xFFF1F2F6)
  * showing through. The glass code decides its own tint from whether this colour
  * is light or dark, so these are also the switch for that; see GlassEffect.
  */
-private val DarkFilm = Color.White.copy(alpha = 0.10f)
+private val DarkFilm = Color.White.copy(alpha = 0.09f)
 private val DarkFilmStrong = Color.White.copy(alpha = 0.16f)
-private val LightFilm = Color.White.copy(alpha = 0.55f)
-private val LightFilmStrong = Color.White.copy(alpha = 0.72f)
+private val LightFilm = Color.White.copy(alpha = 0.58f)
+private val LightFilmStrong = Color.White.copy(alpha = 0.76f)
 
 /** Text and icons, on whichever side of the page they have to be read from. */
 private val DarkInk = Color(0xFFF7F8FA)
@@ -223,13 +228,9 @@ val InkDim: Color
     @Composable get() = Ink.copy(alpha = 0.66f)
 
 /**
- * Fallback accent, used until artwork provides one.
- *
- * Muted lilac rather than a green: Spotify's brand colour is 0xFF1DB954, and
- * anything near it makes the app read as a clone no matter how the rest is laid
- * out.
+ * Neutral grey fallback accent used when nothing is playing.
  */
-private val DefaultAccent = Color(0xFF7C5CE6)
+private val DefaultAccent = Color(0xFF8E8E93)
 
 /** Brighten until the colour reads against a near-black background. */
 private fun Color.liftFor(background: Color): Color {

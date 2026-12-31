@@ -27,8 +27,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -674,10 +672,10 @@ private fun WidgetToggleRow(label: String, summary: String? = null, checked: Boo
             Text(label, style = MaterialTheme.typography.bodyLarge)
             if (summary != null) Text(summary, style = MaterialTheme.typography.bodySmall, color = InkDim)
         }
-        Switch(
+        PlainToggle(
             checked = checked,
-            onCheckedChange = onChange,
-            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Accent),
+            label = label,
+            accent = settingsAccent(),
         )
     }
 }

@@ -1735,8 +1735,19 @@ fun PlayerScreen(
                             // or from the cover it is held at nothing until its
                             // turn: the second half of `phase`, below.
                             transitionSpec = {
-                                fadeIn(seen(tween(STAGE_FADE_MS))) togetherWith
-                                    fadeOut(seen(tween(STAGE_FADE_MS))) using null
+                                (fadeIn(seen(dev.lelonio.square.ui.theme.FluidMotion.fadeIn(260))) +
+                                    scaleIn(
+                                        seen(dev.lelonio.square.ui.theme.FluidMotion.smooth()),
+                                        initialScale = 0.95f,
+                                    ) +
+                                    androidx.compose.animation.slideInVertically(
+                                        seen(dev.lelonio.square.ui.theme.FluidMotion.intOffset()),
+                                    ) { it / 16 }) togetherWith
+                                    (fadeOut(seen(dev.lelonio.square.ui.theme.FluidMotion.fadeOut(180))) +
+                                        scaleOut(
+                                            seen(dev.lelonio.square.ui.theme.FluidMotion.smooth()),
+                                            targetScale = 0.97f,
+                                        )) using null
                             },
                             label = "stage",
                             modifier = Modifier
@@ -2085,6 +2096,24 @@ fun PlayerScreen(
                             )
                         }
 
+                        // Fluidify-style live glowing lyric capsule directly on the cover screen
+                        // above the title pill; tapping it jumps straight to the full Lyrics view.
+                        if (!sideways && panel == PlayerPanel.NONE && lyrics?.synced == true) {
+                            SungLineCapsule(
+                                lyrics = lyrics,
+                                positionMs = positionMs,
+                                isPlaying = state.isPlaying,
+                                auraColors = auraColors,
+                                coverTone = coverTone,
+                                backdrop = lowerBackdrop,
+                                onOpenLyrics = { panel = PlayerPanel.LYRICS },
+                                modifier = Modifier
+                                    .retreat { chrome }
+                                    .fillMaxWidth()
+                                    .padding(bottom = 10.dp),
+                            )
+                        }
+
                         // Title and artist on their own capsule, with the two
                         // per-track actions on the right.
                         //
@@ -2125,121 +2154,120 @@ fun PlayerScreen(
                                     },
                                     onOpenAlbum = onOpenAlbum,
                                 )
-                                // The two discs in one blend group, as the
-                                // transport's are: dragged, one swells as a
-                                // drop and melts into the other.
-                                dev.lelonio.square.ui.glass.OnPane { GlassBlendGroup(backdrop = lowerBackdrop) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                // The song's link, built from its own id so it goes without
-                                // a network too. A file of the phone's has none to give.
-                                val shareContext = androidx.compose.ui.platform.LocalContext.current
-                                val shareLink = state.mediaId?.let { songLink(it) }
-                                if (shareLink != null) {
-                                    RoundGlassButton(
-                                        backdrop = lowerBackdrop,
-                                        size = 40.dp,
-                                        onClick = {
-                                            shareContext.startActivity(
-                                                android.content.Intent.createChooser(
-                                                    android.content.Intent(android.content.Intent.ACTION_SEND)
-                                                        .setType("text/plain")
-                                                        .putExtra(android.content.Intent.EXTRA_TEXT, shareLink),
-                                                    null,
-                                                ),
-                                            )
-                                        },
-                                    ) {
-                                        Icon(
-                                            PhosphorIcons.Regular.Export,
-                                            contentDescription = stringResource(R.string.share_song),
-                                            tint = panelTint(false),
-                                            modifier = Modifier.size(20.dp),
+                                // Fluidify nested frosted action capsule inside the title pill
+                                // (matching screenshot 1: Share / Radio / Heart grouped in one
+                                // capsule with a circular tinted disc behind Heart when active).
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(GlassInk.copy(alpha = 0.08f))
+                                        .border(
+                                            0.75.dp,
+                                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                                listOf(GlassInk.copy(alpha = 0.24f), GlassInk.copy(alpha = 0.08f)),
+                                            ),
+                                            RoundedCornerShape(50),
                                         )
-                                    }
-                                    if (onRadio != null) Spacer(Modifier.size(8.dp))
-                                }
-                                // A station built from this track, the way the
-                                // official client's own radio button does it.
-                                if (onRadio != null) {
-                                    RoundGlassButton(
-                                        backdrop = lowerBackdrop,
-                                        size = 40.dp,
-                                        onClick = onRadio,
-                                    ) {
-                                        Icon(
-                                            PhosphorIcons.Regular.Broadcast,
-                                            contentDescription = stringResource(R.string.radio),
-                                            tint = panelTint(false),
-                                            modifier = Modifier.size(20.dp),
-                                        )
-                                    }
-                                }
-                                if (playlistEditAvailable) {
-                                Spacer(Modifier.size(8.dp))
-                                RoundGlassButton(
-                                    backdrop = lowerBackdrop,
-                                    size = 40.dp,
-                                    onClick = {
-                                        // A tick opens the lists, where it can
-                                        // be taken back; a heart, filled or
-                                        // not, is the like itself.
-                                        if (onToggleLike != null && (inLikedSongs || !alreadySaved)) {
-                                            onToggleLike()
-                                        } else {
-                                            panel = if (panel == PlayerPanel.ADD_TO_PLAYLIST) {
-                                                PlayerPanel.NONE
-                                            } else {
-                                                onAddToPlaylist()
-                                                PlayerPanel.ADD_TO_PLAYLIST
-                                            }
-                                        }
-                                    },
-                                    onLongClick = {
-                                        panel = if (panel == PlayerPanel.ADD_TO_PLAYLIST) {
-                                            PlayerPanel.NONE
-                                        } else {
-                                            onAddToPlaylist()
-                                            PlayerPanel.ADD_TO_PLAYLIST
-                                        }
-                                    },
+                                        .padding(horizontal = 4.dp, vertical = 3.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                                 ) {
-                                    // A heart where a tap likes the song, a plus
-                                    // where the tap opens the lists instead: the
-                                    // picture says what pressing it does. And a
-                                    // tick where the song is in one of the
-                                    // listener's playlists and not liked: the
-                                    // heart had taken its place, which left no
-                                    // way to see that, or to take the song back
-                                    // out of the list it was playing from.
-                                    val hearts = onToggleLike != null
-                                    Icon(
-                                        when {
-                                            hearts && inLikedSongs -> FluidIcons.Filled.Favorite
-                                            alreadySaved -> PhosphorIcons.Regular.Check
-                                            !hearts -> PhosphorIcons.Regular.Plus
-                                            else -> FluidIcons.Favorite
-                                        },
-                                        contentDescription = stringResource(
-                                            when {
-                                                hearts && inLikedSongs -> R.string.remove_from_liked
-                                                alreadySaved -> R.string.in_a_playlist
-                                                !hearts -> R.string.add_to_playlist
-                                                else -> R.string.liked_songs
-                                            },
-                                        ),
-                                        tint = when {
-                                            panel == PlayerPanel.ADD_TO_PLAYLIST ->
-                                                panelTint(true)
-                                            hearts && inLikedSongs -> SavedInk
-                                            alreadySaved -> SavedInk
-                                            else -> panelTint(false)
-                                        },
-                                        modifier = Modifier.size(20.dp),
-                                    )
+                                    val shareContext = androidx.compose.ui.platform.LocalContext.current
+                                    val shareLink = state.mediaId?.let { songLink(it) }
+                                    if (shareLink != null) {
+                                        Box(
+                                            Modifier
+                                                .size(38.dp)
+                                                .clip(CircleShape)
+                                                .pressable({
+                                                    shareContext.startActivity(
+                                                        android.content.Intent.createChooser(
+                                                            android.content.Intent(android.content.Intent.ACTION_SEND)
+                                                                .setType("text/plain")
+                                                                .putExtra(android.content.Intent.EXTRA_TEXT, shareLink),
+                                                            null,
+                                                        ),
+                                                    )
+                                                }, pressedScale = 0.90f),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                PhosphorIcons.Regular.Export,
+                                                contentDescription = stringResource(R.string.share_song),
+                                                tint = panelTint(false),
+                                                modifier = Modifier.size(19.dp),
+                                            )
+                                        }
+                                    }
+                                    if (onRadio != null) {
+                                        Box(
+                                            Modifier
+                                                .size(38.dp)
+                                                .clip(CircleShape)
+                                                .pressable(onRadio, pressedScale = 0.90f),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                PhosphorIcons.Regular.Broadcast,
+                                                contentDescription = stringResource(R.string.radio),
+                                                tint = panelTint(false),
+                                                modifier = Modifier.size(19.dp),
+                                            )
+                                        }
+                                    }
+                                    if (playlistEditAvailable) {
+                                        val hearts = onToggleLike != null
+                                        val activeSaved = (hearts && inLikedSongs) || alreadySaved
+                                        Box(
+                                            Modifier
+                                                .size(38.dp)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    if (activeSaved) SavedInk.copy(alpha = 0.22f)
+                                                    else GlassInk.copy(alpha = 0.14f),
+                                                )
+                                                .pressable(
+                                                    onClick = {
+                                                        panel = if (panel == PlayerPanel.ADD_TO_PLAYLIST) {
+                                                            PlayerPanel.NONE
+                                                        } else {
+                                                            onAddToPlaylist()
+                                                            PlayerPanel.ADD_TO_PLAYLIST
+                                                        }
+                                                    },
+                                                    onLongClick = {
+                                                        onToggleLike?.invoke()
+                                                    },
+                                                    pressedScale = 0.90f,
+                                                ),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                when {
+                                                    hearts && inLikedSongs -> FluidIcons.Filled.Favorite
+                                                    alreadySaved -> PhosphorIcons.Regular.Check
+                                                    !hearts -> PhosphorIcons.Regular.Plus
+                                                    else -> FluidIcons.Favorite
+                                                },
+                                                contentDescription = stringResource(
+                                                    when {
+                                                        hearts && inLikedSongs -> R.string.remove_from_liked
+                                                        alreadySaved -> R.string.in_a_playlist
+                                                        !hearts -> R.string.add_to_playlist
+                                                        else -> R.string.liked_songs
+                                                    },
+                                                ),
+                                                tint = when {
+                                                    panel == PlayerPanel.ADD_TO_PLAYLIST -> panelTint(true)
+                                                    hearts && inLikedSongs -> SavedInk
+                                                    alreadySaved -> SavedInk
+                                                    else -> panelTint(false)
+                                                },
+                                                modifier = Modifier.size(19.dp),
+                                            )
+                                        }
+                                    }
                                 }
-                                }
-                                }
-                                } }
                             }
                         }
 
@@ -2267,7 +2295,7 @@ fun PlayerScreen(
                                 onScrub = { scrubMs = it },
                                 marks = chorus,
                                 markerMs = automixStatus.triggerAtMs,
-                                accentColor = GlassInk,
+                                accentColor = dev.lelonio.square.ui.theme.SlidingAccent,
                                 trackColor = GlassInk.copy(alpha = 0.28f),
                                 // The cover's own layer, which carries its
                                 // colours down to here: the ground alone is
@@ -4145,6 +4173,209 @@ private fun SungLine(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.fillMaxWidth(),
         )
+    }
+}
+
+/**
+ * Live glowing lyric capsule placed directly above the title pill on the cover
+ * screen. Reuses [SyllableSyncLine] so it plays the exact same word-by-word
+ * karaoke sweep, glow bloom, and spring bounce as the full Lyrics tab, and
+ * falls back to smooth synthesized word-by-word timing for line-synced lyrics.
+ */
+@Composable
+private fun SungLineCapsule(
+    lyrics: dev.lelonio.square.data.Lyrics,
+    positionMs: State<Long>,
+    isPlaying: Boolean,
+    auraColors: List<Color>,
+    coverTone: Color,
+    backdrop: Backdrop,
+    onOpenLyrics: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val preferences = remember(context) {
+        (context.applicationContext as dev.lelonio.square.SquareApplication).preferences
+    }
+    val syncMode by preferences.lyricsSyncMode.collectAsStateWithLifecycle()
+    val inactiveBlur by preferences.lyricsInactiveBlur.collectAsStateWithLifecycle()
+    val glowIntensity by preferences.lyricsGlowIntensity.collectAsStateWithLifecycle()
+    val glowRadius by preferences.lyricsGlowRadius.collectAsStateWithLifecycle()
+    val jumpStrength by preferences.lyricsJumpStrength.collectAsStateWithLifecycle()
+    val lyricsColorMode by preferences.lyricsColorMode.collectAsStateWithLifecycle()
+    val lyricsCustomColor by preferences.lyricsCustomColor.collectAsStateWithLifecycle()
+    val output = rememberAudioOutput()
+    val offsets by preferences.lyricsOffsets.collectAsStateWithLifecycle()
+    val delayMs by androidx.compose.runtime.rememberUpdatedState((offsets[output.key] ?: 0).toLong())
+
+    val dynamicColor = remember(auraColors, coverTone) {
+        dynamicLyricsColor(auraColors, coverTone)
+    }
+    val targetLyricsColor = when (lyricsColorMode) {
+        dev.lelonio.square.data.PreferencesStore.LyricsColorMode.WHITE -> Color.White
+        dev.lelonio.square.data.PreferencesStore.LyricsColorMode.DYNAMIC -> dynamicColor
+        dev.lelonio.square.data.PreferencesStore.LyricsColorMode.CUSTOM -> Color(lyricsCustomColor)
+    }
+    val lyricsColor by androidx.compose.animation.animateColorAsState(
+        targetValue = targetLyricsColor,
+        animationSpec = tween(700),
+        label = "capsuleLyricsColor",
+    )
+
+    // Frame-rate clock matching LyricsView's live progression so the karaoke sweep is silky smooth.
+    // Pauses automatically while the player sheet is closed so it burns zero CPU in the background.
+    val liveMs = remember { androidx.compose.runtime.mutableLongStateOf(positionMs.value) }
+    val playerOpen by remember { androidx.compose.runtime.derivedStateOf { PlayerMorph.open() } }
+    androidx.compose.runtime.LaunchedEffect(isPlaying, playerOpen, lyrics) {
+        if (!isPlaying || !playerOpen) {
+            liveMs.longValue = ((dev.lelonio.square.playback.HeardPosition.now() ?: positionMs.value) - delayMs).coerceAtLeast(0L)
+            return@LaunchedEffect
+        }
+        while (true) {
+            androidx.compose.runtime.withFrameNanos {
+                liveMs.longValue = ((dev.lelonio.square.playback.HeardPosition.now() ?: positionMs.value) - delayMs).coerceAtLeast(0L)
+            }
+        }
+    }
+    val progressProvider = remember { { liveMs.longValue } }
+
+    val activeIndex by remember(lyrics) {
+        androidx.compose.runtime.derivedStateOf {
+            val now = liveMs.longValue
+            val lines = lyrics.lines
+            var lo = 0
+            var hi = lines.lastIndex
+            var found = -1
+            while (lo <= hi) {
+                val mid = (lo + hi) ushr 1
+                val ts = lines[mid].startTimeMs ?: Long.MAX_VALUE
+                if (ts <= now) {
+                    found = mid
+                    lo = mid + 1
+                } else {
+                    hi = mid - 1
+                }
+            }
+            found
+        }
+    }
+    val activeLine = lyrics.lines.getOrNull(activeIndex)
+    val lineText = activeLine?.text?.trim().orEmpty()
+    if (activeLine == null || lineText.isBlank() || lineText == "♪") return
+
+    val nextStartMs = lyrics.lines.getOrNull(activeIndex + 1)?.startTimeMs
+    val capsuleLine = remember(activeLine, nextStartMs) {
+        if (activeLine.words.isNotEmpty()) {
+            activeLine
+        } else {
+            val start = activeLine.startTimeMs ?: 0L
+            val end = (activeLine.endTimeMs ?: nextStartMs ?: (start + 3_500L)).coerceAtLeast(start + 400L)
+            val tokens = lineText.split(Regex("\\s+")).filter { it.isNotEmpty() }
+            if (tokens.isEmpty()) {
+                activeLine
+            } else {
+                val totalChars = tokens.sumOf { it.length.coerceAtLeast(1) }.toFloat()
+                var cursor = start.toFloat()
+                val span = (end - start).toFloat()
+                val built = tokens.mapIndexed { i, token ->
+                    val share = (token.length.coerceAtLeast(1) / totalChars) * span
+                    val wStart = cursor.toLong()
+                    val wEnd = if (i == tokens.lastIndex) end else (cursor + share).toLong().coerceAtLeast(wStart + 40L)
+                    cursor += share
+                    dev.lelonio.square.data.LyricWord(wStart, wEnd, token)
+                }
+                activeLine.copy(words = built, endTimeMs = end, isEstimatedWords = true)
+            }
+        }
+    }
+
+    val compactSettings = remember(inactiveBlur, glowIntensity, glowRadius, jumpStrength) {
+        LyricVisualSettings(
+            inactiveBlur = inactiveBlur,
+            glowIntensity = glowIntensity.coerceAtLeast(0.95f),
+            glowRadius = (glowRadius * 0.65f).coerceIn(0.45f, 0.9f),
+            jumpStrength = (jumpStrength * 0.42f).coerceIn(0.3f, 0.65f),
+            lyricsSize = 1f,
+        )
+    }
+    val compactStyle = MaterialTheme.typography.titleMedium.copy(
+        fontWeight = FontWeight.Bold,
+        fontSize = 16.sp,
+        lineHeight = 22.sp,
+    )
+    val useSyllable = (syncMode == dev.lelonio.square.data.PreferencesStore.LyricsSyncMode.SYLLABLE ||
+        syncMode == dev.lelonio.square.data.PreferencesStore.LyricsSyncMode.WORD) &&
+        capsuleLine.words.isNotEmpty()
+
+    GlassSurface(
+        backdrop = backdrop,
+        shape = RoundedCornerShape(24.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpenLyrics),
+    ) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            LocalLyricVisualSettings provides compactSettings,
+            LocalLyricsColor provides lyricsColor,
+            LocalLyricTextStyleOverride provides compactStyle,
+        ) {
+            androidx.compose.animation.AnimatedContent(
+                targetState = capsuleLine,
+                contentKey = { "${it.startTimeMs}:${it.text}" },
+                transitionSpec = {
+                    (fadeIn(dev.lelonio.square.ui.theme.FluidMotion.fadeIn(260)) +
+                        androidx.compose.animation.slideInVertically(
+                            dev.lelonio.square.ui.theme.FluidMotion.intOffset(),
+                        ) { it / 4 })
+                        .togetherWith(
+                            fadeOut(dev.lelonio.square.ui.theme.FluidMotion.fadeOut(190)) +
+                                androidx.compose.animation.slideOutVertically(
+                                    dev.lelonio.square.ui.theme.FluidMotion.intOffset(),
+                                ) { -it / 5 },
+                        )
+                        .using(
+                            androidx.compose.animation.SizeTransform(clip = false) { _, _ ->
+                                dev.lelonio.square.ui.theme.FluidMotion.intSize(
+                                    dampingRatio = dev.lelonio.square.ui.theme.FluidMotion.DampingChrome,
+                                    stiffness = dev.lelonio.square.ui.theme.FluidMotion.ResponseSmooth,
+                                )
+                            },
+                        )
+                },
+                label = "sungLineCapsule",
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer { clip = false }
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+            ) { currentLine ->
+                if (useSyllable) {
+                    SyllableSyncLine(
+                        line = currentLine,
+                        syncMode = syncMode,
+                        progressProvider = progressProvider,
+                        isBackground = false,
+                        isOppositeAligned = false,
+                    )
+                } else {
+                    val shadowBlur = 10f * compactSettings.glowIntensity * compactSettings.glowRadius
+                    val shadowAlpha = (0.85f * compactSettings.glowIntensity).coerceIn(0f, 1f)
+                    Text(
+                        text = currentLine.text,
+                        style = compactStyle.copy(
+                            shadow = androidx.compose.ui.graphics.Shadow(
+                                color = lyricsColor.copy(alpha = shadowAlpha),
+                                offset = androidx.compose.ui.geometry.Offset.Zero,
+                                blurRadius = shadowBlur,
+                            ),
+                        ),
+                        color = lyricsColor,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
     }
 }
 

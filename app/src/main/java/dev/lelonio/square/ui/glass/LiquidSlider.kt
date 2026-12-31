@@ -198,6 +198,7 @@ fun LiquidSlider(
         // From the first down rather than from the drag: a slider that only
         // comes alive once the finger has travelled the touch slop feels like
         // it noticed late.
+        val haptics = dev.lelonio.square.ui.haptics.rememberFluidHaptics()
         Box(
             Modifier
                 .matchParentSize()
@@ -206,6 +207,7 @@ fun LiquidSlider(
                     latestOnFinished()
                 }
                 .pointerInput(animationScope, trackWidth) {
+                    var lastDetent = -1
                     fun seekTo(x: Float) {
                         // Nothing to divide by before the track has been
                         // measured, and the answer if you try is an enormous
@@ -219,6 +221,19 @@ fun LiquidSlider(
                             (if (isLtr) valueRange.start + delta
                             else valueRange.endInclusive - delta)
                                 .coerceIn(valueRange)
+                        val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(1e-6f)
+                        val norm = ((target - valueRange.start) / span).coerceIn(0f, 1f)
+                        val bucket = (norm * 20f).fastRoundToInt()
+                        if (bucket != lastDetent) {
+                            if (lastDetent != -1) {
+                                if (bucket == 0 || bucket == 20) {
+                                    haptics.play(dev.lelonio.square.ui.haptics.FluidHapticEvent.Threshold)
+                                } else {
+                                    haptics.play(dev.lelonio.square.ui.haptics.FluidHapticEvent.DragTick)
+                                }
+                            }
+                            lastDetent = bucket
+                        }
                         dampedDragAnimation.updateValue(target)
                         latestOnValueChange(target)
                     }
@@ -238,6 +253,8 @@ fun LiquidSlider(
                                 start = slid
                             }
                         }
+                        lastDetent = -1
+                        haptics.play(dev.lelonio.square.ui.haptics.FluidHapticEvent.GestureStart)
                         dampedDragAnimation.press()
                         start.consume()
                         seekTo(start.position.x)
@@ -259,6 +276,7 @@ fun LiquidSlider(
                             // and lensed after the finger is gone reads as the
                             // control being stuck mid-drag.
                             dampedDragAnimation.release()
+                            haptics.play(dev.lelonio.square.ui.haptics.FluidHapticEvent.GestureEnd)
                             latestOnFinished()
                         }
                     }
@@ -285,7 +303,7 @@ fun LiquidSlider(
                             latestOnFinished()
                         }
                     }
-                    .height(6f.dp)
+                    .height(9f.dp)
                     .fillMaxWidth()
             )
 
@@ -296,7 +314,7 @@ fun LiquidSlider(
                         Modifier
                             .clip(ContinuousCapsule())
                             .background(accentColor.copy(alpha = 0.38f))
-                            .height(6f.dp)
+                            .height(9f.dp)
                             .fillMaxWidth()
                             .layout { measurable, constraints ->
                                 val placeable = measurable.measure(constraints)
@@ -314,7 +332,7 @@ fun LiquidSlider(
                 Modifier
                     .clip(ContinuousCapsule())
                     .background(accentColor)
-                    .height(6f.dp)
+                    .height(9f.dp)
                     .layout { measurable, constraints ->
                         val placeable = measurable.measure(constraints)
                         val width = (constraints.maxWidth * dampedDragAnimation.progress).fastRoundToInt()
@@ -405,6 +423,35 @@ fun LiquidSlider(
                             1f - progress
                         }
                         drawRect(Color.White.copy(alpha = resting))
+                        if (progress > 0.04f) {
+                            val radius = androidx.compose.ui.geometry.CornerRadius(size.height / 2f, size.height / 2f)
+                            val rimAlpha = ((progress - 0.04f) / 0.35f).coerceIn(0f, 1f)
+                            drawRoundRect(
+                                brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                    0f to Color.White.copy(alpha = 0.68f * rimAlpha),
+                                    0.20f to Color.White.copy(alpha = 0.12f * rimAlpha),
+                                    0.5f to Color.Transparent,
+                                    0.80f to Color.White.copy(alpha = 0.12f * rimAlpha),
+                                    1f to Color.White.copy(alpha = 0.68f * rimAlpha),
+                                ),
+                                cornerRadius = radius,
+                            )
+                            drawRoundRect(
+                                brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                                    0f to Color.White.copy(alpha = 0.60f * rimAlpha),
+                                    0.24f to Color.Transparent,
+                                    0.76f to Color.Transparent,
+                                    1f to Color.White.copy(alpha = 0.40f * rimAlpha),
+                                ),
+                                cornerRadius = radius,
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.4.dp.toPx()),
+                            )
+                            drawRoundRect(
+                                color = accentColor.copy(alpha = 0.58f * rimAlpha),
+                                cornerRadius = radius,
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.9.dp.toPx()),
+                            )
+                        }
                     },
                     // At rest the thumb is white all over, whatever is behind it.
                     resting = {

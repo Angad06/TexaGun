@@ -59,17 +59,21 @@ import dev.lelonio.square.ui.theme.InkDim
 @Composable
 fun BackendChoiceScreen(onChoose: (BackendId) -> Unit) {
     SetupScaffold(top = {}) {
-        AppIcon()
-        Spacer(Modifier.height(24.dp))
-        SquareWordmark(height = 26.dp)
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(16.dp))
+        AppIcon(size = 76.dp)
+        Spacer(Modifier.height(22.dp))
+        Text(
+            text = "HexaGun",
+            style = MaterialTheme.typography.displayLarge,
+            fontWeight = FontWeight.Bold,
+            color = Ink,
+        )
+        Spacer(Modifier.height(10.dp))
         StepHeader(stringResource(R.string.backend_choice_title))
         ProseText(stringResource(R.string.backend_choice_subtitle))
-        // A row each rather than a radio and a "confirm": tapping one is the
-        // answer, so each says what picking it means before it is picked.
         Column(
             Modifier
-                .padding(top = 22.dp)
+                .padding(top = 26.dp)
                 .setupCard(),
         ) {
             SourceCard(
@@ -115,11 +119,11 @@ private fun SourceCard(
         Box(
             Modifier
                 .size(44.dp)
-                .clip(CircleShape)
-                .background(Ink.copy(alpha = 0.1f)),
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                .background(setupAccentContainer()),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(logo, contentDescription = null, tint = Ink, modifier = Modifier.size(26.dp))
+            Icon(logo, contentDescription = null, tint = setupAccent(), modifier = Modifier.size(26.dp))
         }
         Column(
             Modifier

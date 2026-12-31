@@ -137,7 +137,11 @@ fun PlayerPanelSection(
             .collectAsStateWithLifecycle()
         val eightD by dev.lelonio.square.playback.AudioEffects.eightD
             .collectAsStateWithLifecycle()
-        val effectsOn = speed != 1f || pitch != 1f || reverb > 0f || eightD > 0f
+        val bassBoost by dev.lelonio.square.playback.AudioEffects.bassBoost
+            .collectAsStateWithLifecycle()
+        val outputGainMb by dev.lelonio.square.playback.AudioEffects.outputGainMb
+            .collectAsStateWithLifecycle()
+        val effectsOn = speed != 1f || pitch != 1f || reverb > 0f || eightD > 0f || bassBoost > 0 || outputGainMb != 0
         val karaoke by dev.lelonio.square.playback.AudioEffects.karaoke
             .collectAsStateWithLifecycle()
         // The official SDK mixes its own audio, so it has no effects to offer.
@@ -174,12 +178,12 @@ fun PlayerPanelSection(
             // Slimmer than the tab bar, and icon-only. This one sits under the
             // transport rather than at the edge of the window, so it has to
             // read as a smaller thing than the app's own navigation.
-            height = 42.dp,
+            height = 46.dp,
             // Under half the height, or the refraction from the two long edges
             // meets in the middle and draws a seam across the capsule.
-            lensDepth = 12.dp,
+            lensDepth = 13.dp,
             modifier = Modifier
-                .fillMaxWidth(0.84f)
+                .fillMaxWidth(0.92f)
                 .padding(top = 14.dp),
         ) {
             if (showCover) PanelTab(
@@ -263,8 +267,8 @@ private fun RowScope.PanelTab(
             imageVector = if (selected) activeIcon else icon,
             contentDescription = label,
             tint = when {
-                selected -> GlassInk
-                marked -> GlassInk.copy(alpha = 0.85f)
+                selected -> dev.lelonio.square.ui.theme.SlidingAccent
+                marked -> dev.lelonio.square.ui.theme.SlidingAccent.copy(alpha = 0.85f)
                 else -> GlassInkDim
             },
             modifier = Modifier.size(19.dp),
@@ -288,6 +292,8 @@ data class QueueEntry(
     val queued: Boolean = false,
     /** The playlist or album it came from, for the "Next from" heading. */
     val contextLabel: String = "",
+    /** Cover art URL for the track thumbnail in the queue. */
+    val artworkUrl: String? = null,
 )
 
 /**
@@ -387,6 +393,33 @@ internal fun EffectsPanel(
             backdrop = backdrop,
             onChange = dev.lelonio.square.playback.AudioEffects::setEightD,
             onReset = { dev.lelonio.square.playback.AudioEffects.setEightD(0f) },
+        )
+
+        val bassBoost by dev.lelonio.square.playback.AudioEffects.bassBoost
+            .collectAsStateWithLifecycle()
+        EffectSlider(
+            label = stringResource(R.string.eq_bass_boost),
+            value = bassBoost / 1000f,
+            scale = LinearScale,
+            reading = { if (it <= 0f) off else "${(it * 100).roundToInt()}%" },
+            backdrop = backdrop,
+            onChange = { dev.lelonio.square.playback.AudioEffects.setBassBoost((it * 1000f).roundToInt()) },
+            onReset = { dev.lelonio.square.playback.AudioEffects.setBassBoost(0) },
+        )
+
+        val outputGainMb by dev.lelonio.square.playback.AudioEffects.outputGainMb
+            .collectAsStateWithLifecycle()
+        EffectSlider(
+            label = stringResource(R.string.volume_boost),
+            value = (outputGainMb / 1500f).coerceIn(0f, 1f),
+            scale = LinearScale,
+            reading = { v ->
+                val db = v * 15f
+                if (db < 0.05f) off else "+%.1f dB".format(db)
+            },
+            backdrop = backdrop,
+            onChange = { dev.lelonio.square.playback.AudioEffects.setOutputGainMb((it * 1500f).roundToInt()) },
+            onReset = { dev.lelonio.square.playback.AudioEffects.setOutputGainMb(0) },
         )
 
         // How late the words come, for the headphones in use (#143): the

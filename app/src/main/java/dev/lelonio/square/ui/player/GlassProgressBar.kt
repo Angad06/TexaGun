@@ -106,14 +106,14 @@ fun GlassProgressBar(
     // A finger within SNAP_REACH of a mark is taken to it: a tap on a dot
     // lands on it, and a drag is pulled onto one as it passes, with a tick.
     val density = androidx.compose.ui.platform.LocalDensity.current
-    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val haptics = dev.lelonio.square.ui.haptics.rememberFluidHaptics()
     var barWidth by remember { mutableStateOf(0) }
     var heldOn by remember { mutableStateOf<Float?>(null) }
     val snap: (Float) -> Float = { at ->
         val reach = if (barWidth > 0) with(density) { SNAP_REACH.toPx() } / barWidth else 0f
         val near = fractions.minByOrNull { abs(it - at) }?.takeIf { abs(it - at) < reach }
         if (near != null && near != heldOn) {
-            haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
+            haptics.play(dev.lelonio.square.ui.haptics.FluidHapticEvent.Threshold)
         }
         heldOn = near
         near ?: at
@@ -187,7 +187,7 @@ fun GlassProgressBar(
             // Small at rest, and grows under the finger to the size it is
             // drawn at.
             thumbSize = DpSize(THUMB_HELD, THUMB_HELD),
-            thumbRestScale = 14f / 36f,
+            thumbRestScale = 22f / 36f,
             thumbPressedScale = 1f,
             reading = reading,
             readValue = readValue,
@@ -250,9 +250,9 @@ fun GlassProgressBar(
     ) {
         Box(
             Modifier
-                .padding(vertical = 11.dp)
+                .padding(vertical = 9.5.dp)
                 .fillMaxWidth()
-                .height(6.dp)
+                .height(9.dp)
                 .clip(RoundedCornerShape(50))
                 .background(trackColor),
         )
@@ -261,8 +261,8 @@ fun GlassProgressBar(
             if (markerFraction < 1f) {
                 Box(
                     Modifier
-                        .padding(vertical = 11.dp)
-                        .height(6.dp)
+                        .padding(vertical = 9.5.dp)
+                        .height(9.dp)
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(50))
                         .background(accentColor.copy(alpha = 0.38f))
@@ -277,8 +277,8 @@ fun GlassProgressBar(
         }
         Box(
             Modifier
-                .padding(vertical = 11.dp)
-                .height(6.dp)
+                .padding(vertical = 9.5.dp)
+                .height(9.dp)
                 .clip(RoundedCornerShape(50))
                 .background(accentColor)
                 .fillMaxHeight()

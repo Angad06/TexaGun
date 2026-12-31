@@ -572,6 +572,8 @@ fun Modifier.liquidGlass(
      * edge of the material, with nothing behind it sampled, blurred or bent.
      */
     alwaysClear: Boolean = false,
+    /** Render directly on this node's own layer instead of a SharedCapture. */
+    useOwnLayer: Boolean = false,
 ): Modifier {
     val eased = easesOnTabs && dev.lelonio.square.ui.components.TabMotion.moving
     // The plain film while the player or a page moves, on a mid-range phone;
@@ -1050,6 +1052,7 @@ fun Modifier.liquidGlass(
         frozen = heldStill,
         heldWhileMoving = heldWhileMoving,
         loopBucket = loopBucket,
+        useOwnLayer = useOwnLayer,
     )
 }
 

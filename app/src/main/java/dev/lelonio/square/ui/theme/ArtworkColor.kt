@@ -134,7 +134,7 @@ fun pageColorFor(accent: Color?): Color {
     return if (lightPage()) {
         liftedTone(accent, 0.62f)
     } else {
-        androidx.compose.ui.graphics.lerp(accent, ground, 0.7f)
+        androidx.compose.ui.graphics.lerp(accent, ground, 0.56f)
     }
 }
 

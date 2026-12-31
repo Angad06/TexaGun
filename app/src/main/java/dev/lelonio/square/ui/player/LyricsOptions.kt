@@ -27,8 +27,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -391,15 +389,11 @@ fun LyricsOptionsPanel(
                             color = GlassInkDim,
                         )
                     }
-                    Switch(
+                    dev.lelonio.square.ui.settings.PlainToggle(
                         checked = multiActiveLines,
-                        onCheckedChange = onMultiActiveLines,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.Black,
-                            checkedTrackColor = GlassInk,
-                            uncheckedThumbColor = GlassInk,
-                            uncheckedTrackColor = GlassInk.copy(alpha = 0.2f),
-                        ),
+                        label = stringResource(R.string.lyrics_overlapping),
+                        accent = dev.lelonio.square.ui.theme.Accent,
+                        onChange = onMultiActiveLines,
                     )
                 }
 
@@ -555,15 +549,11 @@ private fun SwitchRow(title: String, summary: String, checked: Boolean, onChange
             Text(title, style = MaterialTheme.typography.bodyLarge, color = GlassInk)
             Text(summary, style = MaterialTheme.typography.bodySmall, color = GlassInkDim)
         }
-        Switch(
+        dev.lelonio.square.ui.settings.PlainToggle(
             checked = checked,
-            onCheckedChange = onChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.Black,
-                checkedTrackColor = GlassInk,
-                uncheckedThumbColor = GlassInk,
-                uncheckedTrackColor = GlassInk.copy(alpha = 0.2f),
-            ),
+            label = title,
+            accent = dev.lelonio.square.ui.theme.Accent,
+            onChange = onChange,
         )
     }
 }

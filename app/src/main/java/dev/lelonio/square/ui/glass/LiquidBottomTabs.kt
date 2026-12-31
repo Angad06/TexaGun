@@ -173,9 +173,11 @@ fun LiquidBottomTabs(
 
         val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
         val animationScope = rememberCoroutineScope()
+        val haptics = dev.lelonio.square.ui.haptics.rememberFluidHaptics()
         var currentIndex by remember(selectedTabIndex) {
             mutableIntStateOf(selectedTabIndex())
         }
+        var lastDragTab by remember { mutableIntStateOf(selectedTabIndex()) }
         val dampedDragAnimation = remember(animationScope) {
             DampedDragAnimation(
                 animationScope = animationScope,
@@ -184,7 +186,10 @@ fun LiquidBottomTabs(
                 visibilityThreshold = 0.001f,
                 initialScale = 1f,
                 pressedScale = 78f / 56f,
-                onDragStarted = {},
+                onDragStarted = {
+                    lastDragTab = targetValue.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
+                    haptics.play(dev.lelonio.square.ui.haptics.FluidHapticEvent.PressDown)
+                },
                 onDragStopped = {
                     val targetIndex = targetValue.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
                     // LOCAL CHANGE: the release itself is the selection, and it
@@ -193,6 +198,7 @@ fun LiquidBottomTabs(
                     // On a screen that is not a tab — a playlist, the settings,
                     // search — the bar still shows one of them as selected, and
                     // that is exactly the tab you press to get back to it.
+                    haptics.play(dev.lelonio.square.ui.haptics.FluidHapticEvent.GestureEnd)
                     currentIndex = targetIndex
                     onTabSelected(targetIndex)
                     animateToValue(targetIndex.toFloat())
@@ -204,10 +210,14 @@ fun LiquidBottomTabs(
                     }
                 },
                 onDrag = { _, dragAmount ->
-                    updateValue(
-                        (targetValue + dragAmount.x / tabWidth() * if (isLtr) 1f else -1f)
-                            .fastCoerceIn(0f, (tabsCount - 1).toFloat())
-                    )
+                    val next = (targetValue + dragAmount.x / tabWidth() * if (isLtr) 1f else -1f)
+                        .fastCoerceIn(0f, (tabsCount - 1).toFloat())
+                    val hoveredTab = next.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
+                    if (hoveredTab != lastDragTab) {
+                        lastDragTab = hoveredTab
+                        haptics.play(dev.lelonio.square.ui.haptics.FluidHapticEvent.DragTick)
+                    }
+                    updateValue(next)
                     animationScope.launch {
                         offsetAnimation.snapTo(offsetAnimation.value + dragAmount.x)
                     }

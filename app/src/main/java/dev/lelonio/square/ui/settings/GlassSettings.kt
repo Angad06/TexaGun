@@ -45,8 +45,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -528,7 +530,6 @@ private fun GlassPreview(config: GlassEffectConfig) {
     val previewConfig = config.copy(darkGlass = !previewLight)
     val barConfig = if (previewConfig.navBarEnabled) previewConfig else previewConfig.copy(style = GlassStyle.TRANSPARENT)
     val miniConfig = if (previewConfig.miniPlayerEnabled) previewConfig else previewConfig.copy(style = GlassStyle.TRANSPARENT)
-    val stage = rememberLayerBackdrop()
     val accent = settingsAccent()
 
     val engineLabel = when (config.engine) {
@@ -536,131 +537,141 @@ private fun GlassPreview(config: GlassEffectConfig) {
         dev.lelonio.square.ui.glass.GlassEngine.IOS27 -> stringResource(R.string.glass_engine_ios27)
     }
 
-    androidx.compose.runtime.CompositionLocalProvider(
-        dev.lelonio.square.ui.glass.LocalGlassEffectConfig provides previewConfig,
+    // Key the entire preview stage (including LayerBackdrop + Canvas + pills) so switching
+    // engines, frost, style, light/dark, or surface toggles always creates a clean pipeline
+    // with zero stale SharedCapture buffers.
+    androidx.compose.runtime.key(
+        config.engine,
+        config.frost,
+        config.style,
+        previewLight,
+        previewConfig.miniPlayerEnabled,
+        previewConfig.navBarEnabled,
     ) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 10.dp)
-                .clip(RoundedCornerShape(24.dp)),
-            contentAlignment = Alignment.Center,
+        val stage = rememberLayerBackdrop()
+        androidx.compose.runtime.CompositionLocalProvider(
+            dev.lelonio.square.ui.glass.LocalGlassEffectConfig provides previewConfig,
         ) {
-            // Vivid studio test stage recorded into its own layerBackdrop.
-            androidx.compose.foundation.Canvas(
-                Modifier
-                    .matchParentSize()
-                    .layerBackdrop(stage),
-            ) {
-                val w = size.width
-                val h = size.height
-                drawRect(
-                    brush = Brush.linearGradient(
-                        if (previewLight) {
-                            listOf(Color(0xFFEAF4FF), Color(0xFFFFEDE2), Color(0xFFE2FFF7), Color(0xFFF3E8FF))
-                        } else {
-                            listOf(Color(0xFF0E1B2A), Color(0xFF2B132D), Color(0xFF0E2C2D), Color(0xFF121218))
-                        },
-                    ),
-                )
-                // Vibrant color orbs for tint, saturation & frost visibility
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        listOf(Color(0xFFFF6B4A).copy(alpha = 0.85f), Color.Transparent),
-                        center = androidx.compose.ui.geometry.Offset(w * 0.18f, h * 0.35f),
-                        radius = w * 0.40f,
-                    ),
-                    center = androidx.compose.ui.geometry.Offset(w * 0.18f, h * 0.35f),
-                    radius = w * 0.40f,
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        listOf(Color(0xFF22D3EE).copy(alpha = 0.85f), Color.Transparent),
-                        center = androidx.compose.ui.geometry.Offset(w * 0.78f, h * 0.30f),
-                        radius = w * 0.38f,
-                    ),
-                    center = androidx.compose.ui.geometry.Offset(w * 0.78f, h * 0.30f),
-                    radius = w * 0.38f,
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        listOf(accent.copy(alpha = 0.75f), Color.Transparent),
-                        center = androidx.compose.ui.geometry.Offset(w * 0.50f, h * 0.85f),
-                        radius = w * 0.42f,
-                    ),
-                    center = androidx.compose.ui.geometry.Offset(w * 0.50f, h * 0.85f),
-                    radius = w * 0.42f,
-                )
-                // Crisp horizontal & diagonal optical lines so refraction & lens bend jump out
-                val stripeColor = if (previewLight) Color.Black.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.42f)
-                val stepY = h / 7f
-                for (i in 1 until 7) {
-                    val y = i * stepY
-                    drawRect(
-                        color = if (i % 2 == 0) stripeColor else stripeColor.copy(alpha = 0.18f),
-                        topLeft = androidx.compose.ui.geometry.Offset(0f, y),
-                        size = androidx.compose.ui.geometry.Size(w, if (i % 2 == 0) 4.dp.toPx() else 2.dp.toPx()),
-                    )
-                }
-                val stepX = w / 10f
-                for (i in 1 until 10) {
-                    val x = i * stepX
-                    drawLine(
-                        color = stripeColor.copy(alpha = 0.25f),
-                        start = androidx.compose.ui.geometry.Offset(x, 0f),
-                        end = androidx.compose.ui.geometry.Offset(x, h),
-                        strokeWidth = 1.dp.toPx(),
-                    )
-                }
-            }
-
-            Column(
+            Box(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                    .padding(horizontal = 20.dp, vertical = 10.dp)
+                    .clip(RoundedCornerShape(24.dp)),
+                contentAlignment = Alignment.Center,
             ) {
-                // Top chips: live engine badge + dark/light backdrop toggle
-                Row(
+                // Vivid studio test stage recorded into its own layerBackdrop.
+                androidx.compose.foundation.Canvas(
                     Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                        .matchParentSize()
+                        .layerBackdrop(stage),
                 ) {
-                    Box(
-                        Modifier
-                            .clip(ContinuousCapsule())
-                            .background(if (previewLight) Color.Black.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.45f))
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                    ) {
-                        Text(
-                            engineLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (previewLight) Color(0xFF141418) else Color.White,
+                    val w = size.width
+                    val h = size.height
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            if (previewLight) {
+                                listOf(Color(0xFFEAF4FF), Color(0xFFFFEDE2), Color(0xFFE2FFF7), Color(0xFFF3E8FF))
+                            } else {
+                                listOf(Color(0xFF0E1B2A), Color(0xFF2B132D), Color(0xFF0E2C2D), Color(0xFF121218))
+                            },
+                        ),
+                    )
+                    // Vibrant color orbs for tint, saturation & frost visibility
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            listOf(Color(0xFFFF6B4A).copy(alpha = 0.85f), Color.Transparent),
+                            center = androidx.compose.ui.geometry.Offset(w * 0.18f, h * 0.35f),
+                            radius = w * 0.40f,
+                        ),
+                        center = androidx.compose.ui.geometry.Offset(w * 0.18f, h * 0.35f),
+                        radius = w * 0.40f,
+                    )
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            listOf(Color(0xFF22D3EE).copy(alpha = 0.85f), Color.Transparent),
+                            center = androidx.compose.ui.geometry.Offset(w * 0.78f, h * 0.30f),
+                            radius = w * 0.38f,
+                        ),
+                        center = androidx.compose.ui.geometry.Offset(w * 0.78f, h * 0.30f),
+                        radius = w * 0.38f,
+                    )
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            listOf(accent.copy(alpha = 0.75f), Color.Transparent),
+                            center = androidx.compose.ui.geometry.Offset(w * 0.50f, h * 0.85f),
+                            radius = w * 0.42f,
+                        ),
+                        center = androidx.compose.ui.geometry.Offset(w * 0.50f, h * 0.85f),
+                        radius = w * 0.42f,
+                    )
+                    // Crisp horizontal & diagonal optical lines so refraction & lens bend jump out
+                    val stripeColor = if (previewLight) Color.Black.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.42f)
+                    val stepY = h / 7f
+                    for (i in 1 until 7) {
+                        val y = i * stepY
+                        drawRect(
+                            color = if (i % 2 == 0) stripeColor else stripeColor.copy(alpha = 0.18f),
+                            topLeft = androidx.compose.ui.geometry.Offset(0f, y),
+                            size = androidx.compose.ui.geometry.Size(w, if (i % 2 == 0) 4.dp.toPx() else 2.dp.toPx()),
                         )
                     }
-                    Box(
-                        Modifier
-                            .clip(ContinuousCapsule())
-                            .background(if (previewLight) Color.Black.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.45f))
-                            .clickable { previewLight = !previewLight }
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                    ) {
-                        Text(
-                            stringResource(if (previewLight) R.string.glass_preview_light else R.string.glass_preview_dark),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (previewLight) Color(0xFF141418) else Color.White,
+                    val stepX = w / 10f
+                    for (i in 1 until 10) {
+                        val x = i * stepX
+                        drawLine(
+                            color = stripeColor.copy(alpha = 0.25f),
+                            start = androidx.compose.ui.geometry.Offset(x, 0f),
+                            end = androidx.compose.ui.geometry.Offset(x, h),
+                            strokeWidth = 1.dp.toPx(),
                         )
                     }
                 }
 
-                // Key forces fresh shader pipeline when switching engines/frost/theme
-                androidx.compose.runtime.key(config.engine, config.frost, previewLight) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    // Top chips: live engine badge + dark/light backdrop toggle
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Box(
+                            Modifier
+                                .clip(ContinuousCapsule())
+                                .background(if (previewLight) Color.Black.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.45f))
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                        ) {
+                            Text(
+                                engineLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (previewLight) Color(0xFF141418) else Color.White,
+                            )
+                        }
+                        Box(
+                            Modifier
+                                .clip(ContinuousCapsule())
+                                .background(if (previewLight) Color.Black.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.45f))
+                                .clickable { previewLight = !previewLight }
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                        ) {
+                            Text(
+                                stringResource(if (previewLight) R.string.glass_preview_light else R.string.glass_preview_dark),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (previewLight) Color(0xFF141418) else Color.White,
+                            )
+                        }
+                    }
+
                     val inkColor = if (previewLight) Color(0xFF16161C) else Color.White
-                    // Mini player pill
+                    // Mini player pill (own layer so mode switches render synchronously with zero stale buffer)
                     Row(
                         Modifier
                             .fillMaxWidth(0.92f)
@@ -670,6 +681,7 @@ private fun GlassPreview(config: GlassEffectConfig) {
                                 shape = ContinuousCapsule(),
                                 highlightAlpha = 0.35f,
                                 ownBackdrop = stage,
+                                useOwnLayer = true,
                             )
                             .padding(horizontal = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -707,7 +719,7 @@ private fun GlassPreview(config: GlassEffectConfig) {
                         )
                     }
 
-                    // Bottom nav bar preview
+                    // Bottom nav bar preview (own layer for instant synchronous mode switching)
                     Row(
                         Modifier
                             .padding(top = 10.dp)
@@ -717,6 +729,7 @@ private fun GlassPreview(config: GlassEffectConfig) {
                                 shape = ContinuousCapsule(),
                                 highlightAlpha = 0.35f,
                                 ownBackdrop = stage,
+                                useOwnLayer = true,
                             )
                             .padding(vertical = 5.dp, horizontal = 3.dp),
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -1256,16 +1269,56 @@ internal fun Modifier.switchRow(checked: Boolean, onChange: (Boolean) -> Unit): 
     toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
 
 /**
- * The same trade as [PlainSlider], for a switch.
+ * iOS 26/27 Liquid Glass capsule toggle.
  *
- * Only the picture of one in a [switchRow], which does the switching. Standing
- * alone it takes [onChange], and [label] to be read out.
+ * Pure Compose GPU drawing (zero per-row RenderEffect backdrop layers) so long
+ * settings lists stay locked at 120fps while keeping the iconic wide capsule
+ * thumb, clear refractive swell on toggle/press, thick glossy side meniscus,
+ * and theme-accent internal edge bounce.
  */
 @Composable
-internal fun PlainToggle(checked: Boolean, label: String? = null, onChange: ((Boolean) -> Unit)? = null) {
-    val accent = settingsAccent()
-    val knob by androidx.compose.animation.core.animateDpAsState(
-        targetValue = if (checked) 22.dp else 2.dp,
+internal fun PlainToggle(
+    checked: Boolean,
+    label: String? = null,
+    accent: Color = Color.Unspecified,
+    onChange: ((Boolean) -> Unit)? = null,
+) {
+    val resolvedAccent = if (accent.isSpecified) accent else settingsAccent()
+    var firstRender by remember { mutableStateOf(true) }
+    var pulsing by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(checked) {
+        if (firstRender) {
+            firstRender = false
+        } else {
+            pulsing = true
+            kotlinx.coroutines.delay(220L)
+            pulsing = false
+        }
+    }
+    var pressing by remember { mutableStateOf(false) }
+    val lensActive = pressing || pulsing
+    val lens by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (lensActive) 1f else 0f,
+        animationSpec = if (lensActive) {
+            androidx.compose.animation.core.spring(
+                dampingRatio = 0.72f,
+                stiffness = 720f,
+            )
+        } else {
+            androidx.compose.animation.core.spring(
+                dampingRatio = 0.86f,
+                stiffness = 380f,
+            )
+        },
+        label = "toggleLens",
+    )
+    val trackColor by androidx.compose.animation.animateColorAsState(
+        targetValue = if (checked) resolvedAccent else Ink.copy(alpha = 0.16f),
+        animationSpec = androidx.compose.animation.core.tween(durationMillis = 180),
+        label = "toggleTrack",
+    )
+    val knobX by androidx.compose.animation.core.animateDpAsState(
+        targetValue = if (checked) 20.dp else 2.dp,
         animationSpec = androidx.compose.animation.core.spring(
             stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
             dampingRatio = 0.72f,
@@ -1274,47 +1327,108 @@ internal fun PlainToggle(checked: Boolean, label: String? = null, onChange: ((Bo
     )
     Box(
         Modifier
-            .size(width = 48.dp, height = 28.dp)
-            .clip(ContinuousCapsule())
-            .background(
-                androidx.compose.ui.graphics.Brush.verticalGradient(
-                    if (checked) {
-                        listOf(accent.copy(alpha = 0.92f), accent.copy(alpha = 0.76f))
-                    } else {
-                        listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.08f))
-                    },
-                ),
-            )
-            .border(
-                width = 0.75.dp,
-                brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = if (checked) 0.42f else 0.28f),
-                        Color.White.copy(alpha = 0.06f),
-                    ),
-                ),
-                shape = ContinuousCapsule(),
-            )
+            .size(width = 56.dp, height = 28.dp)
             .then(
                 if (onChange == null) Modifier
                 else Modifier
                     .semantics { label?.let { contentDescription = it } }
-                    .switchRow(checked, onChange),
+                    .switchRow(checked, onChange)
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                pressing = event.changes.any { it.pressed }
+                            }
+                        }
+                    },
             ),
+        contentAlignment = Alignment.CenterStart,
     ) {
+        // Capsule track (clipped separately so the lens thumb can overhang cleanly)
         Box(
             Modifier
-                .offset(x = knob)
-                .align(Alignment.CenterStart)
-                .size(24.dp)
-                .softShadow(ContinuousCapsule(), elevation = 5.dp)
+                .matchParentSize()
                 .clip(ContinuousCapsule())
                 .background(
-                    androidx.compose.ui.graphics.Brush.verticalGradient(
-                        listOf(Color.White, Color(0xFFEAEAF2)),
+                    Brush.verticalGradient(
+                        listOf(
+                            trackColor.copy(alpha = if (checked) 0.96f else trackColor.alpha * 1.15f),
+                            trackColor.copy(alpha = if (checked) 0.84f else trackColor.alpha * 0.85f),
+                        ),
                     ),
                 )
-                .border(0.5.dp, Color.White.copy(alpha = 0.75f), ContinuousCapsule()),
+                .border(
+                    width = 0.75.dp,
+                    brush = Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = if (checked) 0.34f else 0.24f),
+                            Color.White.copy(alpha = 0.06f),
+                        ),
+                    ),
+                    shape = ContinuousCapsule(),
+                ),
+        )
+        // iOS 26/27 wide pill capsule thumb with refractive clear-lens swell
+        val thumbScaleX = 1f + 0.24f * lens
+        val thumbScaleY = 1f + 0.34f * lens
+        val centerAlpha = 1f - 0.88f * lens
+        Box(
+            Modifier
+                .offset(x = knobX)
+                .align(Alignment.CenterStart)
+                .size(width = 34.dp, height = 24.dp)
+                .graphicsLayer {
+                    scaleX = thumbScaleX
+                    scaleY = thumbScaleY
+                }
+                .softShadow(ContinuousCapsule(), elevation = (4f + 6f * lens).dp)
+                .drawBehind {
+                    val cr = androidx.compose.ui.geometry.CornerRadius(size.height / 2f, size.height / 2f)
+                    // Pearl frosted fill at rest -> crystal clear window when swelled
+                    drawRoundRect(
+                        brush = Brush.verticalGradient(
+                            listOf(
+                                Color.White.copy(alpha = centerAlpha),
+                                Color(0xFFEBEBF3).copy(alpha = centerAlpha),
+                            ),
+                        ),
+                        cornerRadius = cr,
+                    )
+                    // Thick glossy white refractive side meniscus (visible at rest, pronounced when swelled)
+                    val sideAlpha = 0.20f + 0.62f * lens
+                    drawRoundRect(
+                        brush = Brush.horizontalGradient(
+                            0f to Color.White.copy(alpha = sideAlpha),
+                            0.20f to Color.White.copy(alpha = sideAlpha * 0.20f),
+                            0.5f to Color.Transparent,
+                            0.80f to Color.White.copy(alpha = sideAlpha * 0.20f),
+                            1f to Color.White.copy(alpha = sideAlpha),
+                        ),
+                        cornerRadius = cr,
+                    )
+                    // Top & bottom curved specular glass sheen
+                    val rimAlpha = 0.48f + 0.38f * lens
+                    drawRoundRect(
+                        brush = Brush.verticalGradient(
+                            0f to Color.White.copy(alpha = rimAlpha),
+                            0.28f to Color.Transparent,
+                            0.72f to Color.Transparent,
+                            1f to Color.White.copy(alpha = rimAlpha * 0.65f),
+                        ),
+                        cornerRadius = cr,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = (0.75f + 0.85f * lens).dp.toPx()),
+                    )
+                    // Accent-colored internal reflection rim wrapping the glass capsule
+                    if (lens > 0.03f || checked) {
+                        val bounceColor = if (checked) resolvedAccent else Color.White
+                        val bounceAlpha = if (checked) (0.28f + 0.56f * lens) else (0.18f * lens)
+                        drawRoundRect(
+                            color = bounceColor.copy(alpha = bounceAlpha),
+                            cornerRadius = cr,
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = (0.65f + 0.45f * lens).dp.toPx()),
+                        )
+                    }
+                },
         )
     }
 }

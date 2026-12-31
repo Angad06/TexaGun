@@ -59,7 +59,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Bold
+import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.bold.Check
+import com.adamglin.phosphoricons.regular.Info
 import dev.lelonio.square.ui.glass.LiquidButton
 import dev.lelonio.square.ui.glass.backdrop.Backdrop
 import dev.lelonio.square.ui.glass.backdrop.backdrops.emptyBackdrop
@@ -152,12 +154,18 @@ internal fun SetupScaffold(
                         .padding(top = 12.dp, bottom = 24.dp),
                     content = content,
                 )
-                Column(Modifier.padding(horizontal = PAGE_PAD).padding(bottom = 12.dp)) {
-                    if (primary != null) primary()
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = PAGE_PAD)
+                        .padding(top = 8.dp, bottom = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     if (progress != null) {
-                        Spacer(Modifier.height(18.dp))
                         StepDots(progress.second, progress.first)
                     }
+                    Spacer(Modifier.weight(1f))
+                    if (primary != null) primary()
                 }
             }
         }
@@ -212,35 +220,47 @@ private fun LightStatusIcons() {
     }
 }
 
-private val Ground = Color(0xFF07080D)
-private val Deep = Color(0xFF06301A)
-private val Glow = Color(0xFF39D97A)
+private val Ground = Color(0xFF0A0A0E)
+
+/** Live theme accent across startup & onboarding (neutral grey #8E8E93 when nothing is playing). */
+@Composable
+internal fun setupAccent(): Color = dev.lelonio.square.ui.theme.SlidingAccent
+
+@Composable
+internal fun setupAccentContainer(): Color = setupAccent().copy(alpha = 0.22f)
+
+@Composable
+internal fun setupOnAccent(): Color {
+    val a = setupAccent()
+    val luma = 0.2126f * a.red + 0.7152f * a.green + 0.0722f * a.blue
+    return if (luma > 0.35f) Color(0xFF0A0A0E) else Color.White
+}
 
 /**
- * The ground: black where the words are, deepening to the green of the app's
- * mark at the foot, where the button is. Still: nothing on this page moves but what the
- * person touches. The colour low down is what the glass button has to bend.
+ * Fluidify-style setup backdrop: clean dark slate with a subtle ambient glow
+ * driven by the live theme accent (grey when nothing is playing).
  */
 @Composable
 private fun SetupGround(modifier: Modifier) {
+    val accent = setupAccent()
     androidx.compose.foundation.layout.Box(
-        modifier.background(
-            Brush.verticalGradient(
-                0f to Ground,
-                0.42f to Ground,
-                0.72f to Deep,
-                1f to Glow,
+        modifier
+            .background(Ground)
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(accent.copy(alpha = 0.20f), accent.copy(alpha = 0.07f), Color.Transparent),
+                    center = Offset(0.5f, 1.0f),
+                    radius = 1600f,
+                ),
             ),
-        ),
     )
 }
 
 /**
- * A group of rows: a pane of faint glass with a hairline rim, the rows printed
- * on it as in the settings.
+ * A group of rows: Fluidify frosted glass pane with crisp specular rim.
  */
 @Composable
-internal fun Modifier.setupCard(shape: Shape = GroupShape, fill: Float = 0.06f): Modifier =
+internal fun Modifier.setupCard(shape: Shape = GroupShape, fill: Float = 0.08f): Modifier =
     this
         .clip(shape)
         .background(Color.White.copy(alpha = fill))
@@ -279,10 +299,11 @@ internal fun AppIcon(size: androidx.compose.ui.unit.Dp = 84.dp) {
 internal val Prose: Color
     @Composable get() = Ink.copy(alpha = 0.72f)
 
+private val FluidNoteFill = Color(0xFF1A1A22)
+
 /**
- * The way on: the app's liquid button, filled near white with a dark label,
- * the one prominent control on the sheet; dimmed while the step it closes is
- * not done.
+ * Compact accent pill CTA used in the bottom-right corner of the setup footer
+ * (matching Fluidify's "Next" / "Start" pill, dynamically tinted with the live theme).
  */
 @Composable
 internal fun PrimaryButton(
@@ -291,30 +312,32 @@ internal fun PrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    LiquidButton(
-        onClick = onClick,
-        backdrop = LocalSetupBackdrop.current,
-        enabled = enabled,
-        surfaceColor = Color.White.copy(alpha = if (enabled) 0.16f else 0.06f),
-        contentHeight = 54.dp,
-        contentPadding = 20.dp,
-        modifier = modifier.fillMaxWidth(),
+    val accent = setupAccent()
+    val bg = if (enabled) accent else setupAccentContainer().copy(alpha = 0.65f)
+    val fg = if (enabled) setupOnAccent() else Color.White.copy(alpha = 0.45f)
+    Box(
+        modifier = modifier
+            .height(48.dp)
+            .clip(CircleShape)
+            .background(bg)
+            .pressable(onClick = onClick, enabled = enabled, pressedScale = 0.96f)
+            .padding(horizontal = 24.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Text(
             text,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
-            color = if (enabled) Color.White else Color.White.copy(alpha = 0.45f),
+            color = fg,
             textAlign = TextAlign.Center,
             maxLines = 1,
-            modifier = Modifier.weight(1f),
         )
     }
 }
 
 /**
- * An action inside a step (logging in, linking a key, saving): a row of its
- * own, centred, in the group style; the one way on stays [PrimaryButton].
+ * Inline accent action pill inside a setup step (e.g. "Log in with Spotify",
+ * "Connect"), sized to content like Fluidify's onboarding screenshots.
  */
 @Composable
 internal fun SecondaryButton(
@@ -323,22 +346,25 @@ internal fun SecondaryButton(
     modifier: Modifier = Modifier,
     busy: Boolean = false,
 ) {
+    val accent = setupAccent()
+    val fg = setupOnAccent()
     Box(
         modifier
-            .fillMaxWidth()
-            .height(52.dp)
-            .setupCard(RowShape)
-            .pressable({ if (!busy) onClick() }, pressedScale = 0.98f),
+            .height(48.dp)
+            .clip(CircleShape)
+            .background(accent)
+            .pressable({ if (!busy) onClick() }, pressedScale = 0.96f)
+            .padding(horizontal = 24.dp),
         contentAlignment = Alignment.Center,
     ) {
         if (busy) {
-            CircularProgressIndicator(strokeWidth = 2.dp, color = Ink, modifier = Modifier.size(18.dp))
+            CircularProgressIndicator(strokeWidth = 2.dp, color = fg, modifier = Modifier.size(18.dp))
         } else {
             Text(
                 text,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = Ink,
+                color = fg,
                 maxLines = 1,
             )
         }
@@ -363,7 +389,7 @@ internal fun CardButton(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = Ink)
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = setupAccent())
             if (detail != null) {
                 Text(
                     detail,
@@ -393,21 +419,19 @@ internal fun RoundButton(icon: ImageVector, contentDescription: String, onClick:
     }
 }
 
-/** Words that can be tapped and are not the point (skipping, closing, copying). */
+/** Quiet accent text action (e.g. "Skip", "Close") matching Fluidify's top-right header action. */
 @Composable
 internal fun QuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    LiquidButton(
-        onClick = onClick,
-        backdrop = LocalSetupBackdrop.current,
-        contentHeight = 40.dp,
-        contentPadding = 16.dp,
-        // A clear pane, not the ground's blue: inside a step it sits over
-        // other glass, and bending that came out a dark blot.
-        surfaceColor = Color.White.copy(alpha = 0.1f),
-        modifier = modifier,
-    ) {
-        Text(text, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = Ink)
-    }
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
+        color = setupAccent(),
+        modifier = modifier
+            .clip(CircleShape)
+            .pressable(onClick = onClick, pressedScale = 0.95f)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+    )
 }
 
 /**
@@ -421,14 +445,14 @@ internal fun StepHeader(title: String, overline: String? = null, icon: ImageVect
             overline.uppercase(),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
-            color = InkDim,
+            color = setupAccent(),
             modifier = Modifier.padding(bottom = 6.dp),
         )
     }
     Text(
         title,
-        style = MaterialTheme.typography.headlineMedium,
-        fontWeight = FontWeight.SemiBold,
+        style = MaterialTheme.typography.displayLarge,
+        fontWeight = FontWeight.Bold,
         color = Ink,
     )
 }
@@ -444,15 +468,42 @@ internal fun ProseText(text: String) {
     )
 }
 
-/** What is worth knowing and not worth a paragraph: small, under the rest. */
+/** Rounded dark info callout card with an icon badge on the left, matching Fluidify's onboarding. */
 @Composable
 internal fun Note(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.bodySmall,
-        color = InkDim,
-        modifier = Modifier.padding(top = 14.dp),
-    )
+    Row(
+        modifier = Modifier
+            .padding(top = 16.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(FluidNoteFill)
+            .border(0.75.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp))
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .background(Color.White.copy(alpha = 0.09f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = PhosphorIcons.Regular.Info,
+                contentDescription = null,
+                tint = Ink,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            color = InkDim,
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 12.dp),
+        )
+    }
 }
 
 /** The green the system says "done" in. */
@@ -481,28 +532,26 @@ internal fun DoneRow(label: String) {
     }
 }
 
-/** Where in the steps this is: a short line for the one shown, dots for the rest. */
+/** Bottom-left step dots: active step is a slightly larger white dot, inactive dots are muted. */
 @Composable
 internal fun StepDots(count: Int, current: Int) {
     Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         repeat(count) { i ->
-            val width by animateDpAsState(if (i == current) 18.dp else 6.dp, tween(260), label = "dot")
+            val size by animateDpAsState(if (i == current) 8.dp else 6.dp, tween(220), label = "dot")
             Box(
                 Modifier
-                    .width(width)
-                    .height(6.dp)
+                    .size(size)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = if (i == current) 0.9f else 0.25f)),
+                    .background(Color.White.copy(alpha = if (i == current) 0.95f else 0.30f)),
             )
         }
     }
 }
 
-/** One numbered row of a checklist group. */
+/** One numbered row of a checklist group with an accent-tinted badge. */
 @Composable
 internal fun ListStep(
     index: Int,
@@ -512,12 +561,12 @@ internal fun ListStep(
     Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
         Box(
             Modifier
-                .size(22.dp)
+                .size(24.dp)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.12f)),
+                .background(setupAccentContainer()),
             contentAlignment = Alignment.Center,
         ) {
-            Text("$index", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = Ink)
+            Text("$index", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = setupAccent())
         }
         Column(
             Modifier
@@ -546,5 +595,5 @@ internal fun ListDivider() {
 internal val PAGE_MARGIN = 0.dp // the page pads its steps itself
 private val PAGE_PAD = 24.dp
 private val TOP_BAR = 60.dp
-private val GroupShape = RoundedCornerShape(16.dp)
-private val RowShape = RoundedCornerShape(16.dp)
+private val GroupShape = RoundedCornerShape(26.dp)
+private val RowShape = RoundedCornerShape(26.dp)

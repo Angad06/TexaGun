@@ -170,9 +170,7 @@ fun rememberBarFold(): BarFold {
         androidx.compose.runtime.snapshotFlow { target.floatValue }.collect { wanted ->
             fold.animateTo(
                 wanted,
-                // Soft, and slightly slower closing than opening would be: this
-                // is a bar settling, not a switch.
-                spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow),
+                dev.lelonio.square.ui.theme.FluidMotion.smooth(),
             )
         }
     }

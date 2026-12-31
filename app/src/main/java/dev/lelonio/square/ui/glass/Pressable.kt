@@ -57,26 +57,23 @@ fun Modifier.pressable(
     // Handled one event at a time, so the dip is always finished before it is
     // undone: the release waits its turn while the element goes down, and
     // whatever the finger did, what is seen is a full press and a release.
+    val haptics = dev.lelonio.square.ui.haptics.rememberFluidHaptics()
     val scale = remember { Animatable(1f) }
     LaunchedEffect(interaction, enabled, pressedScale) {
         interaction.interactions.collect { event ->
             when (event) {
                 is PressInteraction.Press -> if (enabled) {
+                    haptics.play(dev.lelonio.square.ui.haptics.FluidHapticEvent.PressDown)
                     scale.animateTo(pressedScale, tween(90, easing = FastOutSlowInEasing))
                 }
 
-                is PressInteraction.Release, is PressInteraction.Cancel -> {
-                    // Softly damped rather than bouncy on the way back: this
-                    // fires dozens of times a session, and an overshoot that
-                    // reads as lively on the first tap reads as loose by the
-                    // tenth.
-                    scale.animateTo(
-                        1f,
-                        spring(
-                            dampingRatio = Spring.DampingRatioNoBouncy,
-                            stiffness = Spring.StiffnessMediumLow,
-                        ),
-                    )
+                is PressInteraction.Release -> {
+                    haptics.play(dev.lelonio.square.ui.haptics.FluidHapticEvent.PressRelease)
+                    scale.animateTo(1f, dev.lelonio.square.ui.theme.FluidMotion.snappy())
+                }
+
+                is PressInteraction.Cancel -> {
+                    scale.animateTo(1f, dev.lelonio.square.ui.theme.FluidMotion.snappy())
                 }
             }
         }
@@ -113,7 +110,15 @@ fun Modifier.pressable(
             // would draw the ripple on top of it.
             indication = null,
             enabled = enabled,
-            onLongClick = onLongClick,
-            onClick = onClick,
+            onLongClick = onLongClick?.let { longClick ->
+                {
+                    haptics.play(dev.lelonio.square.ui.haptics.FluidHapticEvent.Confirm)
+                    longClick()
+                }
+            },
+            onClick = {
+                haptics.play(dev.lelonio.square.ui.haptics.FluidHapticEvent.PressClick)
+                onClick()
+            },
         )
 }

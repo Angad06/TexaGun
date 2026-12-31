@@ -215,6 +215,7 @@ fun CreatePlaylistDialog(
                         onSelect = { if (!busy) public = it },
                         backdrop = LocalGlassSheetHost.current?.backdrop
                             ?: dev.lelonio.square.ui.glass.LocalAppBackdrop.current,
+                        accent = dev.lelonio.square.ui.theme.Accent,
                     )
                 }
             }

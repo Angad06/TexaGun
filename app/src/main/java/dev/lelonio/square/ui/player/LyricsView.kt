@@ -189,6 +189,9 @@ val LocalLyricVisualSettings = compositionLocalOf { LyricVisualSettings() }
 /** Colour of the lyrics ink, glow, and interlude dots (default white, dynamic artwork, or custom). */
 val LocalLyricsColor = compositionLocalOf { Color.White }
 
+/** Optional compact text style override so the cover-screen capsule reuses SyllableSyncLine identically. */
+val LocalLyricTextStyleOverride = compositionLocalOf<TextStyle?> { null }
+
 /**
  * Picks a luminous, legible lyrics colour from the song's artwork/background palette.
  * Keeps monochrome artwork crisp white and lifts dark or muted swatches into a readable tint.
@@ -1882,6 +1885,7 @@ private const val BG_BASE_LINE_HEIGHT_SP = 35f
 
 @Composable
 private fun lyricTextStyle(isBackground: Boolean = false): TextStyle {
+    LocalLyricTextStyleOverride.current?.let { return it }
     val visualSettings = LocalLyricVisualSettings.current
     val baseSize = if (isBackground) BG_BASE_FONT_SP else LEAD_BASE_FONT_SP
     val baseLineHeight = if (isBackground) BG_BASE_LINE_HEIGHT_SP else LEAD_BASE_LINE_HEIGHT_SP

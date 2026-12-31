@@ -2038,7 +2038,11 @@ fun SquareApp(
                         // them — instead of a duller colour off Spotify's
                         // thumbnail, which is what made them look like a
                         // different app's screens.
-                        AppBackdrop()
+                        AppBackdrop(
+                            accent = { playingAccent.value },
+                            palette = { palette.value },
+                            bgColorHex = nowPlayingArt?.bgColor,
+                        )
                     }
 
                     Box(
@@ -3144,6 +3148,7 @@ fun SquareApp(
                                 djSpeaking = djSpeaking,
                                 positionMs = positionMs,
                                 remoteLabel = remote?.takeIf { showConnectedDevice }?.let { remoteLabel },
+                                lyrics = lyrics,
                                 modifier = accessoryModifier
                                     .fillMaxWidth()
                                     .then(pillGlass)
@@ -3289,7 +3294,7 @@ fun SquareApp(
                     // with a colour of its own it is that colour, at the
                     // strength the other tabs only lean towards; on the neutral
                     // pages it is plain ink, chosen by the film it sits on.
-                    val tabAccent = pageTint?.let { litTabInk(it) } ?: neutralTabInk()
+                    val tabAccent = pageTint?.let { litTabInk(it) } ?: dev.lelonio.square.ui.theme.SlidingAccent
 
                     // What the lit slot is filled with. The listener's own glass
                     // settings still own it — the puck was a surface of this
@@ -4998,6 +5003,9 @@ fun SquareApp(
                         onLogIn = viewModel::logIn,
                         language = language,
                         onLanguage = setLanguage,
+                        webApi = webApi,
+                        onClientIdChange = viewModel::onWebApiClientIdChange,
+                        onConnectWebApi = viewModel::connectWebApi,
                         onFinish = {
                             showTutorial = false
                             viewModel.setOnboarded(true)
@@ -5019,21 +5027,90 @@ fun SquareApp(
  * which is where the blurred copy of the artwork went.
  */
 @Composable
-private fun AppBackdrop() {
-    // Neutral, and the same on every page the app assembles.
-    //
-    // These screens used to take the colour of whatever was playing. On a page
-    // that is *about* one record — its own page, or the player — that is right,
-    // and it stays. On a screen made of other people's covers it is a wash
-    // under a hundred artworks that have nothing to do with it: on the New tab
-    // a salmon ground had every sleeve fighting it, and the reference keeps
-    // exactly these pages black or white for that reason.
-    //
-    // The record's colour did not go anywhere. It is on the page of the record
-    // itself, on the player, and on the controls that mean "this one, now" —
-    // the play button, the lit tab, the row that is playing — which is where a
-    // colour says something.
-    Box(Modifier.fillMaxSize().background(pageGround()))
+private fun AppBackdrop(
+    accent: () -> Color?,
+    palette: () -> List<Color>,
+    bgColorHex: String?,
+) {
+    val ground = pageGround()
+    val pureBlack = dev.lelonio.square.ui.theme.LocalPureBlack.current
+    val light = dev.lelonio.square.ui.theme.lightPage()
+
+    val primaryTarget by remember(bgColorHex) {
+        derivedStateOf {
+            val raw = bgColorHex
+                ?.let { hex -> runCatching { Color(android.graphics.Color.parseColor("#$hex")) }.getOrNull() }
+                ?: accent()
+                ?: palette().firstOrNull()
+            raw?.let { dev.lelonio.square.ui.theme.FluidColorMath.richAuraColor(it) }
+        }
+    }
+    val secondaryTarget by remember(bgColorHex) {
+        derivedStateOf {
+            val list = palette()
+            val raw = list.getOrNull(1) ?: list.lastOrNull()
+            raw?.let { dev.lelonio.square.ui.theme.FluidColorMath.richAuraColor(it) } ?: primaryTarget
+        }
+    }
+
+    val topGlow by androidx.compose.animation.animateColorAsState(
+        targetValue = primaryTarget ?: ground,
+        animationSpec = dev.lelonio.square.ui.theme.FluidMotion.color(700),
+        label = "appBackdropTop",
+    )
+    val bottomGlow by androidx.compose.animation.animateColorAsState(
+        targetValue = secondaryTarget ?: primaryTarget ?: ground,
+        animationSpec = dev.lelonio.square.ui.theme.FluidMotion.color(850),
+        label = "appBackdropBottom",
+    )
+    val topAlpha by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = when {
+            primaryTarget == null -> 0f
+            light -> 0.24f
+            pureBlack -> 0.26f
+            else -> 0.46f
+        },
+        animationSpec = tween(700),
+        label = "appBackdropTopAlpha",
+    )
+    val bottomAlpha by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = when {
+            primaryTarget == null -> 0f
+            light -> 0.14f
+            pureBlack -> 0.14f
+            else -> 0.28f
+        },
+        animationSpec = tween(850),
+        label = "appBackdropBottomAlpha",
+    )
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(ground)
+            .drawBehind {
+                if (topAlpha > 0.005f) {
+                    val topCenter = androidx.compose.ui.geometry.Offset(size.width * 0.25f, size.height * 0.08f)
+                    val topRadius = size.maxDimension * 0.78f
+                    drawRect(
+                        brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                            colors = listOf(topGlow.copy(alpha = topAlpha), Color.Transparent),
+                            center = topCenter,
+                            radius = topRadius,
+                        ),
+                    )
+                    val washCenter = androidx.compose.ui.geometry.Offset(size.width * 0.78f, size.height * 0.86f)
+                    val washRadius = size.maxDimension * 0.72f
+                    drawRect(
+                        brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                            colors = listOf(bottomGlow.copy(alpha = bottomAlpha), Color.Transparent),
+                            center = washCenter,
+                            radius = washRadius,
+                        ),
+                    )
+                }
+            },
+    )
 }
 
 @Composable
@@ -5166,7 +5243,7 @@ private fun RowScope.BottomItem(
     // playing track put an arbitrary colour on the one control that has to stay
     // readable, and some of those colours have almost no contrast against the
     // glass.
-    val tint = if (selected) Ink else Ink.copy(alpha = 0.62f)
+    val tint = if (selected) dev.lelonio.square.ui.theme.SlidingAccent else Ink.copy(alpha = 0.62f)
     // `LiquidBottomTab` rather than a Column of our own, and this is not
     // cosmetic: it takes an equal share of the row, and the sliding indicator is
     // positioned as `index * (barWidth / tabsCount)`. A tab sized by its own
