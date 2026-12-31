@@ -120,10 +120,10 @@ private fun SourceCard(
             Modifier
                 .size(44.dp)
                 .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
-                .background(Ink.copy(alpha = 0.11f)),
+                .background(androidx.compose.ui.graphics.Color(0xFF2B2945)),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(logo, contentDescription = null, tint = Ink, modifier = Modifier.size(26.dp))
+            Icon(logo, contentDescription = null, tint = androidx.compose.ui.graphics.Color(0xFF8A89E2), modifier = Modifier.size(26.dp))
         }
         Column(
             Modifier

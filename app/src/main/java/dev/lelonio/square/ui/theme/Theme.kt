@@ -228,9 +228,9 @@ val InkDim: Color
     @Composable get() = Ink.copy(alpha = 0.66f)
 
 /**
- * Fluidify's Iris fallback accent, used until artwork provides one.
+ * Neutral grey fallback accent used when nothing is playing.
  */
-private val DefaultAccent = Color(0xFF8A89E2)
+private val DefaultAccent = Color(0xFF8E8E93)
 
 /** Brighten until the colour reads against a near-black background. */
 private fun Color.liftFor(background: Color): Color {

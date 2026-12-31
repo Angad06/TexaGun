@@ -2229,24 +2229,15 @@ fun PlayerScreen(
                                                 )
                                                 .pressable(
                                                     onClick = {
-                                                        if (onToggleLike != null && (inLikedSongs || !alreadySaved)) {
-                                                            onToggleLike()
-                                                        } else {
-                                                            panel = if (panel == PlayerPanel.ADD_TO_PLAYLIST) {
-                                                                PlayerPanel.NONE
-                                                            } else {
-                                                                onAddToPlaylist()
-                                                                PlayerPanel.ADD_TO_PLAYLIST
-                                                            }
-                                                        }
-                                                    },
-                                                    onLongClick = {
                                                         panel = if (panel == PlayerPanel.ADD_TO_PLAYLIST) {
                                                             PlayerPanel.NONE
                                                         } else {
                                                             onAddToPlaylist()
                                                             PlayerPanel.ADD_TO_PLAYLIST
                                                         }
+                                                    },
+                                                    onLongClick = {
+                                                        onToggleLike?.invoke()
                                                     },
                                                     pressedScale = 0.90f,
                                                 ),
@@ -4229,9 +4220,11 @@ private fun SungLineCapsule(
     )
 
     // Frame-rate clock matching LyricsView's live progression so the karaoke sweep is silky smooth.
+    // Pauses automatically while the player sheet is closed so it burns zero CPU in the background.
     val liveMs = remember { androidx.compose.runtime.mutableLongStateOf(positionMs.value) }
-    androidx.compose.runtime.LaunchedEffect(isPlaying, lyrics) {
-        if (!isPlaying) {
+    val playerOpen by remember { androidx.compose.runtime.derivedStateOf { PlayerMorph.open() } }
+    androidx.compose.runtime.LaunchedEffect(isPlaying, playerOpen, lyrics) {
+        if (!isPlaying || !playerOpen) {
             liveMs.longValue = ((dev.lelonio.square.playback.HeardPosition.now() ?: positionMs.value) - delayMs).coerceAtLeast(0L)
             return@LaunchedEffect
         }
@@ -4246,8 +4239,21 @@ private fun SungLineCapsule(
     val activeIndex by remember(lyrics) {
         androidx.compose.runtime.derivedStateOf {
             val now = liveMs.longValue
-            val idx = lyrics.lines.indexOfLast { (it.startTimeMs ?: Long.MAX_VALUE) <= now }
-            idx
+            val lines = lyrics.lines
+            var lo = 0
+            var hi = lines.lastIndex
+            var found = -1
+            while (lo <= hi) {
+                val mid = (lo + hi) ushr 1
+                val ts = lines[mid].startTimeMs ?: Long.MAX_VALUE
+                if (ts <= now) {
+                    found = mid
+                    lo = mid + 1
+                } else {
+                    hi = mid - 1
+                }
+            }
+            found
         }
     }
     val activeLine = lyrics.lines.getOrNull(activeIndex)

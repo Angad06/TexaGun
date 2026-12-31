@@ -423,6 +423,35 @@ fun LiquidSlider(
                             1f - progress
                         }
                         drawRect(Color.White.copy(alpha = resting))
+                        if (progress > 0.04f) {
+                            val radius = androidx.compose.ui.geometry.CornerRadius(size.height / 2f, size.height / 2f)
+                            val rimAlpha = ((progress - 0.04f) / 0.35f).coerceIn(0f, 1f)
+                            drawRoundRect(
+                                brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                    0f to Color.White.copy(alpha = 0.68f * rimAlpha),
+                                    0.20f to Color.White.copy(alpha = 0.12f * rimAlpha),
+                                    0.5f to Color.Transparent,
+                                    0.80f to Color.White.copy(alpha = 0.12f * rimAlpha),
+                                    1f to Color.White.copy(alpha = 0.68f * rimAlpha),
+                                ),
+                                cornerRadius = radius,
+                            )
+                            drawRoundRect(
+                                brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                                    0f to Color.White.copy(alpha = 0.60f * rimAlpha),
+                                    0.24f to Color.Transparent,
+                                    0.76f to Color.Transparent,
+                                    1f to Color.White.copy(alpha = 0.40f * rimAlpha),
+                                ),
+                                cornerRadius = radius,
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.4.dp.toPx()),
+                            )
+                            drawRoundRect(
+                                color = accentColor.copy(alpha = 0.58f * rimAlpha),
+                                cornerRadius = radius,
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.9.dp.toPx()),
+                            )
+                        }
                     },
                     // At rest the thumb is white all over, whatever is behind it.
                     resting = {

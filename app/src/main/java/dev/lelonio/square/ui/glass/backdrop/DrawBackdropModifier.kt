@@ -200,7 +200,9 @@ fun Modifier.drawBackdrop(
     // layer behavior unchanged.
     loopBucket: (() -> Int)? = null,
     /** Vendored addition: read as the surface is drawn; see [RestingGlass]. */
-    resting: () -> RestingGlass = NeverResting
+    resting: () -> RestingGlass = NeverResting,
+    /** Vendored addition: render on this node's own layer instead of a SharedCapture (used by GlassPreview). */
+    useOwnLayer: Boolean = false
 ): Modifier {
     val shapeProvider = ShapeProvider(shape)
     return this
@@ -256,7 +258,8 @@ fun Modifier.drawBackdrop(
                 frozen = frozen,
                 heldWhileMoving = heldWhileMoving,
                 loopBucket = loopBucket,
-                resting = resting
+                resting = resting,
+                useOwnLayer = useOwnLayer
             )
         )
 }
@@ -275,7 +278,8 @@ private class DrawBackdropElement(
     val frozen: () -> Boolean,
     val heldWhileMoving: () -> Boolean,
     val loopBucket: (() -> Int)?,
-    val resting: () -> RestingGlass = NeverResting
+    val resting: () -> RestingGlass = NeverResting,
+    val useOwnLayer: Boolean = false
 ) : ModifierNodeElement<DrawBackdropNode>() {
 
     override fun create(): DrawBackdropNode {
@@ -293,7 +297,8 @@ private class DrawBackdropElement(
             frozen = frozen,
             heldWhileMoving = heldWhileMoving,
             loopBucket = loopBucket,
-            resting = resting
+            resting = resting,
+            useOwnLayer = useOwnLayer
         )
     }
 
@@ -310,7 +315,8 @@ private class DrawBackdropElement(
                 node.effects !== effects ||
                 node.layerBlock !== layerBlock ||
                 node.onDrawBackdrop !== onDrawBackdrop ||
-                node.backdropScale != backdropScale
+                node.backdropScale != backdropScale ||
+                node.useOwnLayer != useOwnLayer
 
         node.backdrop = backdrop
         node.shapeProvider = shapeProvider
@@ -328,6 +334,7 @@ private class DrawBackdropElement(
         node.frozen = frozen
         node.heldWhileMoving = heldWhileMoving
         node.resting = resting
+        node.useOwnLayer = useOwnLayer
         if (node.loopBucket !== loopBucket) {
             // A different bucket function (or losing/gaining one) invalidates
             // whatever's pooled — the old buckets no longer mean anything under
@@ -374,6 +381,7 @@ private class DrawBackdropElement(
         if (onDrawSurface != other.onDrawSurface) return false
         if (onDrawFront != other.onDrawFront) return false
         if (backdropScale != other.backdropScale) return false
+        if (useOwnLayer != other.useOwnLayer) return false
 
         return true
     }
@@ -389,6 +397,7 @@ private class DrawBackdropElement(
         result = 31 * result + (onDrawSurface?.hashCode() ?: 0)
         result = 31 * result + (onDrawFront?.hashCode() ?: 0)
         result = 31 * result + backdropScale.hashCode()
+        result = 31 * result + useOwnLayer.hashCode()
         return result
     }
 }
@@ -407,7 +416,8 @@ private class DrawBackdropNode(
     var frozen: () -> Boolean,
     var heldWhileMoving: () -> Boolean,
     var loopBucket: (() -> Int)?,
-    var resting: () -> RestingGlass
+    var resting: () -> RestingGlass,
+    var useOwnLayer: Boolean = false
 ) : LayoutModifierNode, DrawModifierNode, GlobalPositionAwareModifierNode, ObserverModifierNode, Modifier.Node() {
 
     private val effectScope =
@@ -1089,7 +1099,7 @@ private class DrawBackdropNode(
     private fun updateEffects() {
         if (!isRenderEffectSupported()) return
 
-        effectScope.sharesCapture = backdropScale == 1f && loopBucket == null &&
+        effectScope.sharesCapture = !useOwnLayer && backdropScale == 1f && loopBucket == null &&
             backdrop.captureSources != null && SharedCaptures.availableTo(requireView())
         effectScope.apply(effects)
         sharing = effectScope.shared != null

@@ -859,12 +859,13 @@ private fun Header(
             .fillMaxWidth()
             .padding(top = topPadding),
     ) {
-        // Fluidify top bar: right-aligned grouped frosted glass [+ | ☰] capsule
+        // Fluidify top bar: right-aligned grouped frosted glass [+ | ☰] capsule beside profile avatar
+        val account = dev.lelonio.square.ui.components.LocalTabAccount.current
         Row(
             Modifier
                 .fillMaxWidth()
                 .padding(start = 20.dp, end = 20.dp, top = 8.dp),
-            horizontalArrangement = Arrangement.End,
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             var capsuleShown by remember { mutableStateOf(false) }
@@ -879,9 +880,9 @@ private fun Header(
                     .graphicsLayer {
                         val p = capsuleProgress
                         transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0.5f)
-                        translationX = (1f - p) * 28.dp.toPx()
-                        scaleX = 0.42f + 0.58f * p
-                        scaleY = 0.82f + 0.18f * p
+                        translationX = (1f - p) * 44.dp.toPx()
+                        scaleX = 0.36f + 0.64f * p
+                        scaleY = 0.78f + 0.22f * p
                         alpha = p.coerceIn(0f, 1f)
                     }
                     .clip(pillShape)
@@ -903,7 +904,7 @@ private fun Header(
                         Icon(
                             PhosphorIcons.Regular.Plus,
                             contentDescription = stringResource(R.string.new_playlist),
-                            tint = Ink,
+                            tint = dev.lelonio.square.ui.theme.SlidingAccent,
                             modifier = Modifier.size(21.dp),
                         )
                     }
@@ -927,8 +928,28 @@ private fun Header(
                         if (layout == Layout.GRID) PhosphorIcons.Regular.ListBullets
                         else PhosphorIcons.Regular.SquaresFour,
                         contentDescription = stringResource(R.string.change_layout),
-                        tint = Ink,
+                        tint = dev.lelonio.square.ui.theme.SlidingAccent,
                         modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+            if (account != null) {
+                Box(
+                    Modifier
+                        .size(44.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .border(0.75.dp, pillRim, androidx.compose.foundation.shape.CircleShape)
+                        .pressable(account.onOpenSettings, pressedScale = 0.92f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    dev.lelonio.square.ui.components.ProfilePicture(
+                        url = account.avatarUrl,
+                        name = account.name,
+                        size = 40.dp,
+                        decodeSize = 40.dp,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(androidx.compose.foundation.shape.CircleShape),
                     )
                 }
             }

@@ -13,8 +13,10 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -55,6 +57,7 @@ import com.adamglin.phosphoricons.regular.ArrowUpRight
 import com.adamglin.phosphoricons.Fill
 import com.adamglin.phosphoricons.fill.SpotifyLogo
 import com.adamglin.phosphoricons.regular.Code
+import com.adamglin.phosphoricons.regular.Copy
 import com.adamglin.phosphoricons.regular.Key
 import com.adamglin.phosphoricons.regular.Waveform
 import com.adamglin.phosphoricons.regular.DownloadSimple
@@ -90,6 +93,10 @@ fun OnboardingScreen(
     language: String,
     onLanguage: (String) -> Unit,
     onFinish: () -> Unit,
+    /** Optional personal Spotify Web API state & callbacks for steps 2 & 3. */
+    webApi: MainViewModel.WebApiState = MainViewModel.WebApiState(),
+    onClientIdChange: (String) -> Unit = {},
+    onConnectWebApi: () -> Unit = {},
     /** Opened from the settings: back from its first page closes it, not the app. */
     fromSettings: Boolean = false,
 ) {
@@ -110,7 +117,10 @@ fun OnboardingScreen(
     val loggedIn = state is MainViewModel.UiState.Ready || hasSpotifySession || soloist.signedIn
     // Soloist chosen: its three steps follow the choice, one page each.
     val pages = buildList {
-        add(Page.WELCOME); add(Page.LOG_IN)
+        add(Page.WELCOME)
+        add(Page.LOG_IN)
+        add(Page.CREATE_KEY)
+        add(Page.PASTE_KEY)
         if (engine) {
             add(Page.ENGINE)
             if (soloist.chosen) { add(Page.SOLOIST_KEY); add(Page.SOLOIST_DOWNLOAD); add(Page.SOLOIST_SIGN_IN) }
@@ -121,6 +131,10 @@ fun OnboardingScreen(
     val current = pages[step.coerceIn(0, last)]
     // A Soloist step moves on once it is done; until then the way on waits.
     val stepDone = soloistStepDone(current, soloist)
+    val skipKeySteps: () -> Unit = {
+        val afterKey = pages.indexOf(Page.PASTE_KEY).let { if (it >= 0) (it + 1).coerceAtMost(last) else (step + 1).coerceAtMost(last) }
+        step = afterKey
+    }
 
     SetupScaffold(
         top = {
@@ -162,6 +176,16 @@ fun OnboardingScreen(
                         connecting = state is MainViewModel.UiState.Loading || state is MainViewModel.UiState.Connecting,
                         onLogIn = onLogIn,
                     )
+                    Page.CREATE_KEY -> CreateKeyStep(
+                        redirectUri = webApi.redirectUri,
+                        onSkip = skipKeySteps,
+                    )
+                    Page.PASTE_KEY -> PasteKeyStep(
+                        webApi = webApi,
+                        onClientIdChange = onClientIdChange,
+                        onConnect = onConnectWebApi,
+                        onSkip = skipKeySteps,
+                    )
                     Page.ENGINE -> Engine(soloist)
                     Page.SOLOIST_KEY -> SoloistKeyStep(soloist)
                     Page.SOLOIST_DOWNLOAD -> SoloistDownloadStep(soloist)
@@ -174,7 +198,7 @@ fun OnboardingScreen(
 }
 
 /** The guide's pages, in order; the Soloist ones only when it is chosen. */
-internal enum class Page { WELCOME, LOG_IN, ENGINE, SOLOIST_KEY, SOLOIST_DOWNLOAD, SOLOIST_SIGN_IN, DONE }
+internal enum class Page { WELCOME, LOG_IN, CREATE_KEY, PASTE_KEY, ENGINE, SOLOIST_KEY, SOLOIST_DOWNLOAD, SOLOIST_SIGN_IN, DONE }
 
 /** Whether a Soloist step is done, so the way on opens; any other page always is. */
 internal fun soloistStepDone(page: Page, soloist: dev.lelonio.square.ui.settings.SoloistSetupUi): Boolean = when (page) {
@@ -186,7 +210,7 @@ internal fun soloistStepDone(page: Page, soloist: dev.lelonio.square.ui.settings
 
 @Composable
 private fun Welcome(language: String, onLanguage: (String) -> Unit) {
-    Spacer(Modifier.height(12.dp))
+    Spacer(Modifier.height(16.dp))
     AppIcon(size = 76.dp)
     Spacer(Modifier.height(22.dp))
     Text(
@@ -196,10 +220,8 @@ private fun Welcome(language: String, onLanguage: (String) -> Unit) {
         color = Ink,
     )
     ProseText(stringResource(R.string.onboarding_welcome_1))
-    // First screen, before a word of the setup: someone who cannot read this
-    // page is exactly the person who needs the picker.
-    LanguageChips(language, LocalSetupBackdrop.current, onLanguage)
     Note(stringResource(R.string.onboarding_welcome_2))
+    LanguageChips(language, LocalSetupBackdrop.current, onLanguage)
 }
 
 @Composable
@@ -222,6 +244,160 @@ private fun LogIn(
             busy = connecting,
         )
     }
+}
+
+@Composable
+private fun SkipThisStepPill(onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .padding(top = 14.dp)
+            .height(42.dp)
+            .clip(androidx.compose.foundation.shape.CircleShape)
+            .background(androidx.compose.ui.graphics.Color(0xFF2B2945))
+            .pressable(onClick = onClick, pressedScale = 0.96f)
+            .padding(horizontal = 20.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = "Skip this step",
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            color = Ink,
+        )
+    }
+}
+
+@Composable
+private fun CreateKeyStep(
+    redirectUri: String,
+    onSkip: () -> Unit,
+) {
+    val uriHandler = LocalUriHandler.current
+    val clipboard = LocalClipboardManager.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+
+    StepHeader("2. Create your key")
+    ProseText("Optional. Search, Home and playlists work without it.")
+    SkipThisStepPill(onClick = onSkip)
+    ProseText("With a personal key HexaGun can also import your recent plays and show your profile photo and playlist descriptions. It's free and takes a few minutes.")
+    Spacer(Modifier.height(14.dp))
+    CardButton(
+        title = "Open the developer site",
+        detail = DASHBOARD_URL.removePrefix("https://"),
+        icon = PhosphorIcons.Regular.ArrowUpRight,
+        onClick = { openOrCopy(uriHandler, clipboard, context, DASHBOARD_URL) },
+    )
+    Spacer(Modifier.height(12.dp))
+    ListStep(1, "Sign in with the same Spotify account.")
+    ListStep(2, "Top right, press \"Create app\".")
+    ListStep(3, "App name and App description: anything you like, for instance HexaGun. Website: leave it empty.")
+    ListStep(
+        index = 4,
+        text = "Redirect URI: paste the line below and press \"Add\". Check that it appears in the list under the field, or it is not saved.",
+        extra = {
+            Row(
+                modifier = Modifier
+                    .padding(top = 10.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(androidx.compose.ui.graphics.Color(0xFF1A1A22))
+                    .border(0.75.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                    .pressable({
+                        clipboard.setText(AnnotatedString(redirectUri))
+                        android.widget.Toast.makeText(context, redirectUri, android.widget.Toast.LENGTH_SHORT).show()
+                    }, pressedScale = 0.98f)
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = redirectUri,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    imageVector = PhosphorIcons.Regular.Copy,
+                    contentDescription = "Copy",
+                    tint = androidx.compose.ui.graphics.Color(0xFF8A89E2),
+                    modifier = Modifier.padding(start = 10.dp).size(16.dp),
+                )
+                Text(
+                    text = "Copy",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = androidx.compose.ui.graphics.Color(0xFF8A89E2),
+                    modifier = Modifier.padding(start = 6.dp),
+                )
+            }
+        },
+    )
+}
+
+@Composable
+private fun PasteKeyStep(
+    webApi: MainViewModel.WebApiState,
+    onClientIdChange: (String) -> Unit,
+    onConnect: () -> Unit,
+    onSkip: () -> Unit,
+) {
+    val uriHandler = LocalUriHandler.current
+    val clipboard = LocalClipboardManager.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+
+    StepHeader("3. Paste the Client ID")
+    ProseText("Optional. Search, Home and playlists work without it.")
+    SkipThisStepPill(onClick = onSkip)
+    ProseText("Paste the Client ID here and press Connect. The browser opens one last time to confirm.")
+    Text(
+        text = "Use the same Spotify account you use for playback.",
+        style = MaterialTheme.typography.bodySmall,
+        color = InkDim,
+        modifier = Modifier.padding(top = 12.dp, bottom = 8.dp),
+    )
+    CardButton(
+        title = "Open the developer site",
+        detail = DASHBOARD_URL.removePrefix("https://"),
+        icon = PhosphorIcons.Regular.ArrowUpRight,
+        onClick = { openOrCopy(uriHandler, clipboard, context, DASHBOARD_URL) },
+    )
+    Text(
+        text = "Client ID",
+        style = MaterialTheme.typography.labelLarge,
+        color = InkDim,
+        modifier = Modifier.padding(top = 16.dp, bottom = 6.dp),
+    )
+    OutlinedTextField(
+        value = webApi.clientId,
+        onValueChange = onClientIdChange,
+        singleLine = true,
+        shape = RoundedCornerShape(16.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedTextColor = Ink,
+            unfocusedTextColor = Ink,
+            focusedContainerColor = androidx.compose.ui.graphics.Color(0xFF1A1A22),
+            unfocusedContainerColor = androidx.compose.ui.graphics.Color(0xFF1A1A22),
+            focusedBorderColor = androidx.compose.ui.graphics.Color(0xFF8A89E2),
+            unfocusedBorderColor = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.08f),
+            cursorColor = androidx.compose.ui.graphics.Color(0xFF8A89E2),
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Text(
+        text = "In the browser, choose email instead of \"Continue in the app\".",
+        style = MaterialTheme.typography.bodySmall,
+        color = InkDim,
+        modifier = Modifier.padding(top = 8.dp, bottom = 14.dp),
+    )
+    if (webApi.connected) {
+        DoneRow(stringResource(R.string.connected))
+    } else {
+        SecondaryButton(
+            text = "Connect",
+            onClick = onConnect,
+        )
+    }
+    Note("If the browser shows an error, go back one step: nearly always the Redirect URI was not added to the list.")
 }
 
 /**
@@ -452,38 +628,38 @@ private fun Done() {
 @Composable
 private fun LanguageChips(language: String, backdrop: dev.lelonio.square.ui.glass.backdrop.Backdrop, onLanguage: (String) -> Unit) {
     val systemName = stringResource(R.string.system_language)
-    // A section header over the group, as in the settings.
-    Text(
-        stringResource(R.string.language).uppercase(),
-        style = MaterialTheme.typography.labelSmall,
-        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-        color = InkDim,
-        modifier = Modifier.padding(top = 28.dp, start = 16.dp, bottom = 8.dp),
-    )
-    Column(
-        Modifier
+    val iris = androidx.compose.ui.graphics.Color(0xFF8A89E2)
+    Row(
+        modifier = Modifier
+            .padding(top = 22.dp)
             .fillMaxWidth()
-            .setupCard(),
+            .then(androidx.compose.foundation.horizontalScroll(androidx.compose.foundation.rememberScrollState())),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        AppLanguages.forEachIndexed { i, (tag, name) ->
-            if (i > 0) ListDivider()
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .pressable({ onLanguage(tag) }, pressedScale = 0.99f)
-                    .padding(horizontal = 16.dp, vertical = 17.dp),
-                verticalAlignment = Alignment.CenterVertically,
+        AppLanguages.forEach { (tag, name) ->
+            val selected = tag == language
+            val shape = androidx.compose.foundation.shape.CircleShape
+            Box(
+                modifier = Modifier
+                    .height(40.dp)
+                    .clip(shape)
+                    .background(if (selected) iris else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.08f))
+                    .then(
+                        if (selected) Modifier
+                        else Modifier.border(0.75.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = 0.16f), shape),
+                    )
+                    .pressable({ onLanguage(tag) }, pressedScale = 0.95f)
+                    .padding(horizontal = 18.dp),
+                contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    name.ifEmpty { systemName },
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.Normal,
-                    color = Ink,
-                    modifier = Modifier.weight(1f),
+                    text = name.ifEmpty { systemName },
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                    color = if (selected) androidx.compose.ui.graphics.Color(0xFF0A0A0E) else Ink,
+                    maxLines = 1,
                 )
-                if (tag == language) {
-                    Icon(PhosphorIcons.Regular.Check, contentDescription = null, tint = Ink, modifier = Modifier.size(18.dp))
-                }
             }
         }
     }

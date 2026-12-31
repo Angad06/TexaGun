@@ -77,10 +77,8 @@ fun LiquidToggle(
     val isLightTheme = !isSystemInDarkTheme()
     val accentColor = if (accent.isSpecified) {
         accent
-    } else if (isLightTheme) {
-        Color(0xFF34C759)
     } else {
-        Color(0xFF30D158)
+        dev.lelonio.square.ui.theme.Accent
     }
     val trackColor =
         if (isLightTheme) Color(0xFF787878).copy(0.2f)
@@ -283,6 +281,43 @@ fun LiquidToggle(
                             1f - progress
                         }
                         drawRect(Color.White.copy(alpha = resting))
+                        if (progress > 0.04f) {
+                            val radius = androidx.compose.ui.geometry.CornerRadius(size.height / 2f, size.height / 2f)
+                            val rimAlpha = ((progress - 0.04f) / 0.35f).coerceIn(0f, 1f)
+                            // Thick glossy white refractive side meniscus matching iOS 26/27 lens pill
+                            drawRoundRect(
+                                brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                    0f to Color.White.copy(alpha = 0.72f * rimAlpha),
+                                    0.18f to Color.White.copy(alpha = 0.14f * rimAlpha),
+                                    0.5f to Color.Transparent,
+                                    0.82f to Color.White.copy(alpha = 0.14f * rimAlpha),
+                                    1f to Color.White.copy(alpha = 0.72f * rimAlpha),
+                                ),
+                                cornerRadius = radius,
+                            )
+                            // Subtle top/bottom specular curve
+                            drawRoundRect(
+                                brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                                    0f to Color.White.copy(alpha = 0.62f * rimAlpha),
+                                    0.22f to Color.Transparent,
+                                    0.78f to Color.Transparent,
+                                    1f to Color.White.copy(alpha = 0.42f * rimAlpha),
+                                ),
+                                cornerRadius = radius,
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.4.dp.toPx()),
+                            )
+                            // Theme-colored internal reflection along the lens rim
+                            val edgeTint = androidx.compose.ui.graphics.lerp(
+                                Color.White.copy(alpha = 0.55f),
+                                accentColor.copy(alpha = 0.78f),
+                                dampedDragAnimation.value,
+                            )
+                            drawRoundRect(
+                                color = edgeTint.copy(alpha = edgeTint.alpha * rimAlpha),
+                                cornerRadius = radius,
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.9.dp.toPx()),
+                            )
+                        }
                     },
                     // At rest the thumb is white all over, whatever is behind it.
                     resting = {

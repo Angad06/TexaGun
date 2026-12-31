@@ -1232,7 +1232,7 @@ fun SettingsScreen(
             if (!whole) body(null)
             window?.let { page ->
                 androidx.compose.runtime.key(page) {
-                    PageWindow(windowMotion, tiles, page.name, androidx.compose.ui.geometry.Offset(page.bounceX, page.bounceY), dev.lelonio.square.ui.theme.pageGround(), film) { body(page) }
+                    PageWindow(windowMotion, tiles, page.name, androidx.compose.ui.geometry.Offset(page.bounceX, page.bounceY), dev.lelonio.square.ui.theme.pageGround().copy(alpha = 0.86f), film) { body(page) }
                 }
             }
             // Over the window while it goes, so what is on the page is not pressed either.
@@ -1383,17 +1383,18 @@ private fun SettingsIndex(
                             .padding(horizontal = 16.dp, vertical = 13.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        val iconAccent = settingsAccent()
                         Box(
                             Modifier
                                 .size(32.dp)
                                 .clip(RoundedCornerShape(9.dp))
-                                .background(Ink.copy(alpha = 0.11f)),
+                                .background(iconAccent.copy(alpha = 0.18f)),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 page.icon,
                                 contentDescription = null,
-                                tint = Ink.copy(alpha = 0.90f),
+                                tint = iconAccent,
                                 modifier = Modifier.size(18.dp),
                             )
                         }
@@ -1423,7 +1424,7 @@ private fun SettingsIndex(
                         Icon(
                             FluidIcons.ChevronRight,
                             contentDescription = null,
-                            tint = InkDim.copy(alpha = 0.7f),
+                            tint = iconAccent.copy(alpha = 0.72f),
                             modifier = Modifier.size(16.dp),
                         )
                     }

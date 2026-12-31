@@ -272,54 +272,78 @@ class AudioOutput {
      */
     private var reverbOnSession = false
 
-    private fun syncBoostEffects(output: AudioTrack?) {
-        if (output == null || output.state != AudioTrack.STATE_INITIALIZED) {
-            dropBoostEffects()
+    // Software DSP state for universal Bass Boost (95 Hz low-shelf biquad, 0..+12 dB)
+    // and Volume Boost (0..+15 dB with smooth soft-limiter so it never clips or depends on OEM AudioEffect support).
+    private var dspSampleRate = 0
+    private var dspBassStrength = -1
+    private var dspB0 = 1.0
+    private var dspB1 = 0.0
+    private var dspB2 = 0.0
+    private var dspA1 = 0.0
+    private var dspA2 = 0.0
+    private val dspX1 = DoubleArray(8)
+    private val dspX2 = DoubleArray(8)
+    private val dspY1 = DoubleArray(8)
+    private val dspY2 = DoubleArray(8)
+
+    private fun updateBassShelf(strength: Int, sampleRate: Int) {
+        if (strength == dspBassStrength && sampleRate == dspSampleRate) return
+        dspBassStrength = strength
+        dspSampleRate = sampleRate
+        if (strength <= 0 || sampleRate <= 0) {
+            dspB0 = 1.0; dspB1 = 0.0; dspB2 = 0.0; dspA1 = 0.0; dspA2 = 0.0
+            dspX1.fill(0.0); dspX2.fill(0.0); dspY1.fill(0.0); dspY2.fill(0.0)
             return
         }
-        val sessionId = output.audioSessionId
-        if (sessionId <= 0) return
-        if (sessionId != boostSessionId) {
-            dropBoostEffects()
-            boostSessionId = sessionId
-        }
+        val gainDb = (strength / 1000.0) * 12.0
+        val a = Math.pow(10.0, gainDb / 40.0)
+        val w0 = 2.0 * Math.PI * 95.0 / sampleRate.toDouble()
+        val cosW0 = Math.cos(w0)
+        val sinW0 = Math.sin(w0)
+        val slope = 0.85
+        val alpha = sinW0 / 2.0 * Math.sqrt((a + 1.0 / a) * (1.0 / slope - 1.0) + 2.0)
+        val twoSqrtAAlpha = 2.0 * Math.sqrt(a) * alpha
+        val a0 = (a + 1.0) + (a - 1.0) * cosW0 + twoSqrtAAlpha
+        dspB0 = (a * ((a + 1.0) - (a - 1.0) * cosW0 + twoSqrtAAlpha)) / a0
+        dspB1 = (2.0 * a * ((a - 1.0) - (a + 1.0) * cosW0)) / a0
+        dspB2 = (a * ((a + 1.0) - (a - 1.0) * cosW0 - twoSqrtAAlpha)) / a0
+        dspA1 = (-2.0 * ((a - 1.0) + (a + 1.0) * cosW0)) / a0
+        dspA2 = ((a + 1.0) + (a - 1.0) * cosW0 - twoSqrtAAlpha) / a0
+    }
 
-        val wantedBass = AudioEffects.bassBoost.value.coerceIn(0, 1000)
-        if (wantedBass != appliedBassBoost || (wantedBass > 0 && bassBoostEffect == null)) {
-            if (wantedBass > 0) {
-                val effect = bassBoostEffect ?: runCatching {
-                    android.media.audiofx.BassBoost(0, sessionId)
-                }.onFailure {
-                    android.util.Log.w(TAG, "bass boost unavailable: ${it.message}")
-                }.getOrNull()
-                bassBoostEffect = effect
-                effect?.runCatching {
-                    setStrength(wantedBass.toShort())
-                    enabled = true
-                }
-            } else {
-                bassBoostEffect?.runCatching { enabled = false }
-            }
-            appliedBassBoost = wantedBass
-        }
+    private fun applySoftwareBoost(data: ByteBuffer, sizeInBytes: Int, channels: Int, sampleRate: Int) {
+        val bass = AudioEffects.bassBoost.value.coerceIn(0, 1000)
+        val gainMb = AudioEffects.outputGainMb.value.coerceIn(-1500, 1500)
+        if (bass == 0 && gainMb == 0) return
 
-        val wantedGain = AudioEffects.outputGainMb.value.coerceIn(-1500, 1500)
-        if (wantedGain != appliedOutputGainMb || (wantedGain != 0 && loudnessEnhancerEffect == null)) {
-            if (wantedGain != 0) {
-                val effect = loudnessEnhancerEffect ?: runCatching {
-                    android.media.audiofx.LoudnessEnhancer(sessionId)
-                }.onFailure {
-                    android.util.Log.w(TAG, "loudness enhancer unavailable: ${it.message}")
-                }.getOrNull()
-                loudnessEnhancerEffect = effect
-                effect?.runCatching {
-                    setTargetGain(wantedGain)
-                    enabled = true
-                }
-            } else {
-                loudnessEnhancerEffect?.runCatching { enabled = false }
+        val ch = channels.coerceIn(1, dspX1.size)
+        updateBassShelf(bass, sampleRate)
+        val linearGain = if (gainMb == 0) 1.0 else Math.pow(10.0, (gainMb / 100.0) / 20.0)
+        val buf = data.duplicate().order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        val samples = sizeInBytes / 2
+        var i = 0
+        while (i < samples) {
+            val c = i % ch
+            var x = buf.getShort(i * 2) / 32768.0
+            if (bass > 0) {
+                val y = dspB0 * x + dspB1 * dspX1[c] + dspB2 * dspX2[c] - dspA1 * dspY1[c] - dspA2 * dspY2[c]
+                dspX2[c] = dspX1[c]
+                dspX1[c] = x
+                dspY2[c] = dspY1[c]
+                dspY1[c] = y
+                x = y
             }
-            appliedOutputGainMb = wantedGain
+            if (gainMb != 0) {
+                x *= linearGain
+            }
+            // Smooth soft-limiter above 0.85 so strong boosts get loud and punchy without harsh clipping.
+            val out = when {
+                x > 0.85 -> 0.85 + 0.15 * Math.tanh((x - 0.85) / 0.15)
+                x < -0.85 -> -0.85 + 0.15 * Math.tanh((x + 0.85) / 0.15)
+                else -> x
+            }
+            buf.putShort(i * 2, (out * 32767.0).coerceIn(-32768.0, 32767.0).toInt().toShort())
+            i++
         }
     }
 
@@ -337,11 +361,12 @@ class AudioOutput {
         boostSessionId = 0
         appliedBassBoost = -1
         appliedOutputGainMb = Int.MIN_VALUE
+        dspBassStrength = -1
+        dspX1.fill(0.0); dspX2.fill(0.0); dspY1.fill(0.0); dspY2.fill(0.0)
     }
 
     private fun applyReverb() {
         val output = track
-        syncBoostEffects(output)
         val amount = reverbAmount
 
         // Only while this output is the one making sound. The room lives on the
@@ -1010,6 +1035,7 @@ class AudioOutput {
         if (lightEffects) {
             synchronized(this) { applyPlatformRate() }
             equalizer.apply(data, sizeInBytes, channels, sampleRate)
+            applySoftwareBoost(data, sizeInBytes, channels, sampleRate)
             writeAll(output, data, sizeInBytes, generation)
             return
         }
@@ -1038,18 +1064,21 @@ class AudioOutput {
             // EqualizerAudioProcessor. Its own view of the buffer, so the
             // equaliser's reads leave the position the write starts from.
             equalizer.apply(stretched.duplicate(), size, channels, sampleRate)
+            applySoftwareBoost(stretched.duplicate(), size, channels, sampleRate)
             writeAll(output, stretched, size, generation)
             return
         }
 
         equalizer.apply(data, sizeInBytes, channels, sampleRate)
+        applySoftwareBoost(data, sizeInBytes, channels, sampleRate)
         writeAll(output, data, sizeInBytes, generation)
     }
 
-    /** Nothing the listener set changes the sound: no curve, no karaoke, no stretch, no room. */
+    /** Nothing the listener set changes the sound: no curve, no karaoke, no stretch, no room, no boost. */
     private fun effectsNeutral(): Boolean =
         AudioEffects.vocalAmount() == 0f && AudioEffects.eightD.value == 0f && speed == 1f && pitch == 1f &&
             !equalizer.isActive && reverbAmount == 0f &&
+            AudioEffects.bassBoost.value == 0 && AudioEffects.outputGainMb.value == 0 &&
             // Not while the separator still holds music after the karaoke or
             // the a cappella is turned off: only [write] plays it out and lets
             // the separator go. Lossless straight away, Soloist's music skipped

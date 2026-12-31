@@ -3294,7 +3294,7 @@ fun SquareApp(
                     // with a colour of its own it is that colour, at the
                     // strength the other tabs only lean towards; on the neutral
                     // pages it is plain ink, chosen by the film it sits on.
-                    val tabAccent = pageTint?.let { litTabInk(it) } ?: neutralTabInk()
+                    val tabAccent = pageTint?.let { litTabInk(it) } ?: dev.lelonio.square.ui.theme.SlidingAccent
 
                     // What the lit slot is filled with. The listener's own glass
                     // settings still own it — the puck was a surface of this
@@ -5003,6 +5003,9 @@ fun SquareApp(
                         onLogIn = viewModel::logIn,
                         language = language,
                         onLanguage = setLanguage,
+                        webApi = webApi,
+                        onClientIdChange = viewModel::onWebApiClientIdChange,
+                        onConnectWebApi = viewModel::connectWebApi,
                         onFinish = {
                             showTutorial = false
                             viewModel.setOnboarded(true)
@@ -5240,7 +5243,7 @@ private fun RowScope.BottomItem(
     // playing track put an arbitrary colour on the one control that has to stay
     // readable, and some of those colours have almost no contrast against the
     // glass.
-    val tint = if (selected) Ink else Ink.copy(alpha = 0.62f)
+    val tint = if (selected) dev.lelonio.square.ui.theme.SlidingAccent else Ink.copy(alpha = 0.62f)
     // `LiquidBottomTab` rather than a Column of our own, and this is not
     // cosmetic: it takes an equal share of the row, and the sliding indicator is
     // positioned as `index * (barWidth / tabsCount)`. A tab sized by its own
