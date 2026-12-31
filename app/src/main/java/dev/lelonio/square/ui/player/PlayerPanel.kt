@@ -178,12 +178,12 @@ fun PlayerPanelSection(
             // Slimmer than the tab bar, and icon-only. This one sits under the
             // transport rather than at the edge of the window, so it has to
             // read as a smaller thing than the app's own navigation.
-            height = 42.dp,
+            height = 46.dp,
             // Under half the height, or the refraction from the two long edges
             // meets in the middle and draws a seam across the capsule.
-            lensDepth = 12.dp,
+            lensDepth = 13.dp,
             modifier = Modifier
-                .fillMaxWidth(0.84f)
+                .fillMaxWidth(0.92f)
                 .padding(top = 14.dp),
         ) {
             if (showCover) PanelTab(
