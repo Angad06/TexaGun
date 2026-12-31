@@ -253,7 +253,7 @@ private fun SkipThisStepPill(onClick: () -> Unit) {
             .padding(top = 14.dp)
             .height(42.dp)
             .clip(androidx.compose.foundation.shape.CircleShape)
-            .background(androidx.compose.ui.graphics.Color(0xFF2B2945))
+            .background(setupAccentContainer())
             .pressable(onClick = onClick, pressedScale = 0.96f)
             .padding(horizontal = 20.dp),
         contentAlignment = Alignment.Center,
@@ -320,13 +320,13 @@ private fun CreateKeyStep(
                 Icon(
                     imageVector = PhosphorIcons.Regular.Copy,
                     contentDescription = "Copy",
-                    tint = androidx.compose.ui.graphics.Color(0xFF8A89E2),
+                    tint = setupAccent(),
                     modifier = Modifier.padding(start = 10.dp).size(16.dp),
                 )
                 Text(
                     text = "Copy",
                     style = MaterialTheme.typography.labelLarge,
-                    color = androidx.compose.ui.graphics.Color(0xFF8A89E2),
+                    color = setupAccent(),
                     modifier = Modifier.padding(start = 6.dp),
                 )
             }
@@ -377,9 +377,9 @@ private fun PasteKeyStep(
             unfocusedTextColor = Ink,
             focusedContainerColor = androidx.compose.ui.graphics.Color(0xFF1A1A22),
             unfocusedContainerColor = androidx.compose.ui.graphics.Color(0xFF1A1A22),
-            focusedBorderColor = androidx.compose.ui.graphics.Color(0xFF8A89E2),
+            focusedBorderColor = setupAccent(),
             unfocusedBorderColor = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.08f),
-            cursorColor = androidx.compose.ui.graphics.Color(0xFF8A89E2),
+            cursorColor = setupAccent(),
         ),
         modifier = Modifier.fillMaxWidth(),
     )
@@ -628,7 +628,8 @@ private fun Done() {
 @Composable
 private fun LanguageChips(language: String, backdrop: dev.lelonio.square.ui.glass.backdrop.Backdrop, onLanguage: (String) -> Unit) {
     val systemName = stringResource(R.string.system_language)
-    val iris = androidx.compose.ui.graphics.Color(0xFF8A89E2)
+    val accent = setupAccent()
+    val onAccent = setupOnAccent()
     Row(
         modifier = Modifier
             .padding(top = 22.dp)
@@ -644,7 +645,7 @@ private fun LanguageChips(language: String, backdrop: dev.lelonio.square.ui.glas
                 modifier = Modifier
                     .height(40.dp)
                     .clip(shape)
-                    .background(if (selected) iris else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.08f))
+                    .background(if (selected) accent else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.08f))
                     .then(
                         if (selected) Modifier
                         else Modifier.border(0.75.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = 0.16f), shape),
@@ -657,7 +658,7 @@ private fun LanguageChips(language: String, backdrop: dev.lelonio.square.ui.glas
                     text = name.ifEmpty { systemName },
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                    color = if (selected) androidx.compose.ui.graphics.Color(0xFF0A0A0E) else Ink,
+                    color = if (selected) onAccent else Ink,
                     maxLines = 1,
                 )
             }

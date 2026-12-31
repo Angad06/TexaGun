@@ -221,21 +221,34 @@ private fun LightStatusIcons() {
 }
 
 private val Ground = Color(0xFF0A0A0E)
-private val DeepIris = Color(0xFF151328)
-private val SoftIris = Color(0xFF232046)
+
+/** Live theme accent across startup & onboarding (neutral grey #8E8E93 when nothing is playing). */
+@Composable
+internal fun setupAccent(): Color = dev.lelonio.square.ui.theme.SlidingAccent
+
+@Composable
+internal fun setupAccentContainer(): Color = setupAccent().copy(alpha = 0.22f)
+
+@Composable
+internal fun setupOnAccent(): Color {
+    val a = setupAccent()
+    val luma = 0.2126f * a.red + 0.7152f * a.green + 0.0722f * a.blue
+    return if (luma > 0.35f) Color(0xFF0A0A0E) else Color.White
+}
 
 /**
- * Fluidify-style setup backdrop: clean dark slate with a quiet, subtle Iris
- * ambient glow at the bottom edge (replacing the old neon green gradient).
+ * Fluidify-style setup backdrop: clean dark slate with a subtle ambient glow
+ * driven by the live theme accent (grey when nothing is playing).
  */
 @Composable
 private fun SetupGround(modifier: Modifier) {
+    val accent = setupAccent()
     androidx.compose.foundation.layout.Box(
         modifier
             .background(Ground)
             .background(
                 Brush.radialGradient(
-                    colors = listOf(SoftIris.copy(alpha = 0.55f), DeepIris.copy(alpha = 0.25f), Color.Transparent),
+                    colors = listOf(accent.copy(alpha = 0.20f), accent.copy(alpha = 0.07f), Color.Transparent),
                     center = Offset(0.5f, 1.0f),
                     radius = 1600f,
                 ),
@@ -286,13 +299,11 @@ internal fun AppIcon(size: androidx.compose.ui.unit.Dp = 84.dp) {
 internal val Prose: Color
     @Composable get() = Ink.copy(alpha = 0.72f)
 
-private val FluidIris = Color(0xFF8A89E2)
-private val FluidIrisContainer = Color(0xFF2B2945)
 private val FluidNoteFill = Color(0xFF1A1A22)
 
 /**
- * Compact Iris pill CTA used in the bottom-right corner of the setup footer
- * (matching Fluidify's "Next" / "Start" pill).
+ * Compact accent pill CTA used in the bottom-right corner of the setup footer
+ * (matching Fluidify's "Next" / "Start" pill, dynamically tinted with the live theme).
  */
 @Composable
 internal fun PrimaryButton(
@@ -301,8 +312,9 @@ internal fun PrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    val bg = if (enabled) FluidIris else FluidIrisContainer.copy(alpha = 0.65f)
-    val fg = if (enabled) Color(0xFF0A0A0E) else Color.White.copy(alpha = 0.45f)
+    val accent = setupAccent()
+    val bg = if (enabled) accent else setupAccentContainer().copy(alpha = 0.65f)
+    val fg = if (enabled) setupOnAccent() else Color.White.copy(alpha = 0.45f)
     Box(
         modifier = modifier
             .height(48.dp)
@@ -324,7 +336,7 @@ internal fun PrimaryButton(
 }
 
 /**
- * Inline Iris action pill inside a setup step (e.g. "Log in with Spotify",
+ * Inline accent action pill inside a setup step (e.g. "Log in with Spotify",
  * "Connect"), sized to content like Fluidify's onboarding screenshots.
  */
 @Composable
@@ -334,23 +346,25 @@ internal fun SecondaryButton(
     modifier: Modifier = Modifier,
     busy: Boolean = false,
 ) {
+    val accent = setupAccent()
+    val fg = setupOnAccent()
     Box(
         modifier
             .height(48.dp)
             .clip(CircleShape)
-            .background(FluidIris)
+            .background(accent)
             .pressable({ if (!busy) onClick() }, pressedScale = 0.96f)
             .padding(horizontal = 24.dp),
         contentAlignment = Alignment.Center,
     ) {
         if (busy) {
-            CircularProgressIndicator(strokeWidth = 2.dp, color = Color(0xFF0A0A0E), modifier = Modifier.size(18.dp))
+            CircularProgressIndicator(strokeWidth = 2.dp, color = fg, modifier = Modifier.size(18.dp))
         } else {
             Text(
                 text,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = Color(0xFF0A0A0E),
+                color = fg,
                 maxLines = 1,
             )
         }
@@ -375,7 +389,7 @@ internal fun CardButton(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = FluidIris)
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = setupAccent())
             if (detail != null) {
                 Text(
                     detail,
@@ -405,14 +419,14 @@ internal fun RoundButton(icon: ImageVector, contentDescription: String, onClick:
     }
 }
 
-/** Quiet Iris text action (e.g. "Skip", "Close") matching Fluidify's top-right header action. */
+/** Quiet accent text action (e.g. "Skip", "Close") matching Fluidify's top-right header action. */
 @Composable
 internal fun QuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelLarge,
         fontWeight = FontWeight.SemiBold,
-        color = FluidIris,
+        color = setupAccent(),
         modifier = modifier
             .clip(CircleShape)
             .pressable(onClick = onClick, pressedScale = 0.95f)
@@ -431,7 +445,7 @@ internal fun StepHeader(title: String, overline: String? = null, icon: ImageVect
             overline.uppercase(),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
-            color = FluidIris,
+            color = setupAccent(),
             modifier = Modifier.padding(bottom = 6.dp),
         )
     }
@@ -537,7 +551,7 @@ internal fun StepDots(count: Int, current: Int) {
     }
 }
 
-/** One numbered row of a checklist group with an Iris-tinted badge. */
+/** One numbered row of a checklist group with an accent-tinted badge. */
 @Composable
 internal fun ListStep(
     index: Int,
@@ -549,10 +563,10 @@ internal fun ListStep(
             Modifier
                 .size(24.dp)
                 .clip(CircleShape)
-                .background(FluidIrisContainer),
+                .background(setupAccentContainer()),
             contentAlignment = Alignment.Center,
         ) {
-            Text("$index", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = FluidIris)
+            Text("$index", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = setupAccent())
         }
         Column(
             Modifier

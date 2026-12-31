@@ -164,13 +164,9 @@ fun PlayerPanelSection(
         val selectedState = rememberUpdatedState(selected)
         val selectedTabIndex = remember { { selectedState.value } }
 
-        val panelHaptics = dev.lelonio.square.ui.haptics.rememberFluidHaptics()
         dev.lelonio.square.ui.glass.SteadyGlass { LiquidBottomTabs(
             selectedTabIndex = selectedTabIndex,
-            onTabSelected = {
-                panelHaptics.play(dev.lelonio.square.ui.haptics.FluidHapticEvent.Tick)
-                onSelect(views[it])
-            },
+            onTabSelected = { onSelect(views[it]) },
             backdrop = backdrop,
             tabsCount = views.size,
             accentColor = GlassInk,
