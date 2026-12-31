@@ -1735,19 +1735,8 @@ fun PlayerScreen(
                             // or from the cover it is held at nothing until its
                             // turn: the second half of `phase`, below.
                             transitionSpec = {
-                                (fadeIn(seen(dev.lelonio.square.ui.theme.FluidMotion.fadeIn(260))) +
-                                    scaleIn(
-                                        seen(dev.lelonio.square.ui.theme.FluidMotion.smooth()),
-                                        initialScale = 0.95f,
-                                    ) +
-                                    androidx.compose.animation.slideInVertically(
-                                        seen(dev.lelonio.square.ui.theme.FluidMotion.intOffset()),
-                                    ) { it / 16 }) togetherWith
-                                    (fadeOut(seen(dev.lelonio.square.ui.theme.FluidMotion.fadeOut(180))) +
-                                        scaleOut(
-                                            seen(dev.lelonio.square.ui.theme.FluidMotion.smooth()),
-                                            targetScale = 0.97f,
-                                        )) using null
+                                fadeIn(seen(tween(STAGE_FADE_MS))) togetherWith
+                                    fadeOut(seen(tween(STAGE_FADE_MS))) using null
                             },
                             label = "stage",
                             modifier = Modifier

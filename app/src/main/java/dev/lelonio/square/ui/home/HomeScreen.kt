@@ -891,7 +891,10 @@ private fun Header(
                 var logoSpinTurns by remember { mutableStateOf(0) }
                 val logoRotation by androidx.compose.animation.core.animateFloatAsState(
                     targetValue = logoSpinTurns * 360f,
-                    animationSpec = dev.lelonio.square.ui.theme.FluidMotion.smooth(),
+                    animationSpec = androidx.compose.animation.core.tween(
+                        durationMillis = 560,
+                        easing = androidx.compose.animation.core.FastOutSlowInEasing,
+                    ),
                     label = "logoTapSpin",
                 )
                 AppLockup(

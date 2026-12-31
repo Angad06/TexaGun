@@ -325,30 +325,23 @@ fun SettingsScreen(
     // The page's own heading, wherever the page puts it: in the scrolling list
     // for most of them, above a pinned preview for the glass.
     val heading: @Composable (SettingsPage?) -> Unit = { shown ->
-        Column(
+        Row(
             Modifier
                 .fillMaxWidth()
-                .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(start = 16.dp, end = 24.dp, top = 8.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             LiquidButton(
                 onClick = { if (shown != null) goTo(null) else onBack() },
                 backdrop = backdrop,
-                contentHeight = 42.dp,
-                contentPadding = 12.dp,
                 modifier = Modifier.arrives("button"),
             ) {
-                Icon(
-                    PhosphorIcons.Regular.ArrowLeft,
-                    contentDescription = stringResource(R.string.back),
-                    modifier = Modifier.size(20.dp),
-                )
+                Icon(PhosphorIcons.Regular.ArrowLeft, contentDescription = stringResource(R.string.back))
             }
             Text(
                 stringResource(shown?.title ?: R.string.settings),
                 style = MaterialTheme.typography.displayLarge,
-                color = Ink,
-                modifier = Modifier.arrives("title"),
+                modifier = Modifier.arrives("title").padding(start = 14.dp),
             )
         }
     }
@@ -1232,7 +1225,7 @@ fun SettingsScreen(
             if (!whole) body(null)
             window?.let { page ->
                 androidx.compose.runtime.key(page) {
-                    PageWindow(windowMotion, tiles, page.name, androidx.compose.ui.geometry.Offset(page.bounceX, page.bounceY), dev.lelonio.square.ui.theme.pageGround().copy(alpha = 0.86f), film) { body(page) }
+                    PageWindow(windowMotion, tiles, page.name, androidx.compose.ui.geometry.Offset(page.bounceX, page.bounceY), dev.lelonio.square.ui.theme.pageGround(), film) { body(page) }
                 }
             }
             // Over the window while it goes, so what is on the page is not pressed either.
@@ -1337,97 +1330,93 @@ private fun SettingsIndex(
     behind: () -> Float,
     onOpen: (SettingsPage) -> Unit,
 ) {
+    // Read by the tiles as they are drawn, so it has to see the page of the moment.
     val openedNow = androidx.compose.runtime.rememberUpdatedState(opened)
-    val cardShape = RoundedCornerShape(26.dp)
-    val cardFill = Ink.copy(alpha = 0.08f)
-    val cardRim = androidx.compose.ui.graphics.Brush.verticalGradient(
-        listOf(Ink.copy(alpha = 0.20f), Ink.copy(alpha = 0.06f)),
-    )
     Column(
-        Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // Unified Fluidify frosted glass card containing Account + all settings pages.
-        Column(
+        // The grey button comes up behind the picture and its words, which
+        // arrive by themselves: the picture travels from where it was, and the
+        // name and the count come out of it.
+        val filmInk = Ink
+        Box(
             Modifier
                 .fillMaxWidth()
-                .arrives("chip")
-                .clip(cardShape)
-                .background(dev.lelonio.square.ui.theme.pageGround().copy(alpha = 0.42f))
-                .drawBehind { drawRect(cardFill) }
-                .border(0.75.dp, cardRim, cardShape),
+                .recedes(opened != SettingsPage.Account, behind)
+                .tileSpot(tiles, SettingsPage.Account.name) { openedNow.value == SettingsPage.Account },
         ) {
-            SettingsPage.entries.forEachIndexed { index, page ->
-                if (index > 0) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(start = 62.dp, end = 16.dp)
-                            .height(0.6.dp)
-                            .background(Ink.copy(alpha = 0.12f)),
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .arrives("chip")
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(dev.lelonio.square.ui.theme.pageGround())
+                    .drawBehind { drawRect(filmInk.copy(alpha = 0.07f)) },
+            )
+            val accountPress = remember { MutableInteractionSource() }
+            PressHighlight(accountPress, Modifier.matchParentSize())
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .clickable(interactionSource = accountPress, indication = null) { onOpen(SettingsPage.Account) }
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                dev.lelonio.square.ui.components.ProfilePicture(
+                    url = avatarUrl,
+                    name = name,
+                    size = 56.dp,
+                    modifier = Modifier
+                        .size(56.dp)
+                        .softShadow(CircleShape, elevation = 10.dp),
+                    decodeSize = 56.dp,
+                )
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .padding(start = 14.dp),
+                ) {
+                    Text(
+                        name ?: stringResource(R.string.not_connected),
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.arrives("caption", emerge = true),
+                    )
+                    Text(
+                        note,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = InkDim,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.arrives("caption", emerge = true),
                     )
                 }
-                val isAccount = page == SettingsPage.Account
-                val rowPress = remember { MutableInteractionSource() }
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .recedes(page != opened, behind)
-                        .tileSpot(tiles, page.name) { openedNow.value == page },
-                ) {
-                    PressHighlight(rowPress, Modifier.matchParentSize())
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable(interactionSource = rowPress, indication = null) { onOpen(page) }
-                            .padding(horizontal = 16.dp, vertical = 13.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val iconAccent = settingsAccent()
-                        Box(
-                            Modifier
-                                .size(32.dp)
-                                .clip(RoundedCornerShape(9.dp))
-                                .background(iconAccent.copy(alpha = 0.18f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                page.icon,
-                                contentDescription = null,
-                                tint = iconAccent,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                        Column(
-                            Modifier
-                                .weight(1f)
-                                .padding(start = 14.dp, end = 8.dp),
-                        ) {
-                            Text(
-                                text = stringResource(page.title),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Medium,
-                                color = Ink,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (isAccount) {
-                                Text(
-                                    text = if (!name.isNullOrBlank()) "$name · $note" else note,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = InkDim,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                        Icon(
-                            FluidIcons.ChevronRight,
-                            contentDescription = null,
-                            tint = iconAccent.copy(alpha = 0.72f),
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
+                Icon(
+                    FluidIcons.ChevronRight,
+                    contentDescription = null,
+                    tint = InkDim,
+                    modifier = Modifier.arrives("chip").size(18.dp),
+                )
+            }
+        }
+
+        val pages = SettingsPage.entries.filter { it != SettingsPage.Account }
+        val rows = pages.chunked(2)
+        rows.forEachIndexed { index, pair ->
+            val last = index == rows.lastIndex
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                pair.forEach { page ->
+                    PageTile(
+                        page,
+                        Modifier.weight(1f).recedes(page != opened, behind)
+                            .tileSpot(tiles, page.name) { openedNow.value == page },
+                    ) { onOpen(page) }
+                }
+                if (last && pair.size == 1) {
+                    Spacer(Modifier.weight(1f))
                 }
             }
         }

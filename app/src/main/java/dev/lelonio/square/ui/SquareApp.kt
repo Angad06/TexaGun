@@ -5084,30 +5084,54 @@ private fun AppBackdrop(
         label = "appBackdropBottomAlpha",
     )
 
+    val brushCache = remember {
+        object {
+            var width = -1f
+            var height = -1f
+            var topColor = Color.Unspecified
+            var bottomColor = Color.Unspecified
+            var topAlpha = -1f
+            var bottomAlpha = -1f
+            var topBrush: androidx.compose.ui.graphics.Brush? = null
+            var bottomBrush: androidx.compose.ui.graphics.Brush? = null
+        }
+    }
+
     Box(
         Modifier
             .fillMaxSize()
             .background(ground)
             .drawBehind {
-                if (topAlpha > 0.005f) {
-                    val topCenter = androidx.compose.ui.geometry.Offset(size.width * 0.25f, size.height * 0.08f)
-                    val topRadius = size.maxDimension * 0.78f
-                    drawRect(
-                        brush = androidx.compose.ui.graphics.Brush.radialGradient(
-                            colors = listOf(topGlow.copy(alpha = topAlpha), Color.Transparent),
-                            center = topCenter,
-                            radius = topRadius,
-                        ),
-                    )
-                    val washCenter = androidx.compose.ui.geometry.Offset(size.width * 0.78f, size.height * 0.86f)
-                    val washRadius = size.maxDimension * 0.72f
-                    drawRect(
-                        brush = androidx.compose.ui.graphics.Brush.radialGradient(
-                            colors = listOf(bottomGlow.copy(alpha = bottomAlpha), Color.Transparent),
-                            center = washCenter,
-                            radius = washRadius,
-                        ),
-                    )
+                val ta = topAlpha
+                val ba = bottomAlpha
+                if (ta > 0.005f) {
+                    val w = size.width
+                    val h = size.height
+                    val tc = topGlow
+                    val bc = bottomGlow
+                    if (brushCache.width != w || brushCache.height != h ||
+                        brushCache.topColor != tc || brushCache.bottomColor != bc ||
+                        brushCache.topAlpha != ta || brushCache.bottomAlpha != ba
+                    ) {
+                        brushCache.width = w
+                        brushCache.height = h
+                        brushCache.topColor = tc
+                        brushCache.bottomColor = bc
+                        brushCache.topAlpha = ta
+                        brushCache.bottomAlpha = ba
+                        brushCache.topBrush = androidx.compose.ui.graphics.Brush.radialGradient(
+                            colors = listOf(tc.copy(alpha = ta), Color.Transparent),
+                            center = androidx.compose.ui.geometry.Offset(w * 0.25f, h * 0.08f),
+                            radius = size.maxDimension * 0.78f,
+                        )
+                        brushCache.bottomBrush = androidx.compose.ui.graphics.Brush.radialGradient(
+                            colors = listOf(bc.copy(alpha = ba), Color.Transparent),
+                            center = androidx.compose.ui.geometry.Offset(w * 0.78f, h * 0.86f),
+                            radius = size.maxDimension * 0.72f,
+                        )
+                    }
+                    brushCache.topBrush?.let { drawRect(brush = it) }
+                    brushCache.bottomBrush?.let { drawRect(brush = it) }
                 }
             },
     )
