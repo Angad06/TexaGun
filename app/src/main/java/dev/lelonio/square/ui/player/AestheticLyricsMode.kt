@@ -705,7 +705,7 @@ fun AestheticLyricsDialog(
         BackHandler(enabled = true, onBack = handleBack)
 
         val view = LocalView.current
-        DisposableEffect(view, activity, config.keepScreenOn, config.showWhenLocked, config.aodDim) {
+        DisposableEffect(view, activity, config.keepScreenOn, config.showWhenLocked) {
             val dialogWindow = (view.parent as? DialogWindowProvider)?.window
             val activityWindow = activity?.window
             if (config.keepScreenOn) {
@@ -724,11 +724,12 @@ fun AestheticLyricsDialog(
                 else @Suppress("DEPRECATION") activityWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
                 @Suppress("DEPRECATION") dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
             }
-            val prevAB = activityWindow?.attributes?.screenBrightness ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-            val prevDB = dialogWindow?.attributes?.screenBrightness ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-            if (config.aodDim) {
-                activityWindow?.attributes = activityWindow?.attributes?.apply { screenBrightness = 0.22f }
-                dialogWindow?.attributes = dialogWindow?.attributes?.apply { screenBrightness = 0.22f }
+            // Never lock the user's system brightness slider — always hand brightness back to Android!
+            activityWindow?.attributes = activityWindow?.attributes?.apply {
+                screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            }
+            dialogWindow?.attributes = dialogWindow?.attributes?.apply {
+                screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
             }
             val dc = dialogWindow?.let { WindowCompat.getInsetsController(it, view) }
             dc?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -744,9 +745,11 @@ fun AestheticLyricsDialog(
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) activity?.setShowWhenLocked(false)
                 else @Suppress("DEPRECATION") activityWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
                 @Suppress("DEPRECATION") dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
-                if (config.aodDim) {
-                    activityWindow?.attributes = activityWindow?.attributes?.apply { screenBrightness = prevAB }
-                    dialogWindow?.attributes = dialogWindow?.attributes?.apply { screenBrightness = prevDB }
+                activityWindow?.attributes = activityWindow?.attributes?.apply {
+                    screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                }
+                dialogWindow?.attributes = dialogWindow?.attributes?.apply {
+                    screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
                 }
             }
         }
@@ -1043,6 +1046,11 @@ fun AestheticLyricsDialog(
                     hintMessage.orEmpty(), color = Color.White.copy(alpha = 0.88f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.74f)).border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 7.dp),
                 )
+            }
+
+            // OLED-safe dim overlay for Always-On Display (never blocks the system brightness slider!)
+            if (config.aodDim && !settingsOpen) {
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.56f)))
             }
 
             // Settings Studio Sheet
@@ -3403,10 +3411,10 @@ private fun MessagesStage(
                                     val s = lerpFloat(0.90f, 1f, p)
                                     scaleX = s
                                     scaleY = s
-                                    translationY = (1f - p.coerceIn(0f, 1f)) * 18f * density
+                                    translationY = (1f - p.coerceIn(0f, 1f)) * 18f * density.density
                                     alpha = max(0.32f, 1f - 0.14f * (shownUpTo - i)) * p.coerceIn(0f, 1f) * curState.previewFade
                                     transformOrigin = TransformOrigin(if (out) 1f else 0f, 1f)
-                                    shadowElevation = if (isLive && glow > 0.05f) (10f + 9f * glow).coerceAtMost(22f) * density else 0f
+                                    shadowElevation = if (isLive && glow > 0.05f) (10f + 9f * glow).coerceAtMost(22f) * density.density else 0f
                                     this.shape = shape
                                     clip = false
                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && isLive) {
