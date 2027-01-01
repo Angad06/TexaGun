@@ -1150,6 +1150,7 @@ private fun LyricLineItem(
             with(density) { (animatedBlur + (aboveBlurBoost.value * 4f)).dp.toPx() } > LEAST_BLUR
         }
     }
+    val blurEffectCache = remember { object { var keyPx = -1f; var effect: androidx.compose.ui.graphics.RenderEffect? = null } }
     val originX = if (isOpposite) 1f else 0f
 
     Box(
@@ -1204,15 +1205,20 @@ private fun LyricLineItem(
                 // whole for every step of a word.
                 if (blurred && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     Modifier.graphicsLayer {
-                        val blurPx = with(density) {
+                        val rawPx = with(density) {
                             (animatedBlur + (aboveBlurBoost.value * 4f)).dp.toPx()
-                        }.coerceAtMost(42f)
-                        renderEffect = if (blurPx > LEAST_BLUR) {
-                            RenderEffect
-                                .createBlurEffect(blurPx, blurPx, Shader.TileMode.DECAL)
-                                .asComposeRenderEffect()
+                        }.coerceAtMost(24f)
+                        val quantized = kotlin.math.round(rawPx * 2f) / 2f
+                        if (quantized > LEAST_BLUR) {
+                            if (blurEffectCache.keyPx != quantized) {
+                                blurEffectCache.keyPx = quantized
+                                blurEffectCache.effect = RenderEffect
+                                    .createBlurEffect(quantized, quantized, Shader.TileMode.DECAL)
+                                    .asComposeRenderEffect()
+                            }
+                            renderEffect = blurEffectCache.effect
                         } else {
-                            null
+                            renderEffect = null
                         }
                     }
                 } else {
@@ -1406,6 +1412,7 @@ private fun BackgroundVocalLineItem(
         animationSpec = tween(durationMillis = 1000, easing = AppleSmooth),
         label = "bgLyricBlur",
     )
+    val blurEffectCache = remember { object { var keyPx = -1f; var effect: androidx.compose.ui.graphics.RenderEffect? = null } }
 
     Box(
         modifier = modifier
@@ -1419,13 +1426,18 @@ private fun BackgroundVocalLineItem(
                 compositingStrategy = CompositingStrategy.ModulateAlpha
 
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    val blurPx = with(density) { animatedBlur.dp.toPx() }.coerceAtMost(42f)
-                    renderEffect = if (blurPx > LEAST_BLUR) {
-                        RenderEffect
-                            .createBlurEffect(blurPx, blurPx, Shader.TileMode.DECAL)
-                            .asComposeRenderEffect()
+                    val rawPx = with(density) { animatedBlur.dp.toPx() }.coerceAtMost(24f)
+                    val quantized = kotlin.math.round(rawPx * 2f) / 2f
+                    if (quantized > LEAST_BLUR) {
+                        if (blurEffectCache.keyPx != quantized) {
+                            blurEffectCache.keyPx = quantized
+                            blurEffectCache.effect = RenderEffect
+                                .createBlurEffect(quantized, quantized, Shader.TileMode.DECAL)
+                                .asComposeRenderEffect()
+                        }
+                        renderEffect = blurEffectCache.effect
                     } else {
-                        null
+                        renderEffect = null
                     }
                 }
             }

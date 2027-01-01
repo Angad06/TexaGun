@@ -41,24 +41,9 @@ class HardwareAudioEffectsManager(
         }
 
         runCatching {
-            bassBoost = BassBoost(0, newSessionId).apply {
-                enabled = AudioEffects.bassBoost.value > 0
-                setStrength(AudioEffects.bassBoost.value.toShort())
-            }
-        }
-
-        runCatching {
             virtualizer = Virtualizer(0, newSessionId).apply {
                 enabled = AudioEffects.virtualizer.value > 0
                 setStrength(AudioEffects.virtualizer.value.toShort())
-            }
-        }
-
-        runCatching {
-            loudnessEnhancer = LoudnessEnhancer(newSessionId).apply {
-                val gain = AudioEffects.outputGainMb.value
-                enabled = gain != 0
-                setTargetGain(gain)
             }
         }
 
@@ -71,29 +56,11 @@ class HardwareAudioEffectsManager(
         observersJob = job
         val observerScope = CoroutineScope(scope.coroutineContext + job + Dispatchers.Main)
 
-        AudioEffects.bassBoost.onEach { strength ->
-            runCatching {
-                bassBoost?.let {
-                    it.enabled = strength > 0
-                    it.setStrength(strength.toShort())
-                }
-            }
-        }.launchIn(observerScope)
-
         AudioEffects.virtualizer.onEach { strength ->
             runCatching {
                 virtualizer?.let {
                     it.enabled = strength > 0
                     it.setStrength(strength.toShort())
-                }
-            }
-        }.launchIn(observerScope)
-
-        AudioEffects.outputGainMb.onEach { gain ->
-            runCatching {
-                loudnessEnhancer?.let {
-                    it.enabled = gain != 0
-                    it.setTargetGain(gain)
                 }
             }
         }.launchIn(observerScope)

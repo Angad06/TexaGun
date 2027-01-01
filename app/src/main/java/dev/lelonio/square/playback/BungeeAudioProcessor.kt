@@ -482,10 +482,97 @@ class VocalAudioProcessor : BaseAudioProcessor() {
  * and pitch: before it, a pitch shift would carry the bass boost up with the
  * bass. See [Equalizer].
  */
+/**
+ * Software bass-shelf + output gain + soft-limiter filter matching [AudioOutput].
+ * Runs inside [EqualizerAudioProcessor] so Bass Boost and Volume Boost work
+ * identically on YouTube Music, local files, Spotify Web Playback, and Yuma
+ * Dual Deck regardless of hardware effect support.
+ */
+private class SoftwareBoostFilter {
+    private var lastStrength = -1
+    private var lastSampleRate = -1
+    private var b0 = 1.0
+    private var b1 = 0.0
+    private var b2 = 0.0
+    private var a1 = 0.0
+    private var a2 = 0.0
+    private val x1 = DoubleArray(8)
+    private val x2 = DoubleArray(8)
+    private val y1 = DoubleArray(8)
+    private val y2 = DoubleArray(8)
+
+    private fun updateCoefficients(strength: Int, sampleRate: Int) {
+        if (strength == lastStrength && sampleRate == lastSampleRate) return
+        lastStrength = strength
+        lastSampleRate = sampleRate
+        if (strength <= 0 || sampleRate <= 0) {
+            b0 = 1.0; b1 = 0.0; b2 = 0.0; a1 = 0.0; a2 = 0.0
+            reset()
+            return
+        }
+        val gainDb = (strength / 1000.0) * 12.0
+        val a = Math.pow(10.0, gainDb / 40.0)
+        val w0 = 2.0 * Math.PI * 95.0 / sampleRate.toDouble()
+        val cosW0 = Math.cos(w0)
+        val sinW0 = Math.sin(w0)
+        val slope = 0.85
+        val alpha = sinW0 / 2.0 * Math.sqrt((a + 1.0 / a) * (1.0 / slope - 1.0) + 2.0)
+        val twoSqrtAAlpha = 2.0 * Math.sqrt(a) * alpha
+        val a0 = (a + 1.0) + (a - 1.0) * cosW0 + twoSqrtAAlpha
+        b0 = (a * ((a + 1.0) - (a - 1.0) * cosW0 + twoSqrtAAlpha)) / a0
+        b1 = (2.0 * a * ((a - 1.0) - (a + 1.0) * cosW0)) / a0
+        b2 = (a * ((a + 1.0) - (a - 1.0) * cosW0 - twoSqrtAAlpha)) / a0
+        a1 = (-2.0 * ((a - 1.0) + (a + 1.0) * cosW0)) / a0
+        a2 = ((a + 1.0) + (a - 1.0) * cosW0 - twoSqrtAAlpha) / a0
+    }
+
+    fun apply(data: ByteBuffer, sizeInBytes: Int, channels: Int, sampleRate: Int) {
+        val bass = AudioEffects.bassBoost.value.coerceIn(0, 1000)
+        val gainMb = AudioEffects.outputGainMb.value.coerceIn(-1500, 1500)
+        if (bass == 0 && gainMb == 0) return
+
+        val ch = channels.coerceIn(1, x1.size)
+        updateCoefficients(bass, sampleRate)
+        val linearGain = if (gainMb == 0) 1.0 else Math.pow(10.0, (gainMb / 100.0) / 20.0)
+        val buf = data.duplicate().order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        val start = buf.position()
+        val samples = sizeInBytes / 2
+        var i = 0
+        while (i < samples) {
+            val c = i % ch
+            val offset = start + i * 2
+            var x = buf.getShort(offset) / 32768.0
+            if (bass > 0) {
+                val y = b0 * x + b1 * x1[c] + b2 * x2[c] - a1 * y1[c] - a2 * y2[c]
+                x2[c] = x1[c]
+                x1[c] = x
+                y2[c] = y1[c]
+                y1[c] = y
+                x = y
+            }
+            if (gainMb != 0) {
+                x *= linearGain
+            }
+            val out = when {
+                x > 0.85 -> 0.85 + 0.15 * Math.tanh((x - 0.85) / 0.15)
+                x < -0.85 -> -0.85 + 0.15 * Math.tanh((x + 0.85) / 0.15)
+                else -> x
+            }
+            buf.putShort(offset, (out * 32767.0).coerceIn(-32768.0, 32767.0).toInt().toShort())
+            i++
+        }
+    }
+
+    fun reset() {
+        x1.fill(0.0); x2.fill(0.0); y1.fill(0.0); y2.fill(0.0)
+    }
+}
+
 @OptIn(UnstableApi::class)
 class EqualizerAudioProcessor : BaseAudioProcessor() {
 
     private val filter = EqualizerFilter()
+    private val boost = SoftwareBoostFilter()
 
     override fun onConfigure(
         inputAudioFormat: AudioProcessor.AudioFormat,
@@ -508,7 +595,17 @@ class EqualizerAudioProcessor : BaseAudioProcessor() {
         out.position(start)
         filter.apply(out, size, inputAudioFormat.channelCount, inputAudioFormat.sampleRate)
         out.position(start)
+        boost.apply(out, size, inputAudioFormat.channelCount, inputAudioFormat.sampleRate)
+        out.position(start)
         out.limit(start + size)
+    }
+
+    override fun onFlush() {
+        boost.reset()
+    }
+
+    override fun onReset() {
+        boost.reset()
     }
 }
 
