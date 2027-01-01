@@ -2078,6 +2078,7 @@ private fun NotificationsStage(
             fontSp = fontSp,
             accent = palette.highlight,
             accentText = palette.highlightText,
+            activeText = palette.activeText,
             cardShape = cardShape,
             bgBrush = cardBgBrush,
             borderBrush = cardBorderBrush,
@@ -2120,6 +2121,7 @@ private fun NotificationsStage(
                 fontSp = fontSp,
                 accent = palette.highlight,
                 accentText = palette.highlightText,
+                activeText = palette.activeText,
                 cardShape = cardShape,
                 bgBrush = cardBgBrush,
                 borderBrush = cardBorderBrush,
@@ -2158,6 +2160,7 @@ private fun IosNotificationBanner(
     fontSp: androidx.compose.ui.unit.TextUnit,
     accent: Color,
     accentText: Color,
+    activeText: Color,
     cardShape: RoundedCornerShape,
     bgBrush: Brush,
     borderBrush: Brush,
@@ -2245,7 +2248,7 @@ private fun IosNotificationBanner(
                             lyricAnim = lyricAnim,
                             motionFeel = motionFeel,
                             glow = glow,
-                            color = palette.activeText,
+                            color = activeText,
                             fontSp = fontSp,
                             fontWeight = FontWeight.SemiBold,
                             lineHeightMul = 1.24f,
@@ -2259,14 +2262,14 @@ private fun IosNotificationBanner(
                             if (!isActive) Int.MAX_VALUE else if (preview) -1 else wordInLine(line, songMsState.value)
                         }
                     }
-                    val body = remember(line, curWord, isActive) {
+                    val body = remember(line, curWord, isActive, activeText) {
                         buildAnnotatedString {
                             if (line.words.isEmpty()) {
                                 withStyle(SpanStyle(color = Color.White.copy(alpha = 0.8f))) { append("♪") }
                             } else {
                                 line.words.forEachIndexed { k, w ->
                                     if (k > 0) append(' ')
-                                    val c = if (!isActive || k <= curWord) palette.activeText.copy(alpha = if (isActive) 1f else 0.92f) else palette.activeText.copy(alpha = 0.46f)
+                                    val c = if (!isActive || k <= curWord) activeText.copy(alpha = if (isActive) 1f else 0.92f) else activeText.copy(alpha = 0.46f)
                                     withStyle(SpanStyle(color = c)) { append(w.text) }
                                 }
                             }
