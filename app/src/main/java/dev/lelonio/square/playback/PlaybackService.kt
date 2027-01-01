@@ -537,6 +537,50 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
+    private var pausedByZeroVolume = false
+    private var adaptiveChangingPlayback = false
+    private var adaptiveReceiverRegistered = false
+    private val adaptiveVolumeReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: android.content.Intent?) {
+            if (!::container.isInitialized || !::player.isInitialized) return
+            if (!container.preferences.adaptivePlayback.value) {
+                pausedByZeroVolume = false
+                return
+            }
+            val stream = intent?.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", android.media.AudioManager.STREAM_MUSIC)
+                ?: android.media.AudioManager.STREAM_MUSIC
+            if (stream != android.media.AudioManager.STREAM_MUSIC) return
+            val am = getSystemService(android.content.Context.AUDIO_SERVICE) as? android.media.AudioManager ?: return
+            val vol = am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
+            if (vol == 0) {
+                if (player.playWhenReady) {
+                    pausedByZeroVolume = true
+                    adaptiveChangingPlayback = true
+                    try {
+                        player.pause()
+                    } finally {
+                        adaptiveChangingPlayback = false
+                    }
+                }
+            } else if (pausedByZeroVolume) {
+                pausedByZeroVolume = false
+                adaptiveChangingPlayback = true
+                try {
+                    player.play()
+                } finally {
+                    adaptiveChangingPlayback = false
+                }
+            }
+        }
+    }
+    private val adaptivePlayerListener = object : androidx.media3.common.Player.Listener {
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (!adaptiveChangingPlayback && playWhenReady) {
+                pausedByZeroVolume = false
+            }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         // The keeper starts this engine again when its start failed; see
@@ -554,6 +598,16 @@ class PlaybackService : MediaLibraryService() {
         crossfade = container.crossfade
 
         player = buildPlayer(container.preferences.backend.value)
+        player.addListener(adaptivePlayerListener)
+        runCatching {
+            androidx.core.content.ContextCompat.registerReceiver(
+                this,
+                adaptiveVolumeReceiver,
+                android.content.IntentFilter("android.media.VOLUME_CHANGED_ACTION"),
+                androidx.core.content.ContextCompat.RECEIVER_EXPORTED,
+            )
+            adaptiveReceiverRegistered = true
+        }
         HeardPosition.player = { if (::player.isInitialized) player else null }
         startListeningRecorder()
         startWidgetUpdates()
@@ -3055,6 +3109,10 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onDestroy() {
         SessionKeeper.engine = null
+        if (adaptiveReceiverRegistered) {
+            runCatching { unregisterReceiver(adaptiveVolumeReceiver) }
+            adaptiveReceiverRegistered = false
+        }
         // Before cancelling the scope: the last position is the one worth having.
         runCatching { savePlayback() }
         // Nothing plays once the service is gone, whatever the widget last heard.

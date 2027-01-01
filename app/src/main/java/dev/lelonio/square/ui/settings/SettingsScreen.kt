@@ -581,6 +581,21 @@ fun SettingsScreen(
                     color = InkDim,
                     modifier = Modifier.padding(start = ROW_TEXT_START, end = 18.dp, bottom = 14.dp),
                 )
+                val adaptivePlayback by prefs.adaptivePlayback.collectAsStateWithLifecycle()
+                RowDivider()
+                DownloadSwitch(
+                    label = stringResource(R.string.adaptive_playback),
+                    checked = adaptivePlayback,
+                    backdrop = backdrop,
+                    icon = PhosphorIcons.Regular.Pause,
+                    onChange = prefs::setAdaptivePlayback,
+                )
+                Text(
+                    stringResource(R.string.adaptive_playback_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InkDim,
+                    modifier = Modifier.padding(start = ROW_TEXT_START, end = 18.dp, bottom = 14.dp),
+                )
                 // Spotify's engine keeps its own audio focus; YouTube Music's
                 // player is ExoPlayer's, which handles focus as one whole.
                 if (showSpotify) {

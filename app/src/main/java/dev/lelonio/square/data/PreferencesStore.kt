@@ -195,6 +195,15 @@ class PreferencesStore(context: Context) {
         prefs.edit().putBoolean(KEY_LYRICS_IN_NOTIFICATION, value).apply()
     }
 
+    /** Pause media when media volume hits 0 and resume automatically when raised again. */
+    private val _adaptivePlayback = MutableStateFlow(prefs.getBoolean(KEY_ADAPTIVE_PLAYBACK, false))
+    val adaptivePlayback: StateFlow<Boolean> = _adaptivePlayback.asStateFlow()
+
+    fun setAdaptivePlayback(value: Boolean) {
+        _adaptivePlayback.value = value
+        prefs.edit().putBoolean(KEY_ADAPTIVE_PLAYBACK, value).apply()
+    }
+
     private val _lyricsInactiveBlur = MutableStateFlow(prefs.getFloat(KEY_LYRICS_INACTIVE_BLUR, 6.0f))
     val lyricsInactiveBlur: StateFlow<Float> = _lyricsInactiveBlur.asStateFlow()
 
@@ -935,6 +944,7 @@ class PreferencesStore(context: Context) {
         const val KEY_LYRICS_SYNC_MODE = "lyrics_sync_mode"
         const val KEY_LYRICS_MULTI_ACTIVE = "lyrics_multi_active"
         const val KEY_LYRICS_IN_NOTIFICATION = "lyrics_in_notification"
+        const val KEY_ADAPTIVE_PLAYBACK = "adaptive_playback"
         const val KEY_LYRICS_INACTIVE_BLUR = "lyrics_inactive_blur"
         const val KEY_LYRICS_GLOW_INTENSITY = "lyrics_glow_intensity"
         const val KEY_LYRICS_GLOW_RADIUS = "lyrics_glow_radius"

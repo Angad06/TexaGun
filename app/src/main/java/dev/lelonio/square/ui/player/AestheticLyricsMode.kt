@@ -252,6 +252,8 @@ private data class AestheticConfig(
     val showTrackInfo: Boolean = true,
     val showMediaControls: Boolean = true,
     val keepScreenOn: Boolean = true,
+    val showWhenLocked: Boolean = true,
+    val aodDim: Boolean = false,
 )
 
 private const val PREFS_NAME = "aesthetic_lyrics_prefs"
@@ -278,6 +280,8 @@ private fun loadAestheticConfig(context: Context): AestheticConfig {
         showTrackInfo = sp.getBoolean("show_track", true),
         showMediaControls = sp.getBoolean("show_media", true),
         keepScreenOn = sp.getBoolean("keep_awake", true),
+        showWhenLocked = sp.getBoolean("show_when_locked", true),
+        aodDim = sp.getBoolean("aod_dim", false),
     )
 }
 
@@ -298,6 +302,8 @@ private fun saveAestheticConfig(context: Context, c: AestheticConfig) {
         .putBoolean("show_track", c.showTrackInfo)
         .putBoolean("show_media", c.showMediaControls)
         .putBoolean("keep_awake", c.keepScreenOn)
+        .putBoolean("show_when_locked", c.showWhenLocked)
+        .putBoolean("aod_dim", c.aodDim)
         .apply()
 }
 
@@ -754,7 +760,7 @@ fun AestheticLyricsDialog(
         BackHandler(enabled = true, onBack = handleBack)
 
         val view = LocalView.current
-        DisposableEffect(view, activity, config.keepScreenOn) {
+        DisposableEffect(view, activity, config.keepScreenOn, config.showWhenLocked, config.aodDim) {
             val dialogWindow = (view.parent as? DialogWindowProvider)?.window
             val activityWindow = activity?.window
             if (config.keepScreenOn) {
@@ -763,6 +769,36 @@ fun AestheticLyricsDialog(
             } else {
                 dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 activityWindow?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+
+            // Show over the lock screen like an Always-On Display (AOD).
+            if (config.showWhenLocked) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                    activity?.setShowWhenLocked(true)
+                } else {
+                    @Suppress("DEPRECATION")
+                    activityWindow?.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
+                }
+                @Suppress("DEPRECATION")
+                dialogWindow?.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
+            } else {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                    activity?.setShowWhenLocked(false)
+                } else {
+                    @Suppress("DEPRECATION")
+                    activityWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
+                }
+                @Suppress("DEPRECATION")
+                dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
+            }
+
+            val prevActivityBrightness = activityWindow?.attributes?.screenBrightness
+                ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            val prevDialogBrightness = dialogWindow?.attributes?.screenBrightness
+                ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            if (config.aodDim) {
+                activityWindow?.attributes = activityWindow?.attributes?.apply { screenBrightness = 0.22f }
+                dialogWindow?.attributes = dialogWindow?.attributes?.apply { screenBrightness = 0.22f }
             }
 
             val dc = dialogWindow?.let { WindowCompat.getInsetsController(it, view) }
@@ -778,6 +814,22 @@ fun AestheticLyricsDialog(
                 ac?.show(WindowInsetsCompat.Type.systemBars())
                 dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 activityWindow?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                    activity?.setShowWhenLocked(false)
+                } else {
+                    @Suppress("DEPRECATION")
+                    activityWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
+                }
+                @Suppress("DEPRECATION")
+                dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
+                if (config.aodDim) {
+                    activityWindow?.attributes = activityWindow?.attributes?.apply {
+                        screenBrightness = prevActivityBrightness
+                    }
+                    dialogWindow?.attributes = dialogWindow?.attributes?.apply {
+                        screenBrightness = prevDialogBrightness
+                    }
+                }
             }
         }
 
@@ -1011,7 +1063,15 @@ fun AestheticLyricsDialog(
                         .padding(
                             top = if (config.isLandscape) 16.dp else 40.dp,
                             start = if (config.clockStyle == AestheticClockStyle.CORNER) 22.dp else 0.dp,
-                        ),
+                        )
+                        .graphicsLayer {
+                            if (config.showWhenLocked) {
+                                val t = wallMsState.value.toFloat() / 1000f
+                                val amp = 4f * density.density
+                                translationX = amp * sin(t * 0.105f)
+                                translationY = amp * 0.7f * sin(t * 0.073f + 1.1f)
+                            }
+                        },
                 )
             }
 
@@ -1750,6 +1810,12 @@ private fun AestheticSettingsSheet(
                         }
                         SettingToggleRow("Keep Screen Awake", config.keepScreenOn, palette.highlight) { v ->
                             onUpdate { it.copy(keepScreenOn = v) }
+                        }
+                        SettingToggleRow("Always-On Display (Lock Screen)", config.showWhenLocked, palette.highlight) { v ->
+                            onUpdate { it.copy(showWhenLocked = v) }
+                        }
+                        SettingToggleRow("Dim Brightness for AOD", config.aodDim, palette.highlight) { v ->
+                            onUpdate { it.copy(aodDim = v) }
                         }
                     }
                 }

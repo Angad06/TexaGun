@@ -1012,6 +1012,8 @@
     <string name="aesthetic_lyrics_auto_color">Auto color</string>
     <string name="aesthetic_lyrics_default_color">Default</string>
     <string name="aesthetic_lyrics_clock">Clock</string>
+    <string name="adaptive_playback">Adaptive playback</string>
+    <string name="adaptive_playback_note">Pause media when volume reaches 0 and resume automatically when you turn it back up</string>
     <string name="lyrics_in_notification">Line in the notification</string>
     <string name="lyrics_in_notification_summary">Show the line being sung under the title in the notification and on the lock screen</string>
     <string name="glass_bar_blur">Blurred top bar</string>
