@@ -141,7 +141,8 @@ fun ClassicLyricsView(
                     .combinedClickable(
                         interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                         indication = null,
-                        onClick = { if (line.startTimeMs != null) onSeek(line.startTimeMs) },
+                        onClick = {},
+                        onDoubleClick = { if (line.startTimeMs != null) onSeek(line.startTimeMs) },
                         onLongClick = onShareLine
                             ?.takeIf { line.text.isNotBlank() && line.text.trim() != "♪" }
                             ?.let { share ->

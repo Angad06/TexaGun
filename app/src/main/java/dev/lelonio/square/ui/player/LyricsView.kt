@@ -1187,7 +1187,9 @@ private fun LyricLineItem(
                             hold(origin)
                         }
                     },
-            ) { if (!unsynced && line.startTimeMs != null) onLineClick(line.effectiveStartMs) }
+                onDoubleClick = { if (!unsynced && line.startTimeMs != null) onLineClick(line.effectiveStartMs) },
+                onClick = {},
+            )
             .overflowBounds(16.dp)
             .graphicsLayer {
                 scaleX = animatedScale
