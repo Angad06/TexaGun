@@ -3741,6 +3741,7 @@ private fun LyricsStage(
         )
     }
     var optionsOpen by remember(query?.uri) { androidx.compose.runtime.mutableStateOf(false) }
+    var aestheticOpen by remember { androidx.compose.runtime.mutableStateOf(false) }
     val light = rememberLightPlayer()
 
     // The words shown as late as the listener set for these headphones (#143):
@@ -3946,7 +3947,7 @@ private fun LyricsStage(
                     }
                 } else {
                     CompositionLocalProvider(
-                        LocalLyricVisualSettings provides if (alone) visualSettings.copy(inactiveBlur = 0f) else visualSettings,
+                        LocalLyricVisualSettings provides visualSettings,
                         LocalLyricsColor provides lyricsColor,
                         LocalLayoutDirection provides songDirection,
                     ) {
@@ -4094,6 +4095,42 @@ private fun LyricsStage(
                     .align(Alignment.BottomEnd)
                     // Beside the column of buttons, not on the lowest of them.
                     .padding(start = 6.dp, end = 58.dp, bottom = 64.dp),
+            )
+        }
+        if (lyrics != null && !optionsOpen) {
+            GlassSurface(
+                backdrop = backdrop,
+                shape = CircleShape,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(
+                        end = 6.dp,
+                        bottom = if (canRomanize) 206.dp else 156.dp,
+                    )
+                    .size(44.dp)
+                    .pressable({ aestheticOpen = true }, shape = CircleShape),
+            ) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Icon(
+                        com.adamglin.PhosphorIcons.Regular.Sparkle,
+                        contentDescription = stringResource(R.string.aesthetic_lyrics_mode),
+                        tint = GlassInk,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
+
+        if (aestheticOpen && lyrics != null) {
+            AestheticLyricsDialog(
+                lyrics = shown ?: lyrics,
+                positionMs = heardMs,
+                isPlaying = isPlaying,
+                title = query?.title,
+                artist = query?.artist,
+                auraColors = auraColors,
+                auraBaseColor = auraBaseColor,
+                onDismiss = { aestheticOpen = false },
             )
         }
     }

@@ -699,13 +699,13 @@ fun LyricsView(
             exit = fadeOut(tween(200)) + shrinkVertically(tween(200)),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 18.dp),
+                .padding(start = 12.dp, end = 108.dp, bottom = 8.dp),
         ) {
             val pillShape = RoundedCornerShape(24.dp)
             val onRecenter = { autoScrollPaused = false }
             val content: @Composable () -> Unit = {
                 Row(
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -717,10 +717,13 @@ fun LyricsView(
                     )
                     Text(
                         text = androidx.compose.ui.res.stringResource(dev.lelonio.square.R.string.lyrics_recenter),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.labelLarge.copy(
                             color = Color.White,
                             fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.4.sp,
+                            letterSpacing = 0.3.sp,
                         ),
                     )
                 }
@@ -1141,7 +1144,11 @@ private fun LyricLineItem(
         animationSpec = tween(durationMillis = 1000, easing = AppleSmooth),
         label = "lyricBlur",
     )
-    val blurred by remember { derivedStateOf { animatedBlur + (aboveBlurBoost.value * 4f) > LEAST_BLUR } }
+    val blurred by remember(density) {
+        derivedStateOf {
+            with(density) { (animatedBlur + (aboveBlurBoost.value * 4f)).dp.toPx() } > LEAST_BLUR
+        }
+    }
     val originX = if (isOpposite) 1f else 0f
 
     Box(
@@ -1196,10 +1203,12 @@ private fun LyricLineItem(
                 // whole for every step of a word.
                 if (blurred && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     Modifier.graphicsLayer {
-                        val blur = animatedBlur + (aboveBlurBoost.value * 4f)
-                        renderEffect = if (blur > LEAST_BLUR) {
+                        val blurPx = with(density) {
+                            (animatedBlur + (aboveBlurBoost.value * 4f)).dp.toPx()
+                        }.coerceAtMost(42f)
+                        renderEffect = if (blurPx > LEAST_BLUR) {
                             RenderEffect
-                                .createBlurEffect(blur, blur, Shader.TileMode.DECAL)
+                                .createBlurEffect(blurPx, blurPx, Shader.TileMode.DECAL)
                                 .asComposeRenderEffect()
                         } else {
                             null
@@ -1372,6 +1381,7 @@ private fun BackgroundVocalLineItem(
 ) {
     val visualSettings = LocalLyricVisualSettings.current
     val lyricsColor = LocalLyricsColor.current
+    val density = LocalDensity.current
     val isOpposite = line.isOppositeAligned
 
     val targetAlpha = if (isActive || unsynced) 0.60f else 0.30f
@@ -1408,9 +1418,10 @@ private fun BackgroundVocalLineItem(
                 compositingStrategy = CompositingStrategy.ModulateAlpha
 
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    renderEffect = if (animatedBlur > 0.4f) {
+                    val blurPx = with(density) { animatedBlur.dp.toPx() }.coerceAtMost(42f)
+                    renderEffect = if (blurPx > LEAST_BLUR) {
                         RenderEffect
-                            .createBlurEffect(animatedBlur, animatedBlur, Shader.TileMode.DECAL)
+                            .createBlurEffect(blurPx, blurPx, Shader.TileMode.DECAL)
                             .asComposeRenderEffect()
                     } else {
                         null
