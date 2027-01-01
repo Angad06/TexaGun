@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -57,6 +58,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -76,7 +78,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -89,6 +90,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
@@ -98,6 +100,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.drawText
@@ -128,11 +131,15 @@ import com.adamglin.phosphoricons.fill.SkipForward
 import com.adamglin.phosphoricons.regular.Check
 import com.adamglin.phosphoricons.regular.DeviceRotate
 import com.adamglin.phosphoricons.regular.Gear
-import com.adamglin.phosphoricons.regular.Palette
+import com.adamglin.phosphoricons.regular.MusicNotes
 import com.adamglin.phosphoricons.regular.Sparkle
 import com.adamglin.phosphoricons.regular.X
 import dev.lelonio.square.R
+import dev.lelonio.square.data.LyricLine
+import dev.lelonio.square.data.LyricWord
 import dev.lelonio.square.data.Lyrics
+import dev.lelonio.square.data.PreferencesStore.LyricsSyncMode
+import dev.lelonio.square.ui.components.Artwork
 import dev.lelonio.square.ui.haptics.FluidHapticEvent
 import dev.lelonio.square.ui.haptics.rememberFluidHaptics
 import kotlinx.coroutines.Job
@@ -154,12 +161,17 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Showcase styles ported from darshanseenivasakumar/theaestheticslyrics.
+ * 11 showcase templates: the 7 theaestheticslyrics styles plus Notifications,
+ * Typewriter, Neon, and SplitCard.
  */
 enum class AestheticLyricsStyle(val label: String, val subtitle: String) {
     SHIP("Ship", "3D drifting word wall"),
     FISHEYE("Fisheye", "Curved convex glass lens"),
-    LINES("Lines", "Classic glowing karaoke"),
+    LINES("Lines", "Glowing karaoke sheet"),
+    NOTIFICATIONS("Notifications", "Live banners sliding away"),
+    SPLIT_CARD("Poster", "Album art & live lyric card"),
+    NEON("Neon", "Electric poster glow & pulse"),
+    TYPEWRITER("Typewriter", "Minimal cinema typing"),
     CODE("Code", "Editor typing lyrics live"),
     MESSAGES("Messages", "Chat bubbles & typing dots"),
     CONSTELLATION("Constellation", "Starry path across words"),
@@ -171,12 +183,55 @@ enum class AestheticClockStyle(val label: String) {
     STACKED("Stacked"),
     MINIMAL("Minimal"),
     CORNER("Corner"),
+    NEON("Neon"),
+    SERIF("Serif"),
+    FLIP("Flip"),
+    MONO("Mono"),
+}
+
+enum class AestheticClockAnim(val label: String) {
+    NONE("Static"),
+    BREATHE("Breathe"),
+    GLIDE("Glide"),
+    FLIP_TICK("Tick Pop"),
+    HEARTBEAT("Pulse"),
+}
+
+enum class AestheticClockColor(val label: String) {
+    WHITE("White"),
+    ACCENT("Accent"),
+    LYRIC("Lyric"),
+}
+
+enum class AestheticHourFormat(val label: String) {
+    AUTO("Auto"),
+    H12("12h"),
+    H24("24h"),
 }
 
 enum class AestheticBgMode(val label: String) {
     BLACK("Pure Black"),
     AURA("Ambient Aura"),
     STARS("Starfield"),
+}
+
+enum class NotificationSwipe(val label: String) {
+    RIGHT("Right"),
+    LEFT("Left"),
+    ALTERNATE("Alternate"),
+}
+
+enum class AestheticLyricAnim(val label: String) {
+    SYLLABLE("Syllable"),
+    WORD("Word"),
+    LINE("Line"),
+    NONE("Static"),
+}
+
+enum class AestheticMotionFeel(val label: String, val speedMul: Float, val jumpMul: Float) {
+    CALM("Calm", 0.72f, 0.45f),
+    SMOOTH("Smooth", 1.0f, 0.75f),
+    SNAPPY("Snappy", 1.35f, 1.05f),
 }
 
 enum class AestheticColorPreset(
@@ -217,7 +272,6 @@ private fun autoSyncPalette(auraColors: List<Color>, baseColor: Color): Aestheti
             highlightText = Color(0xFFFFFFFF),
         )
     }
-
     fun lift(c: Color, minSat: Float, maxSat: Float, targetVal: Float): Color {
         val hsv = FloatArray(3)
         android.graphics.Color.colorToHSV(c.toArgb(), hsv)
@@ -225,7 +279,6 @@ private fun autoSyncPalette(auraColors: List<Color>, baseColor: Color): Aestheti
         hsv[2] = targetVal
         return Color(android.graphics.Color.HSVToColor(hsv))
     }
-
     val primary = candidates.first()
     val accent = candidates.getOrNull(1) ?: primary
     return AestheticPalette(
@@ -246,6 +299,10 @@ private data class AestheticConfig(
     val textScale: Float = 1.0f,
     val showClock: Boolean = true,
     val clockStyle: AestheticClockStyle = AestheticClockStyle.CLASSIC,
+    val clockAnim: AestheticClockAnim = AestheticClockAnim.BREATHE,
+    val clockColor: AestheticClockColor = AestheticClockColor.WHITE,
+    val hourFormat: AestheticHourFormat = AestheticHourFormat.AUTO,
+    val showSeconds: Boolean = false,
     val clockSize: Float = 1.0f,
     val clockOpacity: Float = 0.90f,
     val showDate: Boolean = true,
@@ -254,6 +311,12 @@ private data class AestheticConfig(
     val keepScreenOn: Boolean = true,
     val showWhenLocked: Boolean = true,
     val aodDim: Boolean = false,
+    val notifSwipe: NotificationSwipe = NotificationSwipe.ALTERNATE,
+    val standbyArt: Boolean = true,
+    val animationsEnabled: Boolean = true,
+    val clockAnimEnabled: Boolean = true,
+    val lyricAnim: AestheticLyricAnim = AestheticLyricAnim.SYLLABLE,
+    val motionFeel: AestheticMotionFeel = AestheticMotionFeel.SMOOTH,
 )
 
 private const val PREFS_NAME = "aesthetic_lyrics_prefs"
@@ -261,19 +324,19 @@ private const val PREFS_NAME = "aesthetic_lyrics_prefs"
 private fun loadAestheticConfig(context: Context): AestheticConfig {
     val sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     return AestheticConfig(
-        style = AestheticLyricsStyle.entries.firstOrNull { it.name == sp.getString("style", null) }
-            ?: AestheticLyricsStyle.SHIP,
+        style = AestheticLyricsStyle.entries.firstOrNull { it.name == sp.getString("style", null) } ?: AestheticLyricsStyle.SHIP,
         isLandscape = sp.getBoolean("landscape", false),
         useAutoColor = sp.getBoolean("auto_color", false),
-        colorPreset = AestheticColorPreset.entries.firstOrNull { it.name == sp.getString("preset", null) }
-            ?: AestheticColorPreset.DEFAULT,
-        bgMode = AestheticBgMode.entries.firstOrNull { it.name == sp.getString("bg_mode", null) }
-            ?: AestheticBgMode.AURA,
+        colorPreset = AestheticColorPreset.entries.firstOrNull { it.name == sp.getString("preset", null) } ?: AestheticColorPreset.DEFAULT,
+        bgMode = AestheticBgMode.entries.firstOrNull { it.name == sp.getString("bg_mode", null) } ?: AestheticBgMode.AURA,
         glowIntensity = sp.getFloat("glow", 1.25f).coerceIn(0f, 2f),
         textScale = sp.getFloat("text_scale", 1f).coerceIn(0.75f, 1.35f),
         showClock = sp.getBoolean("show_clock", true),
-        clockStyle = AestheticClockStyle.entries.firstOrNull { it.name == sp.getString("clock_style", null) }
-            ?: AestheticClockStyle.CLASSIC,
+        clockStyle = AestheticClockStyle.entries.firstOrNull { it.name == sp.getString("clock_style", null) } ?: AestheticClockStyle.CLASSIC,
+        clockAnim = AestheticClockAnim.entries.firstOrNull { it.name == sp.getString("clock_anim", null) } ?: AestheticClockAnim.BREATHE,
+        clockColor = AestheticClockColor.entries.firstOrNull { it.name == sp.getString("clock_color", null) } ?: AestheticClockColor.WHITE,
+        hourFormat = AestheticHourFormat.entries.firstOrNull { it.name == sp.getString("hour_fmt", null) } ?: AestheticHourFormat.AUTO,
+        showSeconds = sp.getBoolean("show_seconds", false),
         clockSize = sp.getFloat("clock_size", 1f).coerceIn(0.6f, 1.4f),
         clockOpacity = sp.getFloat("clock_opacity", 0.90f).coerceIn(0.3f, 1f),
         showDate = sp.getBoolean("show_date", true),
@@ -282,6 +345,12 @@ private fun loadAestheticConfig(context: Context): AestheticConfig {
         keepScreenOn = sp.getBoolean("keep_awake", true),
         showWhenLocked = sp.getBoolean("show_when_locked", true),
         aodDim = sp.getBoolean("aod_dim", false),
+        notifSwipe = NotificationSwipe.entries.firstOrNull { it.name == sp.getString("notif_swipe", null) } ?: NotificationSwipe.ALTERNATE,
+        standbyArt = sp.getBoolean("standby_art", true),
+        animationsEnabled = sp.getBoolean("anim_enabled", true),
+        clockAnimEnabled = sp.getBoolean("clock_anim_enabled", true),
+        lyricAnim = AestheticLyricAnim.entries.firstOrNull { it.name == sp.getString("lyric_anim", null) } ?: AestheticLyricAnim.SYLLABLE,
+        motionFeel = AestheticMotionFeel.entries.firstOrNull { it.name == sp.getString("motion_feel", null) } ?: AestheticMotionFeel.SMOOTH,
     )
 }
 
@@ -296,6 +365,10 @@ private fun saveAestheticConfig(context: Context, c: AestheticConfig) {
         .putFloat("text_scale", c.textScale)
         .putBoolean("show_clock", c.showClock)
         .putString("clock_style", c.clockStyle.name)
+        .putString("clock_anim", c.clockAnim.name)
+        .putString("clock_color", c.clockColor.name)
+        .putString("hour_fmt", c.hourFormat.name)
+        .putBoolean("show_seconds", c.showSeconds)
         .putFloat("clock_size", c.clockSize)
         .putFloat("clock_opacity", c.clockOpacity)
         .putBoolean("show_date", c.showDate)
@@ -304,40 +377,30 @@ private fun saveAestheticConfig(context: Context, c: AestheticConfig) {
         .putBoolean("keep_awake", c.keepScreenOn)
         .putBoolean("show_when_locked", c.showWhenLocked)
         .putBoolean("aod_dim", c.aodDim)
+        .putString("notif_swipe", c.notifSwipe.name)
+        .putBoolean("standby_art", c.standbyArt)
+        .putBoolean("anim_enabled", c.animationsEnabled)
+        .putBoolean("clock_anim_enabled", c.clockAnimEnabled)
+        .putString("lyric_anim", c.lyricAnim.name)
+        .putString("motion_feel", c.motionFeel.name)
         .apply()
 }
 
-private data class AestheticWord(
-    val text: String,
-    val startMs: Long,
-    val endMs: Long,
-    val lineIndex: Int,
-)
-
+private data class AestheticWord(val text: String, val startMs: Long, val endMs: Long, val lineIndex: Int)
 private data class AestheticLine(
     val text: String,
     val startMs: Long,
     val endMs: Long,
     val words: List<AestheticWord>,
+    val sourceLine: LyricLine? = null,
 )
-
-private data class AestheticModel(
-    val lines: List<AestheticLine>,
-    val words: List<AestheticWord>,
-    val songWords: List<String>,
-)
+private data class AestheticModel(val lines: List<AestheticLine>, val words: List<AestheticWord>, val songWords: List<String>)
+private data class LineState(val index: Int, val preview: Boolean, val previewFade: Float)
 
 private const val HOLD_EXIT_MS = 1_000L
 private const val DOUBLE_BACK_MS = 2_000L
 private const val PREVIEW_MS = 3_000L
-private const val CLOCK_FADE_TOP = 0.16f
-private const val CLOCK_FADE_SPAN = 0.18f
 
-/**
- * Exact convex dome optical lens AGSL shader ported from theaestheticslyrics/lens.ts.
- * Android 13+ (API 33+) runs this directly on the GPU for authentic spherical bending,
- * subtle RGB chromatic fringe aberration toward the rim, dome glint, and vignette.
- */
 private const val FISHEYE_AGSL = """
 uniform shader content;
 uniform float2 res;
@@ -388,45 +451,34 @@ private val MEDIUM_WORDS = setOf(
 )
 
 private fun shipScale(word: String): Float {
-    val clean = word.lowercase(Locale.ROOT).replace('’', '\'')
-        .trim { !it.isLetterOrDigit() && it != '\'' }
-    if (clean in SMALL_GLUE_WORDS) return 0.52f
-    if (clean in MEDIUM_WORDS) return 0.78f
-    return if (clean.length <= 2) 0.70f else 1.0f
+    val clean = word.lowercase(Locale.ROOT).replace('’', '\'').trim { !it.isLetterOrDigit() && it != '\'' }
+    return when {
+        clean in SMALL_GLUE_WORDS -> 0.52f
+        clean in MEDIUM_WORDS -> 0.78f
+        clean.length <= 2 -> 0.70f
+        else -> 1.0f
+    }
 }
 
 private fun clamp01(v: Float): Float = v.coerceIn(0f, 1f)
-
-private fun easeOutCubic(t: Float): Float {
-    val c = clamp01(t)
-    val inv = 1f - c
-    return 1f - inv * inv * inv
-}
-
-private fun easeOutBack(t: Float): Float {
-    val c = clamp01(t)
-    val c1 = 1.70158f
-    val c3 = c1 + 1f
-    val x = c - 1f
-    return 1f + c3 * x * x * x + c1 * x * x
-}
-
+private fun easeOutCubic(t: Float): Float { val c = clamp01(t); val i = 1f - c; return 1f - i * i * i }
+private fun easeInCubic(t: Float): Float { val c = clamp01(t); return c * c * c }
+private fun easeOutBack(t: Float): Float { val c = clamp01(t); val x = c - 1f; return 1f + 2.70158f * x * x * x + 1.70158f * x * x }
 private fun lerpFloat(a: Float, b: Float, t: Float): Float = a + (b - a) * t
+private fun seedOf(line: Int, word: Int = 0, salt: Int = 0): Int = line * 7919 + word * 104_729 + salt * 1_299_709
+private fun formatClockMs(ms: Long): String { val s = (ms / 1000L).coerceAtLeast(0L); return String.format(Locale.ROOT, "%d:%02d", s / 60L, s % 60L) }
 
 private fun hashSigned(seed: Int): Float {
     var x = seed * 0x45d9f3b
     x = ((x ushr 16) xor x) * 0x45d9f3b
     x = (x ushr 16) xor x
-    val unit = ((x and 0x7FFFFFFF).toFloat() / 0x7FFFFFFF.toFloat())
-    return unit * 2f - 1f
+    return ((x and 0x7FFFFFFF).toFloat() / 0x7FFFFFFF.toFloat()) * 2f - 1f
 }
 
-private fun seedOf(line: Int, word: Int = 0, salt: Int = 0): Int =
-    line * 7919 + word * 104_729 + salt * 1_299_709
-
-private fun clockFade(showClock: Boolean, y: Float, height: Float): Float {
-    if (!showClock || height <= 0f) return 1f
-    return clamp01((y - height * CLOCK_FADE_TOP) / (height * CLOCK_FADE_SPAN))
+/** In landscape (StandBy), clock sits in the left column — never fade top lyrics! */
+private fun clockFade(topClockActive: Boolean, y: Float, height: Float): Float {
+    if (!topClockActive || height <= 0f) return 1f
+    return clamp01((y - height * 0.16f) / (height * 0.18f))
 }
 
 private fun gapDim(line: AestheticLine, next: AestheticLine?, songMs: Long): Float {
@@ -435,36 +487,19 @@ private fun gapDim(line: AestheticLine, next: AestheticLine?, songMs: Long): Flo
     return clamp01((idle - 2500f) / 1500f) * clamp01((nextIn - 400f) / 1200f)
 }
 
-private fun formatClockMs(ms: Long): String {
-    val totalSec = (ms / 1000L).coerceAtLeast(0L)
-    val m = totalSec / 60L
-    val s = totalSec % 60L
-    return String.format(Locale.ROOT, "%d:%02d", m, s)
-}
-
 private fun buildAestheticModel(lyrics: Lyrics): AestheticModel {
     val rawLines = lyrics.lines
     if (rawLines.isEmpty()) return AestheticModel(emptyList(), emptyList(), emptyList())
-
+    val preparedLines = prepareAnimatedLines(lyrics)
     val builtLines = ArrayList<AestheticLine>(rawLines.size)
     val allWords = ArrayList<AestheticWord>(rawLines.size * 6)
 
     rawLines.forEachIndexed { idx, line ->
         val fallbackStart = idx * 3_200L
         val startMs = if (lyrics.synced) (line.startTimeMs ?: fallbackStart) else fallbackStart
-        val nextStart = if (lyrics.synced && idx + 1 < rawLines.size) {
-            rawLines[idx + 1].startTimeMs ?: (startMs + 3_200L)
-        } else {
-            startMs + 3_200L
-        }
+        val nextStart = if (lyrics.synced && idx + 1 < rawLines.size) rawLines[idx + 1].startTimeMs ?: (startMs + 3_200L) else startMs + 3_200L
         val explicitEnd = line.endTimeMs ?: line.words.maxOfOrNull { it.endMs }
-        val endMs = max(
-            startMs + 600L,
-            min(
-                if (explicitEnd != null && explicitEnd > startMs) explicitEnd else nextStart - 120L,
-                max(startMs + 600L, nextStart - 40L),
-            ),
-        )
+        val endMs = max(startMs + 600L, min(if (explicitEnd != null && explicitEnd > startMs) explicitEnd else nextStart - 120L, max(startMs + 600L, nextStart - 40L)))
         val trimmed = line.text.trim()
         val isBreak = trimmed.isEmpty() || trimmed == "♪"
 
@@ -472,89 +507,56 @@ private fun buildAestheticModel(lyrics: Lyrics): AestheticModel {
             emptyList()
         } else if (line.words.isNotEmpty() && !line.isEstimatedWords) {
             val merged = mutableListOf<AestheticWord>()
-            val sourceWords = line.words
-            var cursorText = StringBuilder()
-            var cursorStart = sourceWords.first().startMs
-            var cursorEnd = sourceWords.first().endMs
-            for ((wi, w) in sourceWords.withIndex()) {
-                val raw = w.text
-                val hasTrailingSpace = raw.endsWith(' ')
-                val piece = raw.trim()
+            val src = line.words
+            var sb = StringBuilder()
+            var cs = src.first().startMs
+            var ce = src.first().endMs
+            for ((wi, w) in src.withIndex()) {
+                val hasSpace = w.text.endsWith(' ')
+                val piece = w.text.trim()
                 if (piece.isEmpty()) continue
-                if (cursorText.isEmpty()) {
-                    cursorStart = w.startMs
-                    cursorEnd = max(w.startMs + 60L, w.endMs)
-                    cursorText.append(piece)
-                } else {
-                    cursorText.append(piece)
-                    cursorEnd = max(cursorEnd, w.endMs)
-                }
-                if (hasTrailingSpace || wi == sourceWords.lastIndex) {
-                    merged.add(AestheticWord(cursorText.toString(), cursorStart, cursorEnd, idx))
-                    cursorText = StringBuilder()
-                }
+                if (sb.isEmpty()) { cs = w.startMs; ce = max(w.startMs + 60L, w.endMs); sb.append(piece) }
+                else { sb.append(piece); ce = max(ce, w.endMs) }
+                if (hasSpace || wi == src.lastIndex) { merged.add(AestheticWord(sb.toString(), cs, ce, idx)); sb = StringBuilder() }
             }
-            if (cursorText.isNotEmpty()) {
-                merged.add(AestheticWord(cursorText.toString(), cursorStart, cursorEnd, idx))
-            }
-            if (merged.size == 1 && sourceWords.size > 1 && trimmed.contains(' ')) {
-                sourceWords.mapNotNull { w ->
-                    val t = w.text.trim()
-                    if (t.isEmpty()) null else AestheticWord(t, w.startMs, max(w.startMs + 80L, w.endMs), idx)
-                }
-            } else {
-                merged
-            }
+            if (sb.isNotEmpty()) merged.add(AestheticWord(sb.toString(), cs, ce, idx))
+            if (merged.size == 1 && src.size > 1 && trimmed.contains(' ')) {
+                src.mapNotNull { w -> w.text.trim().takeIf { it.isNotEmpty() }?.let { AestheticWord(it, w.startMs, max(w.startMs + 80L, w.endMs), idx) } }
+            } else merged
         } else {
             val tokens = trimmed.split(Regex("\\s+")).filter { it.isNotEmpty() }
-            if (tokens.isEmpty()) {
-                emptyList()
-            } else {
-                val totalWeight = tokens.sumOf { max(1, it.length) }.toFloat()
-                val duration = max(400L, endMs - startMs).toFloat()
+            if (tokens.isEmpty()) emptyList() else {
+                val totalW = tokens.sumOf { max(1, it.length) }.toFloat()
+                val dur = max(400L, endMs - startMs).toFloat()
                 var elapsed = 0f
-                tokens.map { token ->
-                    val weight = max(1, token.length).toFloat()
-                    val ws = startMs + ((elapsed / totalWeight) * duration).toLong()
-                    elapsed += weight
-                    val we = max(ws + 90L, startMs + ((elapsed / totalWeight) * duration).toLong())
-                    AestheticWord(token, ws, we, idx)
+                tokens.map { tok ->
+                    val w = max(1, tok.length).toFloat()
+                    val ws = startMs + ((elapsed / totalW) * dur).toLong()
+                    elapsed += w
+                    val we = max(ws + 90L, startMs + ((elapsed / totalW) * dur).toLong())
+                    AestheticWord(tok, ws, we, idx)
                 }
             }
         }
-
-        val lineStart = words.firstOrNull()?.startMs ?: startMs
-        val lineEnd = max(lineStart + 250L, words.lastOrNull()?.endMs ?: endMs)
-        builtLines.add(AestheticLine(trimmed, lineStart, lineEnd, words))
+        val ls = words.firstOrNull()?.startMs ?: startMs
+        val le = max(ls + 250L, words.lastOrNull()?.endMs ?: endMs)
+        builtLines.add(AestheticLine(trimmed, ls, le, words, sourceLine = preparedLines.getOrElse(idx) { line }))
         allWords.addAll(words)
     }
-
     return AestheticModel(builtLines, allWords, allWords.map { it.text }.distinct())
 }
 
-/** Splits long lines into balanced chunks (never skipping words!) for Constellation. */
 private fun splitConstellationChunks(lines: List<AestheticLine>, maxPerChunk: Int): List<AestheticLine> {
     val out = ArrayList<AestheticLine>(lines.size)
     lines.forEach { line ->
         val count = ceil(line.words.size.toFloat() / maxPerChunk.toFloat()).toInt()
-        if (count <= 1) {
-            out.add(line)
-        } else {
+        if (count <= 1) out.add(line) else {
             val size = line.words.size.toFloat() / count.toFloat()
             for (g in 0 until count) {
                 val lo = ceil(g * size).toInt().coerceIn(0, line.words.size)
                 val hi = ceil((g + 1) * size).toInt().coerceIn(lo, line.words.size)
                 val chunk = line.words.subList(lo, hi)
-                if (chunk.isNotEmpty()) {
-                    out.add(
-                        AestheticLine(
-                            text = chunk.joinToString(" ") { it.text },
-                            startMs = chunk.first().startMs,
-                            endMs = chunk.last().endMs,
-                            words = chunk,
-                        ),
-                    )
-                }
+                if (chunk.isNotEmpty()) out.add(AestheticLine(chunk.joinToString(" ") { it.text }, chunk.first().startMs, chunk.last().endMs, chunk))
             }
         }
     }
@@ -562,60 +564,38 @@ private fun splitConstellationChunks(lines: List<AestheticLine>, maxPerChunk: In
 }
 
 private fun activeLineIndex(lines: List<AestheticLine>, songMs: Long): Int {
-    if (lines.isEmpty()) return -1
-    var lo = 0
-    var hi = lines.lastIndex
-    var found = -1
+    var lo = 0; var hi = lines.lastIndex; var found = -1
     while (lo <= hi) {
         val mid = (lo + hi) ushr 1
-        if (lines[mid].startMs <= songMs) {
-            found = mid
-            lo = mid + 1
-        } else {
-            hi = mid - 1
-        }
+        if (lines[mid].startMs <= songMs) { found = mid; lo = mid + 1 } else hi = mid - 1
     }
     return found
 }
 
 private fun activeWordIndex(model: AestheticModel, songMs: Long): Int {
     val words = model.words
-    if (words.isEmpty()) return -1
-    var lo = 0
-    var hi = words.lastIndex
-    var found = -1
+    var lo = 0; var hi = words.lastIndex; var found = -1
     while (lo <= hi) {
         val mid = (lo + hi) ushr 1
-        if (words[mid].startMs <= songMs) {
-            found = mid
-            lo = mid + 1
-        } else {
-            hi = mid - 1
-        }
+        if (words[mid].startMs <= songMs) { found = mid; lo = mid + 1 } else hi = mid - 1
     }
     return found
 }
 
-private data class LineState(
-    val index: Int,
-    val preview: Boolean,
-    val previewFade: Float,
-)
-
+/** NEVER returns null when lines exist — shows line 0 softly during intros so no stage ever looks blank! */
 private fun resolveLineState(lines: List<AestheticLine>, songMs: Long): LineState? {
     if (lines.isEmpty()) return null
     val idx = activeLineIndex(lines, songMs)
     if (idx >= 0) return LineState(idx, preview = false, previewFade = 1f)
     val first = lines.first()
-    if (songMs < first.startMs - PREVIEW_MS) return null
-    return LineState(0, preview = true, previewFade = clamp01((songMs - (first.startMs - PREVIEW_MS)).toFloat() / 800f))
+    val dist = first.startMs - songMs
+    val fade = if (dist <= PREVIEW_MS) clamp01((PREVIEW_MS - dist).toFloat() / 800f).coerceAtLeast(0.45f) else 0.45f
+    return LineState(0, preview = true, previewFade = fade)
 }
 
 private fun wordInLine(line: AestheticLine, songMs: Long): Int {
     var found = -1
-    for (i in line.words.indices) {
-        if (line.words[i].startMs <= songMs) found = i else break
-    }
+    for (i in line.words.indices) if (line.words[i].startMs <= songMs) found = i else break
     return found
 }
 
@@ -625,11 +605,6 @@ private fun findActivity(context: Context): Activity? {
     return cur as? Activity
 }
 
-/**
- * Fullscreen Aesthetic Lyrics showcase modeled faithfully after
- * darshanseenivasakumar/theaestheticslyrics, hoisted above PlayerScreen's
- * portrait/landscape split so rotating to landscape never exits or resets state.
- */
 @Composable
 fun AestheticLyricsDialog(
     lyrics: Lyrics,
@@ -665,11 +640,7 @@ fun AestheticLyricsDialog(
     var hintMessage by remember { mutableStateOf<String?>(null) }
     var lastBackPressMs by remember { mutableLongStateOf(0L) }
 
-    val smoothSyncedMs = rememberSmoothPosition(
-        source = positionMs,
-        isPlaying = isPlaying,
-        lyrics = lyrics,
-    )
+    val smoothSyncedMs = rememberSmoothPosition(source = positionMs, isPlaying = isPlaying, lyrics = lyrics)
     val localElapsedState = remember(lyrics) { mutableLongStateOf(0L) }
     val wallMsState = remember { mutableLongStateOf(0L) }
     val currentIsPlaying by rememberUpdatedState(isPlaying)
@@ -681,81 +652,40 @@ fun AestheticLyricsDialog(
                 wallMsState.longValue = (frameNanos - startNanos) / 1_000_000L
                 val dt = ((frameNanos - lastNanos) / 1_000_000L).coerceIn(0L, 100L)
                 lastNanos = frameNanos
-                if (currentIsPlaying && !lyrics.synced) {
-                    localElapsedState.longValue += dt
-                }
+                if (currentIsPlaying && !lyrics.synced) localElapsedState.longValue += dt
             }
         }
     }
     val songMsState: State<Long> = if (lyrics.synced) smoothSyncedMs else localElapsedState
 
     val palette = remember(config.useAutoColor, config.colorPreset, auraColors, auraBaseColor) {
-        if (config.useAutoColor) {
-            autoSyncPalette(auraColors, auraBaseColor)
-        } else {
-            AestheticPalette(
-                lyric = config.colorPreset.lyric,
-                highlight = config.colorPreset.highlight,
-                secondary = config.colorPreset.secondary,
-                highlightText = config.colorPreset.highlightText,
-            )
-        }
+        if (config.useAutoColor) autoSyncPalette(auraColors, auraBaseColor)
+        else AestheticPalette(config.colorPreset.lyric, config.colorPreset.highlight, config.colorPreset.secondary, config.colorPreset.highlightText)
     }
 
-    // Apply orientation cleanly — safe because this Dialog is hoisted above if (sideways).
     DisposableEffect(activity) {
         val original = activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         onDispose { activity?.requestedOrientation = original }
     }
     LaunchedEffect(activity, config.isLandscape) {
-        activity?.requestedOrientation = if (config.isLandscape) {
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        } else {
-            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        }
+        activity?.requestedOrientation = if (config.isLandscape) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
     }
 
-    LaunchedEffect(Unit) {
-        hintMessage = "Hold 1s or press back twice to exit"
-    }
-    LaunchedEffect(hintMessage) {
-        if (hintMessage != null) {
-            delay(2_600L)
-            hintMessage = null
-        }
-    }
-    LaunchedEffect(controlsVisible, controlsTick, settingsOpen) {
-        if (controlsVisible && !settingsOpen) {
-            delay(5_000L)
-            controlsVisible = false
-        }
-    }
+    LaunchedEffect(Unit) { hintMessage = "Hold 1s or press back twice to exit" }
+    LaunchedEffect(hintMessage) { if (hintMessage != null) { delay(2_600L); hintMessage = null } }
+    LaunchedEffect(controlsVisible, controlsTick, settingsOpen) { if (controlsVisible && !settingsOpen) { delay(5_000L); controlsVisible = false } }
 
     val handleBack: () -> Unit = {
-        if (settingsOpen) {
-            settingsOpen = false
-            haptics.play(FluidHapticEvent.Tap)
-        } else {
+        if (settingsOpen) { settingsOpen = false; haptics.play(FluidHapticEvent.Tap) } else {
             val now = System.currentTimeMillis()
-            if (now - lastBackPressMs <= DOUBLE_BACK_MS) {
-                haptics.play(FluidHapticEvent.Confirm)
-                onDismiss()
-            } else {
-                lastBackPressMs = now
-                hintMessage = "Press back again to exit"
-                haptics.play(FluidHapticEvent.Tick)
-            }
+            if (now - lastBackPressMs <= DOUBLE_BACK_MS) { haptics.play(FluidHapticEvent.Confirm); onDismiss() }
+            else { lastBackPressMs = now; hintMessage = "Press back again to exit"; haptics.play(FluidHapticEvent.Tick) }
         }
     }
 
     Dialog(
         onDismissRequest = handleBack,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
-            dismissOnBackPress = false,
-            dismissOnClickOutside = false,
-        ),
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnBackPress = false, dismissOnClickOutside = false),
     ) {
         BackHandler(enabled = true, onBack = handleBack)
 
@@ -770,65 +700,38 @@ fun AestheticLyricsDialog(
                 dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 activityWindow?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
-
-            // Show over the lock screen like an Always-On Display (AOD).
             if (config.showWhenLocked) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-                    activity?.setShowWhenLocked(true)
-                } else {
-                    @Suppress("DEPRECATION")
-                    activityWindow?.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
-                }
-                @Suppress("DEPRECATION")
-                dialogWindow?.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) activity?.setShowWhenLocked(true)
+                else @Suppress("DEPRECATION") activityWindow?.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
+                @Suppress("DEPRECATION") dialogWindow?.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
             } else {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-                    activity?.setShowWhenLocked(false)
-                } else {
-                    @Suppress("DEPRECATION")
-                    activityWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
-                }
-                @Suppress("DEPRECATION")
-                dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) activity?.setShowWhenLocked(false)
+                else @Suppress("DEPRECATION") activityWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
+                @Suppress("DEPRECATION") dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
             }
-
-            val prevActivityBrightness = activityWindow?.attributes?.screenBrightness
-                ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-            val prevDialogBrightness = dialogWindow?.attributes?.screenBrightness
-                ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            val prevAB = activityWindow?.attributes?.screenBrightness ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            val prevDB = dialogWindow?.attributes?.screenBrightness ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
             if (config.aodDim) {
                 activityWindow?.attributes = activityWindow?.attributes?.apply { screenBrightness = 0.22f }
                 dialogWindow?.attributes = dialogWindow?.attributes?.apply { screenBrightness = 0.22f }
             }
-
             val dc = dialogWindow?.let { WindowCompat.getInsetsController(it, view) }
             dc?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             dc?.hide(WindowInsetsCompat.Type.systemBars())
-
             val ac = activityWindow?.let { WindowCompat.getInsetsController(it, it.decorView) }
             ac?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             ac?.hide(WindowInsetsCompat.Type.systemBars())
-
             onDispose {
                 dc?.show(WindowInsetsCompat.Type.systemBars())
                 ac?.show(WindowInsetsCompat.Type.systemBars())
                 dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 activityWindow?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-                    activity?.setShowWhenLocked(false)
-                } else {
-                    @Suppress("DEPRECATION")
-                    activityWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
-                }
-                @Suppress("DEPRECATION")
-                dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) activity?.setShowWhenLocked(false)
+                else @Suppress("DEPRECATION") activityWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
+                @Suppress("DEPRECATION") dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
                 if (config.aodDim) {
-                    activityWindow?.attributes = activityWindow?.attributes?.apply {
-                        screenBrightness = prevActivityBrightness
-                    }
-                    dialogWindow?.attributes = dialogWindow?.attributes?.apply {
-                        screenBrightness = prevDialogBrightness
-                    }
+                    activityWindow?.attributes = activityWindow?.attributes?.apply { screenBrightness = prevAB }
+                    dialogWindow?.attributes = dialogWindow?.attributes?.apply { screenBrightness = prevDB }
                 }
             }
         }
@@ -856,22 +759,14 @@ fun AestheticLyricsDialog(
                         holdJob?.cancel()
                         val startTimeMs = System.currentTimeMillis()
                         holdJob = scope.launch {
-                            // Brief delay before showing ring so quick taps stay crisp.
                             delay(140L)
                             isHolding = true
                             haptics.play(FluidHapticEvent.PressDown)
                             holdProgress.snapTo(0.14f)
-                            holdProgress.animateTo(
-                                targetValue = 1f,
-                                animationSpec = tween(
-                                    durationMillis = (HOLD_EXIT_MS - 140L).toInt(),
-                                    easing = LinearEasing,
-                                ),
-                            )
+                            holdProgress.animateTo(1f, tween((HOLD_EXIT_MS - 140L).toInt(), easing = LinearEasing))
                             haptics.play(FluidHapticEvent.Confirm)
                             currentOnDismiss()
                         }
-
                         var movedTooFar = false
                         while (true) {
                             val event = awaitPointerEvent()
@@ -879,12 +774,8 @@ fun AestheticLyricsDialog(
                             if (!change.pressed) break
                             val dx = change.position.x - startPos.x
                             val dy = change.position.y - startPos.y
-                            if (sqrt(dx * dx + dy * dy) > holdSlopPx) {
-                                movedTooFar = true
-                                break
-                            }
+                            if (sqrt(dx * dx + dy * dy) > holdSlopPx) { movedTooFar = true; break }
                         }
-
                         val heldMs = System.currentTimeMillis() - startTimeMs
                         if (heldMs < HOLD_EXIT_MS) {
                             holdJob?.cancel()
@@ -898,268 +789,182 @@ fun AestheticLyricsDialog(
                     }
                 },
         ) {
-            val widthPx = with(density) { maxWidth.toPx() }
-            val heightPx = with(density) { maxHeight.toPx() }
+            val fullW = with(density) { maxWidth.toPx() }
+            val fullH = with(density) { maxHeight.toPx() }
+            val isWide = fullW > fullH
+            // True StandBy split layout in landscape when clock is enabled (except Poster which has its own split!)
+            val useStandBySidebar = isWide && config.showClock && config.clockStyle != AestheticClockStyle.CORNER && config.style != AestheticLyricsStyle.SPLIT_CARD
+            val sidebarFrac = 0.27f
+            val stageStartDp = if (useStandBySidebar) maxWidth * sidebarFrac else 0.dp
+            val stageW = if (useStandBySidebar) fullW * (1f - sidebarFrac) else fullW
+            val stageH = fullH
+            val topClockActive = !isWide && config.showClock && config.clockStyle != AestheticClockStyle.CORNER
 
-            // Background layer (Pure Black / Ambient Aura / Starfield)
+            // Background layer
             when (config.bgMode) {
                 AestheticBgMode.BLACK -> Unit
-                AestheticBgMode.AURA -> {
-                    Canvas(Modifier.fillMaxSize()) {
-                        val t = wallMsState.value.toFloat() / 1000f
-                        val cx = size.width * (0.5f + 0.14f * sin(t * 0.18f))
-                        val cy = size.height * (0.56f + 0.08f * sin(t * 0.13f + 1.2f))
-                        drawRect(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    palette.highlight.copy(alpha = 0.22f),
-                                    palette.lyric.copy(alpha = 0.08f),
-                                    Color.Black,
-                                ),
-                                center = Offset(cx, cy),
-                                radius = max(size.width, size.height) * 0.78f,
-                            ),
-                        )
-                    }
+                AestheticBgMode.AURA -> Canvas(Modifier.fillMaxSize()) {
+                    val t = wallMsState.value.toFloat() / 1000f
+                    val cx = size.width * (0.55f + 0.14f * sin(t * 0.18f))
+                    val cy = size.height * (0.52f + 0.08f * sin(t * 0.13f + 1.2f))
+                    drawRect(
+                        Brush.radialGradient(
+                            colors = listOf(palette.highlight.copy(alpha = 0.22f), palette.lyric.copy(alpha = 0.08f), Color.Black),
+                            center = Offset(cx, cy),
+                            radius = max(size.width, size.height) * 0.78f,
+                        ),
+                    )
                 }
                 AestheticBgMode.STARS -> {
-                    val ambientStars = remember {
-                        List(90) { s ->
-                            Triple(
-                                (hashSigned(seedOf(s, 1, 21)) + 1f) / 2f,
-                                (hashSigned(seedOf(s, 2, 22)) + 1f) / 2f,
-                                0.15f + 0.45f * ((hashSigned(seedOf(s, 3, 23)) + 1f) / 2f),
-                            )
-                        }
-                    }
+                    val stars = remember { List(90) { s -> Triple((hashSigned(seedOf(s, 1, 21)) + 1f) / 2f, (hashSigned(seedOf(s, 2, 22)) + 1f) / 2f, 0.15f + 0.45f * ((hashSigned(seedOf(s, 3, 23)) + 1f) / 2f)) } }
                     Canvas(Modifier.fillMaxSize()) {
                         val t = wallMsState.value.toFloat() / 1000f
-                        ambientStars.forEachIndexed { idx, (ux, uy, baseA) ->
-                            val twinkle = 0.55f + 0.45f * sin(t * 0.9f + idx * 0.7f)
-                            drawCircle(
-                                color = palette.secondary.copy(alpha = baseA * twinkle),
-                                radius = 1.4f + (idx % 3) * 0.7f,
-                                center = Offset(ux * size.width, uy * size.height),
-                            )
+                        stars.forEachIndexed { idx, (ux, uy, baseA) ->
+                            val tw = 0.55f + 0.45f * sin(t * 0.9f + idx * 0.7f)
+                            drawCircle(palette.secondary.copy(alpha = baseA * tw), 1.4f + (idx % 3) * 0.7f, Offset(ux * size.width, uy * size.height))
                         }
                     }
                 }
             }
 
-            // Active lyric showcase renderer
-            if (model.lines.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.no_lyrics),
-                    color = palette.secondary.copy(alpha = 0.6f),
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.align(Alignment.Center),
-                )
-            } else {
-                when (config.style) {
-                    AestheticLyricsStyle.SHIP -> ShipStage(
-                        model = model,
-                        songMsState = songMsState,
-                        wallMsState = wallMsState,
-                        palette = palette,
-                        showClock = config.showClock && config.clockStyle != AestheticClockStyle.CORNER,
-                        glow = config.glowIntensity,
-                        textScale = config.textScale,
-                        widthPx = widthPx,
-                        heightPx = heightPx,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    AestheticLyricsStyle.FISHEYE -> FisheyeStage(
-                        model = model,
-                        songMsState = songMsState,
-                        palette = palette,
-                        showClock = config.showClock && config.clockStyle != AestheticClockStyle.CORNER,
-                        glow = config.glowIntensity,
-                        textScale = config.textScale,
-                        widthPx = widthPx,
-                        heightPx = heightPx,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    AestheticLyricsStyle.LINES -> LinesStage(
-                        model = model,
-                        songMsState = songMsState,
-                        palette = palette,
-                        showClock = config.showClock && config.clockStyle != AestheticClockStyle.CORNER,
-                        glow = config.glowIntensity,
-                        textScale = config.textScale,
-                        widthPx = widthPx,
-                        heightPx = heightPx,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    AestheticLyricsStyle.CODE -> CodeStage(
-                        model = model,
-                        songMsState = songMsState,
-                        wallMsState = wallMsState,
-                        palette = palette,
-                        showClock = config.showClock && config.clockStyle != AestheticClockStyle.CORNER,
-                        glow = config.glowIntensity,
-                        textScale = config.textScale,
-                        widthPx = widthPx,
-                        heightPx = heightPx,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    AestheticLyricsStyle.MESSAGES -> MessagesStage(
-                        model = model,
-                        songMsState = songMsState,
-                        wallMsState = wallMsState,
-                        palette = palette,
-                        showClock = config.showClock && config.clockStyle != AestheticClockStyle.CORNER,
-                        glow = config.glowIntensity,
-                        textScale = config.textScale,
-                        widthPx = widthPx,
-                        heightPx = heightPx,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    AestheticLyricsStyle.CONSTELLATION -> ConstellationStage(
-                        model = model,
-                        songMsState = songMsState,
-                        wallMsState = wallMsState,
-                        palette = palette,
-                        showClock = config.showClock && config.clockStyle != AestheticClockStyle.CORNER,
-                        glow = config.glowIntensity,
-                        textScale = config.textScale,
-                        widthPx = widthPx,
-                        heightPx = heightPx,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    AestheticLyricsStyle.SLOT -> SlotStage(
-                        model = model,
-                        songMsState = songMsState,
-                        palette = palette,
-                        showClock = config.showClock && config.clockStyle != AestheticClockStyle.CORNER,
-                        glow = config.glowIntensity,
-                        textScale = config.textScale,
-                        widthPx = widthPx,
-                        heightPx = heightPx,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-            }
-
-            // Customizable Lock-Screen Clock
-            if (config.showClock) {
-                val clockAlign = if (config.clockStyle == AestheticClockStyle.CORNER) {
-                    Alignment.TopStart
+            // Main lyrics stage (uses right 73% in StandBy landscape so clock NEVER overlaps lyrics!)
+            Box(Modifier.fillMaxSize().padding(start = stageStartDp)) {
+                if (model.lines.isEmpty()) {
+                    Text(stringResource(R.string.no_lyrics), color = palette.secondary.copy(alpha = 0.6f), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.Center))
                 } else {
-                    Alignment.TopCenter
+                    when (config.style) {
+                        AestheticLyricsStyle.SHIP -> ShipStage(model, songMsState, wallMsState, palette, topClockActive, isWide, config.glowIntensity, config.textScale, stageW, stageH, Modifier.fillMaxSize())
+                        AestheticLyricsStyle.FISHEYE -> FisheyeStage(model, songMsState, palette, topClockActive, isWide, config.glowIntensity, config.textScale, stageW, stageH, Modifier.fillMaxSize())
+                        AestheticLyricsStyle.LINES -> LinesStage(model, songMsState, palette, topClockActive, isWide, config.glowIntensity, config.textScale, stageW, stageH, Modifier.fillMaxSize())
+                        AestheticLyricsStyle.NOTIFICATIONS -> NotificationsStage(model, songMsState, palette, topClockActive, isWide, config.notifSwipe, config.glowIntensity, config.textScale, config.animationsEnabled, config.motionFeel, title, artist, artworkUrl, stageW, stageH, Modifier.fillMaxSize())
+                        AestheticLyricsStyle.SPLIT_CARD -> SplitCardStage(model, songMsState, durationMs, palette, isWide, config.glowIntensity, config.textScale, title, artist, artworkUrl, stageW, stageH, Modifier.fillMaxSize())
+                        AestheticLyricsStyle.NEON -> NeonStage(model, songMsState, wallMsState, palette, topClockActive, isWide, config.glowIntensity, config.textScale, stageW, stageH, Modifier.fillMaxSize())
+                        AestheticLyricsStyle.TYPEWRITER -> TypewriterStage(model, songMsState, wallMsState, palette, topClockActive, isWide, config.glowIntensity, config.textScale, stageW, stageH, Modifier.fillMaxSize())
+                        AestheticLyricsStyle.CODE -> CodeStage(model, songMsState, wallMsState, palette, topClockActive, isWide, config.glowIntensity, config.textScale, stageW, stageH, Modifier.fillMaxSize())
+                        AestheticLyricsStyle.MESSAGES -> MessagesStage(model, songMsState, wallMsState, palette, topClockActive, isWide, config.glowIntensity, config.textScale, config.animationsEnabled, config.lyricAnim, config.motionFeel, stageW, stageH, Modifier.fillMaxSize())
+                        AestheticLyricsStyle.CONSTELLATION -> ConstellationStage(model, songMsState, wallMsState, palette, topClockActive, isWide, config.glowIntensity, config.textScale, stageW, stageH, Modifier.fillMaxSize())
+                        AestheticLyricsStyle.SLOT -> SlotStage(model, songMsState, palette, topClockActive, isWide, config.glowIntensity, config.textScale, stageW, stageH, Modifier.fillMaxSize())
+                    }
                 }
-                LockScreenClockOverlay(
-                    title = title,
-                    artist = artist,
-                    isLandscape = config.isLandscape,
-                    style = config.clockStyle,
-                    scale = config.clockSize,
-                    opacity = config.clockOpacity,
-                    showDate = config.showDate,
-                    showTrackInfo = config.showTrackInfo,
-                    accent = palette.highlight,
-                    modifier = Modifier
-                        .align(clockAlign)
-                        .padding(
-                            top = if (config.isLandscape) 16.dp else 40.dp,
-                            start = if (config.clockStyle == AestheticClockStyle.CORNER) 22.dp else 0.dp,
-                        )
-                        .graphicsLayer {
-                            if (config.showWhenLocked) {
-                                val t = wallMsState.value.toFloat() / 1000f
-                                val amp = 4f * density.density
-                                translationX = amp * sin(t * 0.105f)
-                                translationY = amp * 0.7f * sin(t * 0.073f + 1.1f)
-                            }
-                        },
-                )
             }
 
-            // Floating Top-Right Quick Icons: Rotate + Settings
+            // Clock: StandBy left column in landscape, or top-center / top-left in portrait!
+            if (config.showClock && config.style != AestheticLyricsStyle.SPLIT_CARD) {
+                val effectiveClockAnim = if (config.animationsEnabled && config.clockAnimEnabled) config.clockAnim else AestheticClockAnim.NONE
+                val burnInModifier = Modifier.graphicsLayer {
+                    if (config.showWhenLocked && config.animationsEnabled) {
+                        val t = wallMsState.value.toFloat() / 1000f
+                        val amp = 4f * density.density
+                        translationX = amp * sin(t * 0.105f)
+                        translationY = amp * 0.7f * sin(t * 0.073f + 1.1f)
+                    }
+                }
+                if (useStandBySidebar) {
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .width(stageStartDp)
+                            .fillMaxHeight()
+                            .padding(horizontal = 20.dp, vertical = 20.dp)
+                            .then(burnInModifier),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        if (config.standbyArt && !artworkUrl.isNullOrBlank()) {
+                            Artwork(url = artworkUrl, title = title.orEmpty(), corner = 18.dp, modifier = Modifier.size(min(maxHeight * 0.34f, 128.dp)))
+                            Spacer(Modifier.height(14.dp))
+                        }
+                        LockScreenClockOverlay(
+                            title = title,
+                            artist = artist,
+                            isWide = true,
+                            style = config.clockStyle,
+                            clockAnim = effectiveClockAnim,
+                            clockColor = config.clockColor,
+                            hourFormat = config.hourFormat,
+                            showSeconds = config.showSeconds,
+                            motionFeel = config.motionFeel,
+                            wallMsState = wallMsState,
+                            scale = config.clockSize,
+                            opacity = config.clockOpacity,
+                            showDate = config.showDate,
+                            showTrackInfo = config.showTrackInfo,
+                            accent = palette.highlight,
+                            lyricColor = palette.lyric,
+                            glow = config.glowIntensity,
+                        )
+                    }
+                    // Subtle vertical hairline divider separating StandBy sidebar from widescreen lyrics
+                    Box(
+                        Modifier
+                            .align(Alignment.CenterStart)
+                            .padding(start = stageStartDp)
+                            .width(1.dp)
+                            .fillMaxHeight(0.62f)
+                            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.12f), Color.Transparent))),
+                    )
+                } else {
+                    val align = if (config.clockStyle == AestheticClockStyle.CORNER) Alignment.TopStart else Alignment.TopCenter
+                    LockScreenClockOverlay(
+                        title = title,
+                        artist = artist,
+                        isWide = isWide,
+                        style = config.clockStyle,
+                        clockAnim = effectiveClockAnim,
+                        clockColor = config.clockColor,
+                        hourFormat = config.hourFormat,
+                        showSeconds = config.showSeconds,
+                        motionFeel = config.motionFeel,
+                        wallMsState = wallMsState,
+                        scale = config.clockSize,
+                        opacity = config.clockOpacity,
+                        showDate = config.showDate,
+                        showTrackInfo = config.showTrackInfo,
+                        accent = palette.highlight,
+                        lyricColor = palette.lyric,
+                        glow = config.glowIntensity,
+                        modifier = Modifier
+                            .align(align)
+                            .padding(top = if (isWide) 16.dp else 40.dp, start = if (config.clockStyle == AestheticClockStyle.CORNER) 22.dp else 0.dp)
+                            .then(burnInModifier),
+                    )
+                }
+            }
+
+            // Floating Top-Right Quick Actions
             AnimatedVisibility(
                 visible = controlsVisible && !settingsOpen,
                 enter = fadeIn(tween(200)),
                 exit = fadeOut(tween(240)),
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = if (config.isLandscape) 16.dp else 36.dp, end = 16.dp),
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = if (isWide) 14.dp else 36.dp, end = 16.dp),
             ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    QuickIconCircle(
-                        icon = PhosphorIcons.Regular.DeviceRotate,
-                        description = if (config.isLandscape) "Portrait" else "Landscape",
-                        active = config.isLandscape,
-                        activeColor = palette.highlight,
-                        onClick = {
-                            updateConfig { it.copy(isLandscape = !it.isLandscape) }
-                            controlsTick++
-                            haptics.play(FluidHapticEvent.Confirm)
-                        },
-                    )
-                    QuickIconCircle(
-                        icon = PhosphorIcons.Regular.Gear,
-                        description = "Customize",
-                        active = false,
-                        activeColor = palette.highlight,
-                        onClick = {
-                            settingsOpen = true
-                            haptics.play(FluidHapticEvent.Open)
-                        },
-                    )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    QuickIconCircle(PhosphorIcons.Regular.DeviceRotate, if (config.isLandscape) "Portrait" else "Landscape", config.isLandscape, palette.highlight) {
+                        updateConfig { it.copy(isLandscape = !it.isLandscape) }; controlsTick++; haptics.play(FluidHapticEvent.Confirm)
+                    }
+                    QuickIconCircle(PhosphorIcons.Regular.Gear, "Customize", false, palette.highlight) {
+                        settingsOpen = true; haptics.play(FluidHapticEvent.Open)
+                    }
                 }
             }
 
-            // Floating Bottom Style Bar + Media Controls
+            // Floating Bottom Style Strip + Media Controls
             AnimatedVisibility(
                 visible = controlsVisible && !settingsOpen,
                 enter = fadeIn(tween(220)) + slideInVertically(tween(240)) { it / 3 },
                 exit = fadeOut(tween(240)) + slideOutVertically(tween(220)) { it / 3 },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(horizontal = 16.dp, vertical = if (config.isLandscape) 12.dp else 22.dp),
+                    .padding(start = if (useStandBySidebar) stageStartDp + 12.dp else 16.dp, end = 16.dp, bottom = if (isWide) 10.dp else 22.dp),
             ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (config.showMediaControls) {
-                        AestheticMediaBar(
-                            songMsState = songMsState,
-                            durationMs = durationMs,
-                            isPlaying = isPlaying,
-                            title = title,
-                            artist = artist,
-                            accent = palette.highlight,
-                            onTogglePlay = {
-                                controlsTick++
-                                haptics.play(FluidHapticEvent.Tap)
-                                onTogglePlay()
-                            },
-                            onPrevious = {
-                                controlsTick++
-                                haptics.play(FluidHapticEvent.Tap)
-                                onPrevious()
-                            },
-                            onNext = {
-                                controlsTick++
-                                haptics.play(FluidHapticEvent.Tap)
-                                onNext()
-                            },
-                            onSeek = { target ->
-                                controlsTick++
-                                onSeek(target)
-                            },
-                            compact = config.isLandscape,
-                        )
+                        AestheticMediaBar(songMsState, durationMs, isPlaying, title, artist, palette.highlight, { controlsTick++; haptics.play(FluidHapticEvent.Tap); onTogglePlay() }, { controlsTick++; haptics.play(FluidHapticEvent.Tap); onPrevious() }, { controlsTick++; haptics.play(FluidHapticEvent.Tap); onNext() }, { controlsTick++; onSeek(it) }, isWide)
                     }
-
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(Color.Black.copy(alpha = 0.55f))
+                            .background(Color.Black.copy(alpha = 0.58f))
                             .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
                             .horizontalScroll(rememberScrollState())
                             .padding(horizontal = 5.dp, vertical = 4.dp),
@@ -1172,232 +977,113 @@ fun AestheticLyricsDialog(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(50))
                                     .background(if (selected) palette.highlight else Color.Transparent)
-                                    .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null,
-                                    ) {
-                                        updateConfig { it.copy(style = candidate) }
-                                        controlsTick++
-                                        haptics.play(FluidHapticEvent.Tap)
+                                    .clickable(remember { MutableInteractionSource() }, null) {
+                                        updateConfig { it.copy(style = candidate) }; controlsTick++; haptics.play(FluidHapticEvent.Tap)
                                     }
                                     .padding(horizontal = 12.dp, vertical = 6.dp),
                             ) {
-                                Text(
-                                    text = candidate.label,
-                                    color = if (selected) palette.highlightText else Color.White.copy(alpha = 0.78f),
-                                    fontSize = 12.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
+                                Text(candidate.label, color = if (selected) palette.highlightText else Color.White.copy(alpha = 0.78f), fontSize = 12.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1, softWrap = false)
                             }
                         }
                     }
                 }
             }
 
-            // Hint toast (initial entry / first back press)
+            // Hint toast
             AnimatedVisibility(
                 visible = hintMessage != null && !settingsOpen && !isHolding,
                 enter = fadeIn(tween(180)),
                 exit = fadeOut(tween(340)),
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = if (controlsVisible) (if (config.isLandscape) 128.dp else 156.dp) else 28.dp),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = if (controlsVisible) (if (isWide) 118.dp else 156.dp) else 24.dp),
             ) {
                 Text(
-                    text = hintMessage.orEmpty(),
-                    color = Color.White.copy(alpha = 0.88f),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(Color.Black.copy(alpha = 0.72f))
-                        .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
-                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                    hintMessage.orEmpty(), color = Color.White.copy(alpha = 0.88f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.74f)).border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 7.dp),
                 )
             }
 
-            // Dedicated Customization Settings Sheet
+            // Settings Studio Sheet
             AnimatedVisibility(
                 visible = settingsOpen,
                 enter = fadeIn(tween(200)) + slideInVertically(tween(240)) { it / 5 },
                 exit = fadeOut(tween(180)) + slideOutVertically(tween(200)) { it / 5 },
                 modifier = Modifier.fillMaxSize(),
             ) {
-                AestheticSettingsSheet(
-                    config = config,
-                    palette = palette,
-                    onUpdate = { updateConfig(it) },
-                    onReset = {
-                        val reset = AestheticConfig(isLandscape = config.isLandscape)
-                        config = reset
-                        saveAestheticConfig(context, reset)
-                        haptics.play(FluidHapticEvent.Confirm)
-                    },
-                    onClose = {
-                        settingsOpen = false
-                        haptics.play(FluidHapticEvent.Close)
-                    },
-                    onExitMode = {
-                        settingsOpen = false
-                        haptics.play(FluidHapticEvent.Confirm)
-                        onDismiss()
-                    },
-                )
+                AestheticSettingsSheet(config, palette, lyrics.source, { updateConfig(it) }, {
+                    val reset = AestheticConfig(isLandscape = config.isLandscape); config = reset; saveAestheticConfig(context, reset); haptics.play(FluidHapticEvent.Confirm)
+                }, { settingsOpen = false; haptics.play(FluidHapticEvent.Close) }, {
+                    settingsOpen = false; haptics.play(FluidHapticEvent.Confirm); onDismiss()
+                })
             }
 
-            // 1-second hold-to-exit ring centered on finger
+            // 1s hold-to-exit ring
             if (isHolding || holdProgress.value > 0.02f) {
                 val p = holdProgress.value
                 val ringDp = 76.dp
                 val ringPx = with(density) { ringDp.toPx() }
-                val clampedX = (holdOrigin.x - ringPx / 2f).coerceIn(0f, max(0f, widthPx - ringPx))
-                val clampedY = (holdOrigin.y - ringPx / 2f).coerceIn(0f, max(0f, heightPx - ringPx))
-
-                Box(
-                    modifier = Modifier
-                        .offset { IntOffset(clampedX.roundToInt(), clampedY.roundToInt()) }
-                        .size(ringDp)
-                        .alpha(clamp01(p * 4f)),
-                    contentAlignment = Alignment.Center,
-                ) {
+                val cx = (holdOrigin.x - ringPx / 2f).coerceIn(0f, max(0f, fullW - ringPx))
+                val cy = (holdOrigin.y - ringPx / 2f).coerceIn(0f, max(0f, fullH - ringPx))
+                Box(Modifier.offset { IntOffset(cx.roundToInt(), cy.roundToInt()) }.size(ringDp).alpha(clamp01(p * 4f)), contentAlignment = Alignment.Center) {
                     Canvas(Modifier.fillMaxSize()) {
-                        drawCircle(color = Color.Black.copy(alpha = 0.72f))
-                        drawCircle(
-                            color = Color.White.copy(alpha = 0.22f),
-                            style = Stroke(width = 4.dp.toPx()),
-                        )
-                        drawArc(
-                            color = palette.highlight,
-                            startAngle = -90f,
-                            sweepAngle = 360f * p,
-                            useCenter = false,
-                            style = Stroke(width = 4.5.dp.toPx(), cap = StrokeCap.Round),
-                        )
+                        drawCircle(Color.Black.copy(alpha = 0.72f))
+                        drawCircle(Color.White.copy(alpha = 0.22f), style = Stroke(4.dp.toPx()))
+                        drawArc(palette.highlight, -90f, 360f * p, false, style = Stroke(4.5.dp.toPx(), cap = StrokeCap.Round))
                     }
-                    Icon(
-                        PhosphorIcons.Regular.X,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(22.dp),
-                    )
+                    Icon(PhosphorIcons.Regular.X, null, tint = Color.White, modifier = Modifier.size(22.dp))
                 }
             }
         }
     }
 }
 
+/* =========================================================================
+ * SHARED UI COMPONENTS (Quick Buttons, Media Bar, Clock, Settings Studio)
+ * ========================================================================= */
 @Composable
-private fun QuickIconCircle(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    description: String,
-    active: Boolean,
-    activeColor: Color,
-    onClick: () -> Unit,
-) {
+private fun QuickIconCircle(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, active: Boolean, activeColor: Color, onClick: () -> Unit) {
     Box(
-        modifier = Modifier
-            .size(42.dp)
-            .clip(CircleShape)
-            .background(if (active) activeColor.copy(alpha = 0.85f) else Color.Black.copy(alpha = 0.52f))
-            .border(
-                width = 1.dp,
-                color = if (active) Color.White.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.18f),
-                shape = CircleShape,
-            )
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick,
-            ),
+        Modifier.size(40.dp).clip(CircleShape).background(if (active) activeColor.copy(alpha = 0.85f) else Color.Black.copy(alpha = 0.54f))
+            .border(1.dp, if (active) Color.White.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.18f), CircleShape)
+            .clickable(remember { MutableInteractionSource() }, null, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(19.dp))
-    }
+    ) { Icon(icon, description, tint = Color.White, modifier = Modifier.size(18.dp)) }
 }
 
 @Composable
 private fun AestheticMediaBar(
-    songMsState: State<Long>,
-    durationMs: Long,
-    isPlaying: Boolean,
-    title: String?,
-    artist: String?,
-    accent: Color,
-    onTogglePlay: () -> Unit,
-    onPrevious: () -> Unit,
-    onNext: () -> Unit,
-    onSeek: (Long) -> Unit,
-    compact: Boolean,
+    songMsState: State<Long>, durationMs: Long, isPlaying: Boolean, title: String?, artist: String?, accent: Color,
+    onTogglePlay: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit, onSeek: (Long) -> Unit, compact: Boolean,
 ) {
     var dragging by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(0f) }
-    val shownMs by remember(durationMs) {
-        derivedStateOf {
-            if (dragging && durationMs > 0L) (dragFraction * durationMs).toLong() else songMsState.value
-        }
-    }
+    val shownMs by remember(durationMs, songMsState) { derivedStateOf { if (dragging && durationMs > 0L) (dragFraction * durationMs).toLong() else songMsState.value } }
     val progress = if (durationMs > 0L) (shownMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
 
     Column(
-        modifier = Modifier
-            .widthIn(max = if (compact) 460.dp else 400.dp)
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .background(Color.Black.copy(alpha = 0.62f))
-            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(22.dp))
-            .padding(horizontal = 16.dp, vertical = if (compact) 8.dp else 12.dp),
-        verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp),
+        Modifier.widthIn(max = if (compact) 480.dp else 400.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp))
+            .background(Color.Black.copy(alpha = 0.62f)).border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(20.dp))
+            .padding(horizontal = 14.dp, vertical = if (compact) 6.dp else 10.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 6.dp),
     ) {
-        // Slim interactive scrubber
-        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(18.dp)
-                    .pointerInput(durationMs) {
-                        detectTapGestures { offset ->
-                            if (durationMs > 0L) {
-                                onSeek(((offset.x / size.width.toFloat()).coerceIn(0f, 1f) * durationMs).toLong())
-                            }
-                        }
-                    }
+                Modifier.fillMaxWidth().height(16.dp)
+                    .pointerInput(durationMs) { detectTapGestures { if (durationMs > 0L) onSeek(((it.x / size.width.toFloat()).coerceIn(0f, 1f) * durationMs).toLong()) } }
                     .pointerInput(durationMs) {
                         detectHorizontalDragGestures(
-                            onDragStart = { offset ->
-                                dragging = true
-                                dragFraction = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
-                            },
-                            onHorizontalDrag = { change, _ ->
-                                change.consume()
-                                dragFraction = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
-                            },
-                            onDragEnd = {
-                                if (durationMs > 0L) onSeek((dragFraction * durationMs).toLong())
-                                dragging = false
-                            },
+                            onDragStart = { dragging = true; dragFraction = (it.x / size.width.toFloat()).coerceIn(0f, 1f) },
+                            onHorizontalDrag = { ch, _ -> ch.consume(); dragFraction = (ch.position.x / size.width.toFloat()).coerceIn(0f, 1f) },
+                            onDragEnd = { if (durationMs > 0L) onSeek((dragFraction * durationMs).toLong()); dragging = false },
                             onDragCancel = { dragging = false },
                         )
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                Canvas(Modifier.fillMaxWidth().height(4.dp)) {
-                    drawRoundRect(
-                        color = Color.White.copy(alpha = 0.22f),
-                        cornerRadius = CornerRadius(4f, 4f),
-                    )
+                Canvas(Modifier.fillMaxWidth().height(3.5.dp)) {
+                    drawRoundRect(Color.White.copy(alpha = 0.22f), cornerRadius = CornerRadius(4f, 4f))
                     val w = size.width * progress
-                    drawRoundRect(
-                        color = accent,
-                        size = Size(w, size.height),
-                        cornerRadius = CornerRadius(4f, 4f),
-                    )
-                    drawCircle(
-                        color = Color.White,
-                        radius = if (dragging) 7.dp.toPx() else 5.dp.toPx(),
-                        center = Offset(w, size.height / 2f),
-                    )
+                    drawRoundRect(accent, size = Size(w, size.height), cornerRadius = CornerRadius(4f, 4f))
+                    drawCircle(Color.White, if (dragging) 6.dp.toPx() else 4.5.dp.toPx(), Offset(w, size.height / 2f))
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -1405,72 +1091,44 @@ private fun AestheticMediaBar(
                 Text(formatClockMs(durationMs), color = Color.White.copy(alpha = 0.65f), fontSize = 10.sp)
             }
         }
-
-        // Transport buttons + track name
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                Text(
-                    text = title.orEmpty().ifBlank { "Now Playing" },
-                    color = Color.White,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (!artist.isNullOrBlank()) {
-                    Text(
-                        text = artist,
-                        color = Color.White.copy(alpha = 0.62f),
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Column(Modifier.weight(1f).padding(end = 10.dp)) {
+                Text(title.orEmpty().ifBlank { "Now Playing" }, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (!artist.isNullOrBlank()) Text(artist, color = Color.White.copy(alpha = 0.62f), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onPrevious),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(PhosphorIcons.Fill.SkipBack, "Previous", tint = Color.White, modifier = Modifier.size(18.dp))
-                }
-                Box(
-                    Modifier
-                        .size(42.dp)
-                        .clip(CircleShape)
-                        .background(accent)
-                        .clickable(onClick = onTogglePlay),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        if (isPlaying) PhosphorIcons.Fill.Pause else PhosphorIcons.Fill.Play,
-                        if (isPlaying) "Pause" else "Play",
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                Box(
-                    Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onNext),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(PhosphorIcons.Fill.SkipForward, "Next", tint = Color.White, modifier = Modifier.size(18.dp))
-                }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(34.dp).clip(CircleShape).clickable(onClick = onPrevious), contentAlignment = Alignment.Center) { Icon(PhosphorIcons.Fill.SkipBack, "Previous", tint = Color.White, modifier = Modifier.size(16.dp)) }
+                Box(Modifier.size(38.dp).clip(CircleShape).background(accent).clickable(onClick = onTogglePlay), contentAlignment = Alignment.Center) { Icon(if (isPlaying) PhosphorIcons.Fill.Pause else PhosphorIcons.Fill.Play, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
+                Box(Modifier.size(34.dp).clip(CircleShape).clickable(onClick = onNext), contentAlignment = Alignment.Center) { Icon(PhosphorIcons.Fill.SkipForward, "Next", tint = Color.White, modifier = Modifier.size(16.dp)) }
             }
         }
+    }
+}
+
+@Composable
+private fun FlipClockCard(text: String, fontSp: Float, color: Color, cardBg: Color, borderAlpha: Float, compact: Boolean = false) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(if (compact) 8.dp else 12.dp))
+            .background(cardBg)
+            .border(1.dp, Color.White.copy(alpha = borderAlpha), RoundedCornerShape(if (compact) 8.dp else 12.dp))
+            .drawWithContent {
+                drawContent()
+                val cy = size.height / 2f
+                drawLine(Color.Black.copy(alpha = 0.55f), Offset(0f, cy), Offset(size.width, cy), strokeWidth = 1.dp.toPx())
+            }
+            .padding(horizontal = if (compact) 7.dp else 10.dp, vertical = if (compact) 3.dp else 5.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            color = color,
+            fontSize = fontSp.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.5).sp,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 
@@ -1478,295 +1136,374 @@ private fun AestheticMediaBar(
 private fun LockScreenClockOverlay(
     title: String?,
     artist: String?,
-    isLandscape: Boolean,
+    isWide: Boolean,
     style: AestheticClockStyle,
+    clockAnim: AestheticClockAnim,
+    clockColor: AestheticClockColor,
+    hourFormat: AestheticHourFormat,
+    showSeconds: Boolean,
+    motionFeel: AestheticMotionFeel,
+    wallMsState: State<Long>,
     scale: Float,
     opacity: Float,
     showDate: Boolean,
     showTrackInfo: Boolean,
     accent: Color,
+    lyricColor: Color,
+    glow: Float,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(showSeconds) {
         while (true) {
-            now = System.currentTimeMillis()
-            delay(1_000L)
+            val ms = System.currentTimeMillis()
+            now = ms
+            val wait = if (showSeconds) 1_000L - (ms % 1_000L) else 1_000L
+            delay(wait.coerceIn(120L, 1_000L))
         }
     }
-    val is24Hour = remember(context) { DateFormat.is24HourFormat(context) }
-    val timeFmt = remember(is24Hour) { SimpleDateFormat(if (is24Hour) "HH:mm" else "h:mm", Locale.getDefault()) }
+    val system24 = remember(context) { DateFormat.is24HourFormat(context) }
+    val is24Hour = when (hourFormat) {
+        AestheticHourFormat.AUTO -> system24
+        AestheticHourFormat.H12 -> false
+        AestheticHourFormat.H24 -> true
+    }
+    val timePattern = when {
+        is24Hour && showSeconds -> "HH:mm:ss"
+        is24Hour -> "HH:mm"
+        showSeconds -> "h:mm:ss"
+        else -> "h:mm"
+    }
+    val timeFmt = remember(timePattern) { SimpleDateFormat(timePattern, Locale.getDefault()) }
     val hourFmt = remember(is24Hour) { SimpleDateFormat(if (is24Hour) "HH" else "hh", Locale.getDefault()) }
     val minFmt = remember { SimpleDateFormat("mm", Locale.getDefault()) }
+    val secFmt = remember { SimpleDateFormat("ss", Locale.getDefault()) }
     val dateFmt = remember { SimpleDateFormat("EEE, MMM d", Locale.getDefault()) }
-    val dateObj = remember(now / 1000L) { Date(now) }
-    val baseSp = (if (isLandscape) 38f else 54f) * scale
-    val align = if (style == AestheticClockStyle.CORNER) Alignment.Start else Alignment.CenterHorizontally
+    val d = remember(now / 1_000L) { Date(now) }
+    val hourStr = hourFmt.format(d)
+    val minStr = minFmt.format(d)
+    val secStr = secFmt.format(d)
+    val timeStr = timeFmt.format(d)
+    val tickKey = if (showSeconds) "$hourStr:$minStr:$secStr" else "$hourStr:$minStr"
 
+    val tickPop = remember { Animatable(0f) }
+    LaunchedEffect(tickKey, clockAnim) {
+        if (clockAnim == AestheticClockAnim.FLIP_TICK) {
+            tickPop.snapTo(1f)
+            tickPop.animateTo(0f, spring(dampingRatio = 0.56f, stiffness = 360f * motionFeel.speedMul))
+        } else {
+            tickPop.snapTo(0f)
+        }
+    }
+
+    val ink = when (clockColor) {
+        AestheticClockColor.WHITE -> Color.White
+        AestheticClockColor.ACCENT -> accent
+        AestheticClockColor.LYRIC -> lyricColor
+    }
+    val baseSp = (if (isWide) 40f else 52f) * scale
+    val align = if (style == AestheticClockStyle.CORNER) Alignment.Start else Alignment.CenterHorizontally
+    val speed = motionFeel.speedMul
+    val neonShadow = remember(ink, glow) {
+        Shadow(
+            color = ink.copy(alpha = (0.72f * glow.coerceIn(0.4f, 1.8f)).coerceAtMost(0.95f)),
+            offset = Offset.Zero,
+            blurRadius = (18f * glow.coerceIn(0.5f, 2f)),
+        )
+    }
+
+    val animMod = Modifier.graphicsLayer {
+        val t = (wallMsState.value.toFloat() / 1000f) * speed
+        when (clockAnim) {
+            AestheticClockAnim.NONE -> Unit
+            AestheticClockAnim.BREATHE -> {
+                val wave = sin(t * 1.45f)
+                val s = 1f + 0.022f * wave
+                scaleX = s
+                scaleY = s
+                alpha = opacity * (0.90f + 0.10f * wave)
+            }
+            AestheticClockAnim.GLIDE -> {
+                translationY = 4.5f * density * sin(t * 0.9f)
+                translationX = 2.5f * density * sin(t * 0.55f + 0.8f)
+                alpha = opacity
+            }
+            AestheticClockAnim.FLIP_TICK -> {
+                val p = tickPop.value
+                scaleX = 1f + 0.08f * p
+                scaleY = 1f - 0.10f * p
+                rotationX = -14f * p
+                alpha = opacity
+            }
+            AestheticClockAnim.HEARTBEAT -> {
+                val cycle = (t * 0.85f) % 1f
+                val u1 = (cycle - 0.10f) / 0.055f
+                val u2 = (cycle - 0.24f) / 0.055f
+                val beat1 = exp(-(u1 * u1))
+                val beat2 = 0.65f * exp(-(u2 * u2))
+                val s = 1f + 0.055f * (beat1 + beat2)
+                scaleX = s
+                scaleY = s
+                alpha = opacity * (0.92f + 0.08f * (beat1 + beat2)).coerceAtMost(1f)
+            }
+        }
+    }
+
+    val baseAlpha = if (clockAnim == AestheticClockAnim.NONE) Modifier.alpha(opacity) else Modifier
     Column(
-        modifier = modifier
-            .padding(horizontal = 24.dp)
-            .alpha(opacity),
+        modifier
+            .then(animMod)
+            .then(baseAlpha)
+            .padding(horizontal = if (isWide) 4.dp else 24.dp),
         horizontalAlignment = align,
     ) {
         when (style) {
             AestheticClockStyle.STACKED -> {
-                Text(
-                    text = hourFmt.format(dateObj),
-                    color = Color.White,
-                    fontSize = (baseSp * 0.96f).sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-2).sp,
-                    lineHeight = (baseSp * 0.88f).sp,
-                )
-                Text(
-                    text = minFmt.format(dateObj),
-                    color = accent,
-                    fontSize = (baseSp * 0.96f).sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-2).sp,
-                    lineHeight = (baseSp * 0.88f).sp,
-                )
+                Text(hourStr, color = ink, fontSize = (baseSp * 0.96f).sp, fontWeight = FontWeight.Bold, letterSpacing = (-2).sp, lineHeight = (baseSp * 0.86f).sp)
+                Text(minStr, color = if (clockColor == AestheticClockColor.ACCENT) Color.White else accent, fontSize = (baseSp * 0.96f).sp, fontWeight = FontWeight.Bold, letterSpacing = (-2).sp, lineHeight = (baseSp * 0.86f).sp)
+                if (showSeconds) {
+                    Text(secStr, color = ink.copy(alpha = 0.58f), fontSize = (baseSp * 0.28f).sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp)
+                }
             }
-            AestheticClockStyle.MINIMAL -> {
-                Text(
-                    text = timeFmt.format(dateObj),
-                    color = Color.White,
-                    fontSize = (baseSp * 0.68f).sp,
-                    fontWeight = FontWeight.Light,
-                    letterSpacing = 2.sp,
-                )
+            AestheticClockStyle.MINIMAL -> Text(timeStr, color = ink, fontSize = (baseSp * 0.66f).sp, fontWeight = FontWeight.Light, letterSpacing = 2.5.sp)
+            AestheticClockStyle.CORNER -> Text(
+                timeStr,
+                color = ink,
+                fontSize = (baseSp * 0.52f).sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = (-0.5).sp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.Black.copy(alpha = 0.34f))
+                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(50))
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+            )
+            AestheticClockStyle.NEON -> {
+                val colonAlpha = if (clockAnim == AestheticClockAnim.NONE) 1f else (0.45f + 0.55f * ((sin((wallMsState.value / 1000f) * PI.toFloat() * 2f) + 1f) / 2f))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val neonStyle = TextStyle(color = ink, fontSize = (baseSp * 0.88f).sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp, shadow = neonShadow)
+                    Text(hourStr, style = neonStyle)
+                    Text(":", style = neonStyle.copy(color = ink.copy(alpha = colonAlpha)))
+                    Text(minStr, style = neonStyle)
+                    if (showSeconds) {
+                        Text(":$secStr", style = neonStyle.copy(fontSize = (baseSp * 0.50f).sp, color = ink.copy(alpha = 0.78f)))
+                    }
+                }
             }
-            AestheticClockStyle.CORNER -> {
+            AestheticClockStyle.SERIF -> {
                 Text(
-                    text = timeFmt.format(dateObj),
-                    color = Color.White,
-                    fontSize = (baseSp * 0.56f).sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = (-0.5).sp,
+                    timeStr,
+                    color = ink,
+                    fontSize = (baseSp * 0.94f).sp,
+                    fontFamily = FontFamily.Serif,
+                    fontStyle = FontStyle.Italic,
+                    fontWeight = FontWeight.Normal,
+                    letterSpacing = 0.5.sp,
                 )
+                Box(Modifier.padding(top = 2.dp, bottom = 3.dp).width(38.dp).height(1.dp).background(ink.copy(alpha = 0.42f)))
             }
-            AestheticClockStyle.CLASSIC -> {
-                Text(
-                    text = timeFmt.format(dateObj),
-                    color = Color.White,
-                    fontSize = baseSp.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = (-1.5).sp,
-                    lineHeight = (baseSp * 1.04f).sp,
-                )
+            AestheticClockStyle.FLIP -> {
+                val cardBg = Color(0xD8151519)
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    FlipClockCard(hourStr, baseSp * 0.64f, ink, cardBg, 0.18f)
+                    Text(":", color = ink.copy(alpha = 0.6f), fontSize = (baseSp * 0.54f).sp, fontWeight = FontWeight.Bold)
+                    FlipClockCard(minStr, baseSp * 0.64f, if (clockColor == AestheticClockColor.WHITE) accent else ink, cardBg, 0.22f)
+                    if (showSeconds) {
+                        FlipClockCard(secStr, baseSp * 0.34f, ink.copy(alpha = 0.78f), cardBg, 0.14f, compact = true)
+                    }
+                }
             }
+            AestheticClockStyle.MONO -> Text(
+                "[$timeStr]",
+                color = ink,
+                fontSize = (baseSp * 0.62f).sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 1.sp,
+            )
+            AestheticClockStyle.CLASSIC -> Text(timeStr, color = ink, fontSize = baseSp.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-1.5).sp, lineHeight = (baseSp * 1.02f).sp)
         }
         if (showDate) {
-            Text(
-                text = dateFmt.format(dateObj),
-                color = Color.White.copy(alpha = 0.74f),
-                fontSize = ((if (isLandscape) 12f else 15f) * scale).sp,
-                fontWeight = FontWeight.Medium,
-            )
+            Spacer(Modifier.height(2.dp))
+            Text(dateFmt.format(d), color = Color.White.copy(alpha = 0.74f), fontSize = ((if (isWide) 12f else 15f) * scale).sp, fontWeight = FontWeight.Medium, textAlign = if (style == AestheticClockStyle.CORNER) TextAlign.Start else TextAlign.Center)
         }
         if (showTrackInfo && !title.isNullOrBlank()) {
             Spacer(Modifier.height(2.dp))
-            Text(
-                text = listOfNotNull(title, artist?.takeIf { it.isNotBlank() }).joinToString(" · "),
-                color = Color.White.copy(alpha = 0.52f),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Text(listOfNotNull(title, artist?.takeIf { it.isNotBlank() }).joinToString(" · "), color = Color.White.copy(alpha = 0.52f), fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = if (style == AestheticClockStyle.CORNER) TextAlign.Start else TextAlign.Center)
         }
     }
 }
 
-/* =========================================================================
- * Customizer Settings Sheet (Style, Colors, Clock, Display & Motion)
- * ========================================================================= */
+@Composable
+private fun AestheticChipRow(
+    items: List<Pair<String, Boolean>>,
+    accent: Color,
+    accentText: Color,
+    scrollable: Boolean = true,
+    onSelect: (Int) -> Unit,
+) {
+    val rowMod = if (scrollable) {
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+    } else {
+        Modifier.fillMaxWidth()
+    }
+    Row(rowMod, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items.forEachIndexed { idx, (label, selected) ->
+            val itemMod = if (scrollable) {
+                Modifier
+            } else {
+                Modifier.weight(1f)
+            }
+            Box(
+                itemMod
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (selected) accent else Color.White.copy(alpha = 0.08f))
+                    .border(1.dp, if (selected) Color.White.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.06f), RoundedCornerShape(12.dp))
+                    .clickable { onSelect(idx) }
+                    .padding(horizontal = if (scrollable) 12.dp else 6.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label,
+                    color = if (selected) accentText else Color.White.copy(alpha = 0.86f),
+                    fontSize = 11.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun AestheticSettingsSheet(
     config: AestheticConfig,
     palette: AestheticPalette,
+    lyricsSource: String?,
     onUpdate: ((AestheticConfig) -> AestheticConfig) -> Unit,
     onReset: () -> Unit,
     onClose: () -> Unit,
     onExitMode: () -> Unit,
 ) {
-    var tab by remember { mutableIntStateOf(0) } // 0=Style, 1=Clock, 2=Colors, 3=Display
-    val tabs = listOf("Style", "Clock", "Colors", "Display")
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.55f))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClose,
-            ),
-    ) {
+    var tab by remember { mutableIntStateOf(0) }
+    val tabs = listOf("Style", "Clock", "Color", "Anim", "Display")
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.58f)).clickable(remember { MutableInteractionSource() }, null, onClick = onClose)) {
         Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .widthIn(max = 560.dp)
-                .fillMaxWidth()
-                .heightIn(max = 520.dp)
-                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                .background(Color(0xF0111114))
+            Modifier.align(Alignment.BottomCenter).widthIn(max = 580.dp).fillMaxWidth().heightIn(max = 540.dp)
+                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(Color(0xF2111114))
                 .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                ) {}
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .clickable(remember { MutableInteractionSource() }, null) {}.padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Header
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Icon(PhosphorIcons.Regular.Sparkle, null, tint = palette.highlight, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(
-                    "Aesthetic Lyrics Studio",
-                    color = Color.White,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f),
-                )
-                Box(
-                    Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.10f))
-                        .clickable(onClick = onClose),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(PhosphorIcons.Regular.X, "Close", tint = Color.White, modifier = Modifier.size(16.dp))
+                Text("Aesthetic Lyrics Studio", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Box(Modifier.size(30.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.10f)).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
+                    Icon(PhosphorIcons.Regular.X, "Close", tint = Color.White, modifier = Modifier.size(15.dp))
                 }
             }
-
-            // Tab chips
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(50))
-                    .background(Color.White.copy(alpha = 0.08f))
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.08f)).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 tabs.forEachIndexed { i, label ->
                     val selected = tab == i
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(50))
-                            .background(if (selected) palette.highlight else Color.Transparent)
-                            .clickable { tab = i }
-                            .padding(vertical = 8.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            label,
-                            color = if (selected) palette.highlightText else Color.White.copy(alpha = 0.72f),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
+                    Box(Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (selected) palette.highlight else Color.Transparent).clickable { tab = i }.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                        Text(label, color = if (selected) palette.highlightText else Color.White.copy(alpha = 0.72f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                     }
                 }
             }
-
-            // Tab body
-            Column(
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 when (tab) {
                     0 -> {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(palette.highlight.copy(alpha = 0.14f))
+                                .border(1.dp, palette.highlight.copy(alpha = 0.36f), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(PhosphorIcons.Regular.MusicNotes, null, tint = palette.highlight, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                "Synced from main lyrics tab · Source: ${lyricsSource?.takeIf { it.isNotBlank() } ?: "Auto"}",
+                                color = Color.White.copy(alpha = 0.86f),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                         AestheticLyricsStyle.entries.forEach { s ->
                             val selected = config.style == s
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(if (selected) palette.highlight.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.05f))
-                                    .border(
-                                        1.dp,
-                                        if (selected) palette.highlight.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.08f),
-                                        RoundedCornerShape(14.dp),
-                                    )
-                                    .clickable { onUpdate { it.copy(style = s) } }
-                                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (selected) palette.highlight.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.05f))
+                                    .border(1.dp, if (selected) palette.highlight.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                                    .clickable { onUpdate { it.copy(style = s) } }.padding(horizontal = 14.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Column(Modifier.weight(1f)) {
                                     Text(s.label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                                     Text(s.subtitle, color = Color.White.copy(alpha = 0.58f), fontSize = 11.sp)
                                 }
-                                if (selected) {
-                                    Icon(PhosphorIcons.Regular.Check, null, tint = palette.highlight, modifier = Modifier.size(18.dp))
-                                }
+                                if (selected) Icon(PhosphorIcons.Regular.Check, null, tint = palette.highlight, modifier = Modifier.size(18.dp))
                             }
                         }
                     }
-
                     1 -> {
-                        SettingToggleRow("Show Clock", config.showClock, palette.highlight) { v ->
-                            onUpdate { it.copy(showClock = v) }
-                        }
+                        SettingToggleRow("Show Clock", config.showClock, palette.highlight) { v -> onUpdate { it.copy(showClock = v) } }
                         if (config.showClock) {
                             Text("Clock Style", color = Color.White.copy(alpha = 0.72f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                AestheticClockStyle.entries.forEach { cs ->
-                                    val selected = config.clockStyle == cs
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(if (selected) palette.highlight else Color.White.copy(alpha = 0.08f))
-                                            .clickable { onUpdate { it.copy(clockStyle = cs) } }
-                                            .padding(vertical = 9.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(cs.label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                                    }
-                                }
+                            AestheticChipRow(
+                                items = AestheticClockStyle.entries.map { it.label to (config.clockStyle == it) },
+                                accent = palette.highlight,
+                                accentText = palette.highlightText,
+                                scrollable = true,
+                            ) { idx ->
+                                val picked = AestheticClockStyle.entries[idx]
+                                onUpdate { it.copy(clockStyle = picked) }
                             }
-                            SettingSliderRow("Clock Size", String.format(Locale.US, "%.0f%%", config.clockSize * 100f), config.clockSize, 0.6f..1.4f, palette.highlight) { v ->
-                                onUpdate { it.copy(clockSize = v) }
+                            Text("Clock Color", color = Color.White.copy(alpha = 0.72f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            AestheticChipRow(
+                                items = AestheticClockColor.entries.map { it.label to (config.clockColor == it) },
+                                accent = palette.highlight,
+                                accentText = palette.highlightText,
+                                scrollable = false,
+                            ) { idx ->
+                                val picked = AestheticClockColor.entries[idx]
+                                onUpdate { it.copy(clockColor = picked) }
                             }
-                            SettingSliderRow("Clock Opacity", String.format(Locale.US, "%.0f%%", config.clockOpacity * 100f), config.clockOpacity, 0.3f..1.0f, palette.highlight) { v ->
-                                onUpdate { it.copy(clockOpacity = v) }
+                            Text("Time Format", color = Color.White.copy(alpha = 0.72f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            AestheticChipRow(
+                                items = AestheticHourFormat.entries.map { it.label to (config.hourFormat == it) },
+                                accent = palette.highlight,
+                                accentText = palette.highlightText,
+                                scrollable = false,
+                            ) { idx ->
+                                val picked = AestheticHourFormat.entries[idx]
+                                onUpdate { it.copy(hourFormat = picked) }
                             }
-                            SettingToggleRow("Show Date", config.showDate, palette.highlight) { v ->
-                                onUpdate { it.copy(showDate = v) }
-                            }
-                            SettingToggleRow("Show Track Info", config.showTrackInfo, palette.highlight) { v ->
-                                onUpdate { it.copy(showTrackInfo = v) }
-                            }
+                            SettingToggleRow("Show Seconds", config.showSeconds, palette.highlight) { v -> onUpdate { it.copy(showSeconds = v) } }
+                            SettingSliderRow("Clock Size", String.format(Locale.US, "%.0f%%", config.clockSize * 100f), config.clockSize, 0.6f..1.4f, palette.highlight) { v -> onUpdate { it.copy(clockSize = v) } }
+                            SettingSliderRow("Clock Opacity", String.format(Locale.US, "%.0f%%", config.clockOpacity * 100f), config.clockOpacity, 0.3f..1f, palette.highlight) { v -> onUpdate { it.copy(clockOpacity = v) } }
+                            SettingToggleRow("Show Date", config.showDate, palette.highlight) { v -> onUpdate { it.copy(showDate = v) } }
+                            SettingToggleRow("Show Track Info", config.showTrackInfo, palette.highlight) { v -> onUpdate { it.copy(showTrackInfo = v) } }
+                            SettingToggleRow("Landscape StandBy Album Art", config.standbyArt, palette.highlight) { v -> onUpdate { it.copy(standbyArt = v) } }
                         }
                     }
-
                     2 -> {
-                        SettingToggleRow("Auto Sync with Album Art", config.useAutoColor, palette.highlight) { v ->
-                            onUpdate { it.copy(useAutoColor = v) }
-                        }
+                        SettingToggleRow("Auto Sync with Album Art", config.useAutoColor, palette.highlight) { v -> onUpdate { it.copy(useAutoColor = v) } }
                         Text("Color Presets", color = Color.White.copy(alpha = 0.72f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             AestheticColorPreset.entries.forEach { p ->
                                 val selected = !config.useAutoColor && config.colorPreset == p
                                 Column(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(if (selected) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.05f))
+                                    Modifier.clip(RoundedCornerShape(14.dp)).background(if (selected) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.05f))
                                         .border(1.dp, if (selected) p.highlight else Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
-                                        .clickable { onUpdate { it.copy(useAutoColor = false, colorPreset = p) } }
-                                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                                        .clickable { onUpdate { it.copy(useAutoColor = false, colorPreset = p) } }.padding(horizontal = 12.dp, vertical = 9.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp),
                                 ) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                                         Box(Modifier.size(12.dp).clip(CircleShape).background(p.lyric))
@@ -1777,72 +1514,87 @@ private fun AestheticSettingsSheet(
                             }
                         }
                     }
-
                     3 -> {
-                        SettingToggleRow("Landscape Mode", config.isLandscape, palette.highlight) { v ->
-                            onUpdate { it.copy(isLandscape = v) }
-                        }
-                        SettingSliderRow("Lyrics Glow", String.format(Locale.US, "%.0f%%", config.glowIntensity * 100f), config.glowIntensity, 0f..2f, palette.highlight) { v ->
-                            onUpdate { it.copy(glowIntensity = v) }
-                        }
-                        SettingSliderRow("Text Size", String.format(Locale.US, "%.0f%%", config.textScale * 100f), config.textScale, 0.75f..1.35f, palette.highlight) { v ->
-                            onUpdate { it.copy(textScale = v) }
-                        }
-                        Text("Background", color = Color.White.copy(alpha = 0.72f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            AestheticBgMode.entries.forEach { bg ->
-                                val selected = config.bgMode == bg
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(if (selected) palette.highlight else Color.White.copy(alpha = 0.08f))
-                                        .clickable { onUpdate { it.copy(bgMode = bg) } }
-                                        .padding(vertical = 9.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(bg.label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        SettingToggleRow("Enable Animations", config.animationsEnabled, palette.highlight) { v -> onUpdate { it.copy(animationsEnabled = v) } }
+                        if (config.animationsEnabled) {
+                            Text("Messages & Lyrics Animation", color = Color.White.copy(alpha = 0.72f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            AestheticChipRow(
+                                items = AestheticLyricAnim.entries.map { it.label to (config.lyricAnim == it) },
+                                accent = palette.highlight,
+                                accentText = palette.highlightText,
+                                scrollable = false,
+                            ) { idx ->
+                                val picked = AestheticLyricAnim.entries[idx]
+                                onUpdate { it.copy(lyricAnim = picked) }
+                            }
+                            Text("Motion Feel", color = Color.White.copy(alpha = 0.72f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            AestheticChipRow(
+                                items = AestheticMotionFeel.entries.map { it.label to (config.motionFeel == it) },
+                                accent = palette.highlight,
+                                accentText = palette.highlightText,
+                                scrollable = false,
+                            ) { idx ->
+                                val picked = AestheticMotionFeel.entries[idx]
+                                onUpdate { it.copy(motionFeel = picked) }
+                            }
+                            SettingToggleRow("Enable Clock Animation", config.clockAnimEnabled, palette.highlight) { v -> onUpdate { it.copy(clockAnimEnabled = v) } }
+                            if (config.clockAnimEnabled) {
+                                Text("Clock Animation Style", color = Color.White.copy(alpha = 0.72f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                AestheticChipRow(
+                                    items = AestheticClockAnim.entries.map { it.label to (config.clockAnim == it) },
+                                    accent = palette.highlight,
+                                    accentText = palette.highlightText,
+                                    scrollable = true,
+                                ) { idx ->
+                                    val picked = AestheticClockAnim.entries[idx]
+                                    onUpdate { it.copy(clockAnim = picked, clockAnimEnabled = picked != AestheticClockAnim.NONE) }
                                 }
                             }
+                            Text("Notification Swipe Direction", color = Color.White.copy(alpha = 0.72f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            AestheticChipRow(
+                                items = NotificationSwipe.entries.map { it.label to (config.notifSwipe == it) },
+                                accent = palette.highlight,
+                                accentText = palette.highlightText,
+                                scrollable = false,
+                            ) { idx ->
+                                val picked = NotificationSwipe.entries[idx]
+                                onUpdate { it.copy(notifSwipe = picked) }
+                            }
+                        } else {
+                            Text(
+                                "Animations are paused for a calm, battery-friendly display. Re-enable above to customize motion styles.",
+                                color = Color.White.copy(alpha = 0.56f),
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(vertical = 4.dp),
+                            )
                         }
-                        SettingToggleRow("Media Controls", config.showMediaControls, palette.highlight) { v ->
-                            onUpdate { it.copy(showMediaControls = v) }
+                    }
+                    4 -> {
+                        SettingToggleRow("Landscape Mode", config.isLandscape, palette.highlight) { v -> onUpdate { it.copy(isLandscape = v) } }
+                        SettingSliderRow("Lyrics Glow", String.format(Locale.US, "%.0f%%", config.glowIntensity * 100f), config.glowIntensity, 0f..2f, palette.highlight) { v -> onUpdate { it.copy(glowIntensity = v) } }
+                        SettingSliderRow("Text Size", String.format(Locale.US, "%.0f%%", config.textScale * 100f), config.textScale, 0.75f..1.35f, palette.highlight) { v -> onUpdate { it.copy(textScale = v) } }
+                        Text("Background", color = Color.White.copy(alpha = 0.72f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        AestheticChipRow(
+                            items = AestheticBgMode.entries.map { it.label to (config.bgMode == it) },
+                            accent = palette.highlight,
+                            accentText = palette.highlightText,
+                            scrollable = false,
+                        ) { idx ->
+                            val picked = AestheticBgMode.entries[idx]
+                            onUpdate { it.copy(bgMode = picked) }
                         }
-                        SettingToggleRow("Keep Screen Awake", config.keepScreenOn, palette.highlight) { v ->
-                            onUpdate { it.copy(keepScreenOn = v) }
-                        }
-                        SettingToggleRow("Always-On Display (Lock Screen)", config.showWhenLocked, palette.highlight) { v ->
-                            onUpdate { it.copy(showWhenLocked = v) }
-                        }
-                        SettingToggleRow("Dim Brightness for AOD", config.aodDim, palette.highlight) { v ->
-                            onUpdate { it.copy(aodDim = v) }
-                        }
+                        SettingToggleRow("Media Controls", config.showMediaControls, palette.highlight) { v -> onUpdate { it.copy(showMediaControls = v) } }
+                        SettingToggleRow("Keep Screen Awake", config.keepScreenOn, palette.highlight) { v -> onUpdate { it.copy(keepScreenOn = v) } }
+                        SettingToggleRow("Always-On Display (Lock Screen)", config.showWhenLocked, palette.highlight) { v -> onUpdate { it.copy(showWhenLocked = v) } }
+                        SettingToggleRow("Dim Brightness for AOD", config.aodDim, palette.highlight) { v -> onUpdate { it.copy(aodDim = v) } }
                     }
                 }
             }
-
-            // Bottom row: Reset + Exit
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(50))
-                        .background(Color.White.copy(alpha = 0.09f))
-                        .clickable(onClick = onReset)
-                        .padding(vertical = 10.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
+                Box(Modifier.weight(1f).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.09f)).clickable(onClick = onReset).padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
                     Text("Reset Defaults", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(50))
-                        .background(palette.highlight.copy(alpha = 0.90f))
-                        .clickable(onClick = onExitMode)
-                        .padding(vertical = 10.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
+                Box(Modifier.weight(1f).clip(RoundedCornerShape(50)).background(palette.highlight.copy(alpha = 0.90f)).clickable(onClick = onExitMode).padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
                     Text("Exit Showcase", color = palette.highlightText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
@@ -1851,56 +1603,334 @@ private fun AestheticSettingsSheet(
 }
 
 @Composable
-private fun SettingToggleRow(
-    label: String,
-    checked: Boolean,
-    accent: Color,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) }
-            .padding(vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+private fun SettingToggleRow(label: String, checked: Boolean, accent: Color, onCheckedChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable { onCheckedChange(!checked) }.padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = accent,
-                uncheckedThumbColor = Color.White.copy(alpha = 0.8f),
-                uncheckedTrackColor = Color.White.copy(alpha = 0.16f),
-            ),
-        )
+        Switch(checked, onCheckedChange, colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = accent, uncheckedThumbColor = Color.White.copy(alpha = 0.8f), uncheckedTrackColor = Color.White.copy(alpha = 0.16f)))
     }
 }
 
 @Composable
-private fun SettingSliderRow(
-    label: String,
-    valueText: String,
-    value: Float,
-    range: ClosedFloatingPointRange<Float>,
-    accent: Color,
-    onValueChange: (Float) -> Unit,
-) {
+private fun SettingSliderRow(label: String, valueText: String, value: Float, range: ClosedFloatingPointRange<Float>, accent: Color, onValueChange: (Float) -> Unit) {
     Column {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             Text(valueText, color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp)
         }
-        Slider(
-            value = value,
-            onValueChange = onValueChange,
-            valueRange = range,
-            colors = SliderDefaults.colors(
-                thumbColor = Color.White,
-                activeTrackColor = accent,
-                inactiveTrackColor = Color.White.copy(alpha = 0.18f),
-            ),
+        Slider(value, onValueChange, valueRange = range, colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = accent, inactiveTrackColor = Color.White.copy(alpha = 0.18f)))
+    }
+}
+
+/* =========================================================================
+ * NEW TEMPLATE: NOTIFICATIONS — Banners drop in & swipe off-screen on line end!
+ * ========================================================================= */
+@Composable
+private fun NotificationsStage(
+    model: AestheticModel, songMsState: State<Long>, palette: AestheticPalette, topClockActive: Boolean, isWide: Boolean,
+    swipeDir: NotificationSwipe, glow: Float, textScale: Float, animationsEnabled: Boolean, motionFeel: AestheticMotionFeel,
+    title: String?, artist: String?, artworkUrl: String?, widthPx: Float, heightPx: Float, modifier: Modifier = Modifier,
+) {
+    val lines = model.lines
+    val state by remember(model, songMsState) { derivedStateOf { resolveLineState(lines, songMsState.value) } }
+    val st = state ?: return
+    val a = st.index
+    val density = LocalDensity.current
+    val cardMaxW = if (isWide) min(widthPx * 0.82f, with(density) { 540.dp.toPx() }) else widthPx * 0.90f
+    val fontSp = (if (isWide) 18f else 17f).sp * textScale
+    val centerTopY = heightPx * (if (topClockActive) 0.34f else if (isWide) 0.24f else 0.32f)
+
+    Box(modifier = modifier, contentAlignment = Alignment.TopCenter) {
+        // Show previous dismissing banner + current active banner + 2 stacked "earlier" whispers
+        val lo = max(0, a - 1)
+        val hi = min(lines.lastIndex, a + 2)
+        for (i in hi downTo lo) {
+            key(i) {
+                val line = lines[i]
+                val isCurrent = i == a
+                val isPrev = i == a - 1
+                val dirSign = when (swipeDir) {
+                    NotificationSwipe.RIGHT -> 1f
+                    NotificationSwipe.LEFT -> -1f
+                    NotificationSwipe.ALTERNATE -> if (i % 2 == 0) 1f else -1f
+                }
+                val curWord by remember(i, isCurrent, line, songMsState) {
+                    derivedStateOf { if (isCurrent && !st.preview) wordInLine(line, songMsState.value) else if (isPrev) Int.MAX_VALUE else -1 }
+                }
+                val displayAnnotated = remember(line, curWord, isCurrent, palette) {
+                    buildAnnotatedString {
+                        if (line.words.isEmpty()) withStyle(SpanStyle(color = palette.secondary)) { append("♪") }
+                        else line.words.forEachIndexed { k, w ->
+                            if (k > 0) append(' ')
+                            val c = when {
+                                !isCurrent -> Color.White.copy(alpha = 0.72f)
+                                k <= curWord -> palette.highlightText
+                                else -> Color.White.copy(alpha = 0.48f)
+                            }
+                            withStyle(SpanStyle(color = c, fontWeight = if (k == curWord && isCurrent) FontWeight.ExtraBold else FontWeight.SemiBold)) { append(w.text) }
+                        }
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .zIndex(if (isCurrent) 20f else if (isPrev) 30f else 10f - (i - a))
+                        .width(with(density) { cardMaxW.toDp() })
+                        .graphicsLayer {
+                            val t = songMsState.value
+                            val speed = motionFeel.speedMul
+                            if (isPrev) {
+                                if (!animationsEnabled) {
+                                    alpha = 0f
+                                } else {
+                                    // Swipe cleanly across & off screen as soon as the new line arrives!
+                                    val exitP = clamp01((t - lines[a].startMs).toFloat() / (460f / speed))
+                                    val eased = easeInCubic(exitP)
+                                    translationX = dirSign * eased * widthPx * 1.15f
+                                    translationY = centerTopY - eased * 18f
+                                    rotationZ = dirSign * eased * 9f
+                                    alpha = (1f - exitP * 1.15f).coerceIn(0f, 1f)
+                                }
+                            } else if (isCurrent) {
+                                if (!animationsEnabled) {
+                                    translationX = 0f
+                                    translationY = centerTopY
+                                    rotationZ = 0f
+                                    scaleX = 1f
+                                    scaleY = 1f
+                                    alpha = if (st.preview) st.previewFade else 1f
+                                } else {
+                                    val enterP = if (st.preview) 1f else easeOutBack((t - line.startMs).toFloat() / (420f / speed)).coerceIn(0f, 1.06f)
+                                    val slideIn = if (st.preview) 0f else (1f - easeOutCubic((t - line.startMs).toFloat() / (360f / speed))) * -70f
+                                    // Begin gentle nudge off-screen during final 180ms of line!
+                                    val endLeft = (line.endMs - t).coerceAtLeast(0L)
+                                    val preExit = if (!st.preview && line.endMs > line.startMs + 400L && endLeft < 180L) {
+                                        easeInCubic(1f - endLeft.toFloat() / 180f)
+                                    } else 0f
+                                    translationX = dirSign * preExit * widthPx * 0.22f
+                                    translationY = centerTopY + slideIn
+                                    rotationZ = dirSign * preExit * 2.5f
+                                    scaleX = lerpFloat(0.92f, 1f, enterP)
+                                    scaleY = lerpFloat(0.92f, 1f, enterP)
+                                    alpha = (if (st.preview) st.previewFade else 1f) * (1f - preExit * 0.25f)
+                                }
+                            } else {
+                                // Earlier/upcoming stacked cards softly layered beneath like iOS notification stack
+                                val depth = i - a
+                                translationY = centerTopY + depth * with(density) { 58.dp.toPx() }
+                                val s = 1f - depth * 0.06f
+                                scaleX = s
+                                scaleY = s
+                                alpha = (0.34f - depth * 0.12f).coerceAtLeast(0.10f)
+                            }
+                        }
+                        .drawWithContent {
+                            if (isCurrent && glow > 0.05f) {
+                                drawRoundRect(palette.highlight.copy(alpha = (0.28f * glow).coerceAtMost(0.55f)), Offset(-8f, -8f), Size(size.width + 16f, size.height + 16f), CornerRadius(26.dp.toPx()))
+                            }
+                            drawContent()
+                        }
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(if (isCurrent) Color(0xE81C1C22) else Color(0xAA16161B))
+                        .border(1.dp, if (isCurrent) palette.highlight.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.12f), RoundedCornerShape(22.dp))
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (!artworkUrl.isNullOrBlank()) {
+                            Artwork(artworkUrl, title.orEmpty(), corner = 10.dp, modifier = Modifier.size(38.dp))
+                        } else {
+                            Box(Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(palette.highlight), contentAlignment = Alignment.Center) {
+                                Icon(PhosphorIcons.Regular.MusicNotes, null, tint = palette.highlightText, modifier = Modifier.size(20.dp))
+                            }
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text(title.orEmpty().ifBlank { "Now Playing" }, color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                Spacer(Modifier.width(8.dp))
+                                Text(if (isCurrent) "now" else if (isPrev) "just now" else "next", color = if (isCurrent) palette.highlight else Color.White.copy(alpha = 0.45f), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                            Text(displayAnnotated, fontSize = fontSp, lineHeight = fontSp * 1.24f, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            if (isCurrent && !artist.isNullOrBlank()) {
+                                Text(artist, color = Color.White.copy(alpha = 0.46f), fontSize = 10.sp, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/* =========================================================================
+ * NEW TEMPLATE: POSTER (SplitCard) — Editorial album art + lyrics showcase
+ * ========================================================================= */
+@Composable
+private fun SplitCardStage(
+    model: AestheticModel, songMsState: State<Long>, durationMs: Long, palette: AestheticPalette, isWide: Boolean,
+    glow: Float, textScale: Float, title: String?, artist: String?, artworkUrl: String?, widthPx: Float, heightPx: Float, modifier: Modifier = Modifier,
+) {
+    val lines = model.lines
+    val state by remember(model, songMsState) { derivedStateOf { resolveLineState(lines, songMsState.value) } }
+    val st = state ?: return
+    val a = st.index
+    val line = lines[a]
+    val prevLine = lines.getOrNull(a - 1)
+    val nextLine = lines.getOrNull(a + 1)
+    val curWord by remember(a, line, songMsState) { derivedStateOf { if (st.preview) -1 else wordInLine(line, songMsState.value) } }
+    val progress by remember(durationMs, songMsState) { derivedStateOf { if (durationMs > 0L) (songMsState.value.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f } }
+    val density = LocalDensity.current
+    val mainSp = (if (isWide) 28f else 30f).sp * textScale
+
+    val contentBlock: @Composable (Modifier) -> Unit = { m ->
+        Column(m, verticalArrangement = Arrangement.Center, horizontalAlignment = if (isWide) Alignment.Start else Alignment.CenterHorizontally) {
+            if (!prevLine?.text.isNullOrBlank()) {
+                Text(prevLine!!.text, color = palette.secondary.copy(alpha = 0.36f), fontSize = (mainSp.value * 0.62f).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = if (isWide) TextAlign.Start else TextAlign.Center)
+                Spacer(Modifier.height(8.dp))
+            }
+            Text(
+                buildAnnotatedString {
+                    if (line.words.isEmpty()) withStyle(SpanStyle(color = palette.lyric)) { append("♪") }
+                    else line.words.forEachIndexed { k, w ->
+                        if (k > 0) append(' ')
+                        withStyle(SpanStyle(color = if (k <= curWord) palette.highlightText else palette.secondary.copy(alpha = 0.55f), shadow = if (k == curWord && glow > 0.05f) Shadow(palette.highlight.copy(alpha = 0.85f), blurRadius = 18f * glow) else null)) { append(w.text) }
+                    }
+                },
+                fontSize = mainSp, fontWeight = FontWeight.ExtraBold, lineHeight = mainSp * 1.18f,
+                textAlign = if (isWide) TextAlign.Start else TextAlign.Center,
+                modifier = Modifier.graphicsLayer {
+                    val p = if (st.preview) 1f else easeOutCubic((songMsState.value - line.startMs).toFloat() / 320f)
+                    alpha = lerpFloat(0.25f, 1f, p)
+                    translationY = (1f - p) * 20f
+                },
+            )
+            if (!nextLine?.text.isNullOrBlank()) {
+                Spacer(Modifier.height(8.dp))
+                Text(nextLine!!.text, color = palette.secondary.copy(alpha = 0.32f), fontSize = (mainSp.value * 0.62f).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = if (isWide) TextAlign.Start else TextAlign.Center)
+            }
+            Spacer(Modifier.height(18.dp))
+            Box(Modifier.fillMaxWidth(if (isWide) 0.9f else 0.72f).height(3.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.16f))) {
+                Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(palette.highlight))
+            }
+        }
+    }
+
+    Box(modifier.padding(horizontal = 24.dp, vertical = if (isWide) 24.dp else 96.dp), contentAlignment = Alignment.Center) {
+        if (isWide) {
+            Row(Modifier.fillMaxWidth().widthIn(max = 920.dp), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Artwork(artworkUrl, title.orEmpty(), corner = 24.dp, modifier = Modifier.size(with(density) { (min(heightPx * 0.56f, widthPx * 0.32f)).toDp() }))
+                    Text(title.orEmpty(), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (!artist.isNullOrBlank()) Text(artist, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                contentBlock(Modifier.weight(1f))
+            }
+        } else {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                Artwork(artworkUrl, title.orEmpty(), corner = 26.dp, modifier = Modifier.size(with(density) { (min(widthPx * 0.58f, heightPx * 0.28f)).toDp() }))
+                contentBlock(Modifier.fillMaxWidth())
+            }
+        }
+    }
+}
+
+/* =========================================================================
+ * NEW TEMPLATE: NEON — Wide poster display with intense dual glow & pulse
+ * ========================================================================= */
+@Composable
+private fun NeonStage(
+    model: AestheticModel, songMsState: State<Long>, wallMsState: State<Long>, palette: AestheticPalette,
+    topClockActive: Boolean, isWide: Boolean, glow: Float, textScale: Float, widthPx: Float, heightPx: Float, modifier: Modifier = Modifier,
+) {
+    val lines = model.lines
+    val state by remember(model, songMsState) { derivedStateOf { resolveLineState(lines, songMsState.value) } }
+    val st = state ?: return
+    val a = st.index
+    val line = lines[a]
+    val fontSp = (if (isWide) 36f else 34f).sp * textScale
+    val curWord by remember(a, line, songMsState) { derivedStateOf { if (st.preview) -1 else wordInLine(line, songMsState.value) } }
+
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val pulse = 0.85f + 0.15f * sin(wallMsState.value.toFloat() * 0.004f)
+            val cy = size.height * (if (topClockActive) 0.58f else 0.50f)
+            drawCircle(
+                Brush.radialGradient(listOf(palette.highlight.copy(alpha = (0.28f * glow).coerceAtMost(0.55f) * pulse), Color.Transparent), Offset(size.width / 2f, cy), min(size.width, size.height) * 0.48f),
+                min(size.width, size.height) * 0.48f, Offset(size.width / 2f, cy),
+            )
+        }
+        Text(
+            text = buildAnnotatedString {
+                if (line.words.isEmpty()) withStyle(SpanStyle(color = palette.highlightText)) { append("♪") }
+                else line.words.forEachIndexed { k, w ->
+                    if (k > 0) append(' ')
+                    val active = k == curWord
+                    val sung = k < curWord
+                    withStyle(
+                        SpanStyle(
+                            color = when { active -> Color.White; sung -> palette.lyric; else -> palette.secondary.copy(alpha = 0.35f) },
+                            shadow = if ((active || sung) && glow > 0.05f) Shadow(if (active) palette.highlight else palette.lyric, blurRadius = (if (active) 32f else 18f) * glow) else null,
+                        ),
+                    ) { append(w.text.uppercase(Locale.getDefault())) }
+                }
+            },
+            fontSize = fontSp, fontWeight = FontWeight.Black, letterSpacing = 2.sp, lineHeight = fontSp * 1.18f, textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(if (isWide) 0.88f else 0.90f).padding(top = if (topClockActive) 80.dp else 0.dp)
+                .graphicsLayer {
+                    val p = if (st.preview) 1f else easeOutCubic((songMsState.value - line.startMs).toFloat() / 280f)
+                    val s = lerpFloat(0.90f, 1.0f, p)
+                    scaleX = s; scaleY = s; alpha = lerpFloat(0.1f, 1f, p) * st.previewFade
+                },
+        )
+    }
+}
+
+/* =========================================================================
+ * NEW TEMPLATE: TYPEWRITER — Minimal cinema centered typewriter
+ * ========================================================================= */
+@Composable
+private fun TypewriterStage(
+    model: AestheticModel, songMsState: State<Long>, wallMsState: State<Long>, palette: AestheticPalette,
+    topClockActive: Boolean, isWide: Boolean, glow: Float, textScale: Float, widthPx: Float, heightPx: Float, modifier: Modifier = Modifier,
+) {
+    val lines = model.lines
+    val state by remember(model, songMsState) { derivedStateOf { resolveLineState(lines, songMsState.value) } }
+    val st = state ?: return
+    val a = st.index
+    val line = lines[a]
+    val prev = lines.getOrNull(a - 1)
+    val cursorOn by remember { derivedStateOf { ((wallMsState.value / 480L) % 2L) == 0L } }
+    val fontSp = (if (isWide) 26f else 24f).sp * textScale
+
+    val shownText by remember(a, line, songMsState, st.preview) {
+        derivedStateOf {
+            if (st.preview) line.text else {
+                val t = songMsState.value
+                val sb = StringBuilder()
+                for ((wi, w) in line.words.withIndex()) {
+                    if (t < w.startMs) break
+                    if (wi > 0) sb.append(' ')
+                    val span = max(80f, (w.endMs - w.startMs) * 0.65f)
+                    val n = ceil(w.text.length * clamp01((t - w.startMs).toFloat() / span)).toInt().coerceIn(0, w.text.length)
+                    sb.append(w.text.substring(0, n))
+                }
+                sb.toString()
+            }
+        }
+    }
+
+    Column(
+        modifier.padding(horizontal = 32.dp, vertical = if (topClockActive) 100.dp else 28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        if (!prev?.text.isNullOrBlank()) {
+            Text(prev!!.text, color = palette.secondary.copy(alpha = 0.28f), fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic, fontSize = (fontSp.value * 0.72f).sp, textAlign = TextAlign.Center, maxLines = 2)
+            Spacer(Modifier.height(16.dp))
+        }
+        Text(
+            buildAnnotatedString {
+                withStyle(SpanStyle(color = if (st.preview) palette.secondary.copy(alpha = 0.65f) else palette.highlightText, shadow = if (glow > 0.05f) Shadow(palette.highlight.copy(alpha = 0.5f * glow), blurRadius = 14f * glow) else null)) { append(shownText) }
+                if (cursorOn) withStyle(SpanStyle(color = palette.highlight)) { append(" |") }
+            },
+            fontFamily = FontFamily.Serif, fontSize = fontSp, fontWeight = FontWeight.Medium, lineHeight = fontSp * 1.35f, textAlign = TextAlign.Center,
         )
     }
 }
@@ -1908,33 +1938,17 @@ private fun SettingSliderRow(
 /* =========================================================================
  * Style 1: SHIP — Strong 3D pop-out active word with damped inertia & glow
  * ========================================================================= */
-private data class ShipWordMetric(
-    val fontPx: Float,
-    val boxW: Float,
-    val boxH: Float,
-    val style: TextStyle,
-)
+private data class ShipWordMetric(val fontPx: Float, val boxW: Float, val boxH: Float, val style: TextStyle)
 
 @Composable
 private fun ShipStage(
-    model: AestheticModel,
-    songMsState: State<Long>,
-    wallMsState: State<Long>,
-    palette: AestheticPalette,
-    showClock: Boolean,
-    glow: Float,
-    textScale: Float,
-    widthPx: Float,
-    heightPx: Float,
-    modifier: Modifier = Modifier,
+    model: AestheticModel, songMsState: State<Long>, wallMsState: State<Long>, palette: AestheticPalette,
+    topClockActive: Boolean, isWide: Boolean, glow: Float, textScale: Float, widthPx: Float, heightPx: Float, modifier: Modifier = Modifier,
 ) {
-    val words = model.words
-    if (words.isEmpty()) return
-
-    val density = LocalDensity.current
-    val textMeasurer = rememberTextMeasurer()
-    val focusY = heightPx * (if (showClock) 0.64f else 0.56f)
-    val baseSizePx = min(heightPx * 0.17f, widthPx * 0.21f) * textScale
+    val words = model.words; if (words.isEmpty()) return
+    val density = LocalDensity.current; val textMeasurer = rememberTextMeasurer()
+    val focusY = heightPx * (if (topClockActive) 0.62f else 0.52f)
+    val baseSizePx = min(heightPx * (if (isWide) 0.20f else 0.17f), widthPx * 0.20f) * textScale
 
     val metrics = remember(model, widthPx, heightPx, textScale, density) {
         Array(words.size) { idx ->
@@ -1943,69 +1957,34 @@ private fun ShipStage(
             val approxW = fPx * max(1.8f, w.length * 0.64f + 0.28f)
             if (approxW > widthPx * 0.84f) fPx *= (widthPx * 0.84f / approxW)
             val fSp = with(density) { fPx.toSp() }
-            val style = TextStyle(
-                fontSize = fSp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = (-0.03f * fSp.value).sp,
-                lineHeight = fSp,
-            )
+            val style = TextStyle(fontSize = fSp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.03f * fSp.value).sp, lineHeight = fSp)
             val measured = textMeasurer.measure(w, style = style, maxLines = 1, softWrap = false)
-            ShipWordMetric(
-                fontPx = fPx,
-                boxW = measured.size.width + fPx * 0.28f,
-                boxH = measured.size.height + fPx * 0.18f,
-                style = style,
-            )
+            ShipWordMetric(fPx, measured.size.width + fPx * 0.28f, measured.size.height + fPx * 0.18f, style)
         }
     }
 
-    val history = 6
-    val lookahead = 3
-    val activeIdx by remember(model) {
-        derivedStateOf {
-            val t = songMsState.value
-            val idx = activeWordIndex(model, t)
-            if (idx >= 0) idx else if (t >= words.first().startMs - PREVIEW_MS) 0 else -1
-        }
-    }
-    if (activeIdx < 0) return
-    val c = activeIdx
-    val from = max(0, c - history)
-    val to = min(words.lastIndex, c + lookahead)
-
-    // Precompute continuous vertical stack positions once per song/size so the camera glides smoothly!
+    val history = 6; val lookahead = 3
+    val activeIdx by remember(model, songMsState) { derivedStateOf { val i = activeWordIndex(model, songMsState.value); if (i >= 0) i else 0 } }
+    val c = activeIdx; val from = max(0, c - history); val to = min(words.lastIndex, c + lookahead)
     val stackY = remember(metrics) {
         val arr = FloatArray(words.size)
         for (i in 1 until words.size) {
-            val prevH = metrics[i - 1].fontPx * 0.94f
-            val curH = metrics[i].fontPx * 0.94f
-            val lineGap = if (words[i].lineIndex != words[i - 1].lineIndex) {
-                0.20f * min(metrics[i - 1].fontPx, metrics[i].fontPx)
-            } else 0f
-            arr[i] = arr[i - 1] + prevH / 2f + curH / 2f + lineGap - 0.12f * metrics[i].fontPx
+            val lineGap = if (words[i].lineIndex != words[i - 1].lineIndex) 0.20f * min(metrics[i - 1].fontPx, metrics[i].fontPx) else 0f
+            arr[i] = arr[i - 1] + metrics[i - 1].fontPx * 0.47f + metrics[i].fontPx * 0.47f + lineGap - 0.12f * metrics[i].fontPx
         }
         arr
     }
-
-    // Damped continuous camera scroll (eliminates any snapping on rapid choruses/rap!)
-    val cameraYState = remember(model) { mutableFloatStateOf(stackY[c]) }
+    val cameraY = remember(model) { mutableFloatStateOf(stackY[c]) }
     LaunchedEffect(c, stackY) {
-        val target = stackY[c]
-        var lastNanos = withFrameNanos { it }
-        while (abs(target - cameraYState.floatValue) > 0.3f) {
-            withFrameNanos { now ->
-                val dt = ((now - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
-                lastNanos = now
-                val factor = 1f - exp(-11.5f * dt)
-                cameraYState.floatValue += (target - cameraYState.floatValue) * factor
-            }
+        val target = stackY[c]; var last = withFrameNanos { it }
+        while (abs(target - cameraY.floatValue) > 0.3f) {
+            withFrameNanos { now -> val dt = ((now - last) / 1_000_000_000f).coerceIn(0f, 0.05f); last = now; cameraY.floatValue += (target - cameraY.floatValue) * (1f - exp(-11.5f * dt)) }
         }
-        cameraYState.floatValue = target
+        cameraY.floatValue = target
     }
-
     val tau = (PI * 2.0).toFloat()
     Box(
-        modifier = modifier.graphicsLayer {
+        modifier.graphicsLayer {
             val wMs = wallMsState.value.toFloat()
             translationX = 0.018f * widthPx * sin(tau * wMs / 21_000f)
             rotationX = 6.5f * sin(tau * wMs / 13_000f + 1f)
@@ -2016,654 +1995,269 @@ private fun ShipStage(
     ) {
         for (i in from..to) {
             key(i) {
-                val word = words[i]
-                val m = metrics[i]
-                val cur = words[c]
+                val word = words[i]; val m = metrics[i]; val cur = words[c]
                 val xShift = hashSigned(i + 1) * widthPx * 0.036f
                 val enterMs = min(230f, max(85f, (cur.endMs - cur.startMs) * 0.78f))
-                val zLayer = when {
-                    i == c -> 60f
-                    i < c -> 25f - (c - i)
-                    else -> 10f - (i - c)
-                }
-
-                // Spring pop scale for true theaestheticslyrics active-word jump
-                val targetScale = when {
-                    i == c -> 1.13f
-                    i < c -> max(0.62f, 0.90f - 0.065f * (c - i))
-                    else -> max(0.70f, 0.88f - 0.06f * (i - c))
-                }
-                val animScale by animateFloatAsState(
-                    targetValue = targetScale,
-                    animationSpec = spring(dampingRatio = 0.62f, stiffness = 340f),
-                    label = "shipPop",
-                )
-
-                val textColor by remember(i, c, palette) {
+                val animScale by animateFloatAsState(when { i == c -> 1.13f; i < c -> max(0.62f, 0.90f - 0.065f * (c - i)); else -> max(0.70f, 0.88f - 0.06f * (i - c)) }, spring(0.62f, 340f), label = "shipPop")
+                val textColor by remember(i, c, palette, songMsState) {
                     derivedStateOf {
-                        val t = songMsState.value
-                        val preview = t < words.first().startMs
-                        val wipe = easeOutCubic(clamp01((t - cur.startMs).toFloat() / 140f))
-                        when {
-                            preview -> palette.secondary
-                            i == c -> lerp(palette.secondary, palette.highlightText, wipe)
-                            i == c - 1 -> lerp(palette.highlightText, palette.lyric, easeOutCubic(clamp01((t - cur.startMs).toFloat() / enterMs)))
-                            i < c -> palette.lyric
-                            else -> palette.secondary
-                        }
+                        val t = songMsState.value; val preview = t < words.first().startMs
+                        when { preview -> palette.secondary; i == c -> lerp(palette.secondary, palette.highlightText, easeOutCubic(clamp01((t - cur.startMs).toFloat() / 140f))); i == c - 1 -> lerp(palette.highlightText, palette.lyric, easeOutCubic(clamp01((t - cur.startMs).toFloat() / enterMs))); i < c -> palette.lyric; else -> palette.secondary }
                     }
                 }
-
                 val isFocused = i == c
                 Box(
-                    modifier = Modifier
-                        .zIndex(zLayer)
-                        .size(width = with(density) { m.boxW.toDp() }, height = with(density) { m.boxH.toDp() })
+                    Modifier.zIndex(if (isFocused) 60f else if (i < c) 25f - (c - i) else 10f - (i - c))
+                        .size(with(density) { m.boxW.toDp() }, with(density) { m.boxH.toDp() })
                         .graphicsLayer {
-                            val t = songMsState.value
-                            val preview = t < words.first().startMs
-                            val next = words.getOrNull(c + 1)
-                            val idle = if (preview) 0f else (t - cur.endMs).toFloat()
-                            val nextIn = if (next != null) (next.startMs - t).toFloat() else Float.POSITIVE_INFINITY
-                            val dim = clamp01((idle - 2500f) / 1500f) * clamp01((nextIn - 400f) / 1200f)
-                            val previewFade = if (preview) clamp01((t - (words.first().startMs - PREVIEW_MS)).toFloat() / 800f) else 1f
-
-                            val y = focusY + (stackY[i] - cameraYState.floatValue)
-                            translationX = (widthPx - m.boxW) / 2f + xShift
-                            translationY = y - m.boxH / 2f
-                            scaleX = animScale
-                            scaleY = animScale
-
-                            val baseAlpha = when {
-                                preview -> (if (i == c) 0.72f else if (i == c + 1) 0.34f else 0.14f) * previewFade
-                                i == c -> 1f
-                                i < c -> (1f - min(0.62f, 0.14f * (c - i))) * clamp01(history - (c - i - 1f)) * (1f - 0.6f * dim)
-                                else -> (if (i == c + 1) 0.56f else if (i == c + 2) 0.28f else 0.14f) * (1f - 0.45f * dim)
-                            }
-                            alpha = baseAlpha * clockFade(showClock, y, heightPx)
+                            val t = songMsState.value; val preview = t < words.first().startMs
+                            val y = focusY + (stackY[i] - cameraY.floatValue)
+                            translationX = (widthPx - m.boxW) / 2f + xShift; translationY = y - m.boxH / 2f
+                            scaleX = animScale; scaleY = animScale
+                            val baseA = when { preview -> if (i == c) 0.72f else if (i == c + 1) 0.34f else 0.14f; isFocused -> 1f; i < c -> (1f - min(0.62f, 0.14f * (c - i))) * clamp01(history - (c - i - 1f)); else -> if (i == c + 1) 0.56f else if (i == c + 2) 0.28f else 0.14f }
+                            alpha = baseA * clockFade(topClockActive, y, heightPx)
                         }
                         .drawWithContent {
-                            val t = songMsState.value
-                            val preview = t < words.first().startMs
-                            val p = if (preview) 0f else clamp01((t - cur.startMs).toFloat() / enterMs)
-                            val boxAlpha = when {
-                                preview -> 0f
-                                i == c -> 1f
-                                i == c - 1 -> 1f - clamp01(p * 1.9f)
-                                else -> 0f
-                            }
-                            if (boxAlpha > 0.01f) {
-                                val wipe = if (i == c) easeOutCubic(clamp01((t - cur.startMs).toFloat() / 140f)) else 1f
+                            val t = songMsState.value; val preview = t < words.first().startMs
+                            val boxA = when { preview -> 0f; isFocused -> 1f; i == c - 1 -> 1f - clamp01((t - cur.startMs).toFloat() / enterMs * 1.9f); else -> 0f }
+                            if (boxA > 0.01f) {
+                                val wipe = if (isFocused) easeOutCubic(clamp01((t - cur.startMs).toFloat() / 140f)) else 1f
                                 val drawW = size.width * wipe
-                                // Ambient highlight halo glow behind active word box
-                                if (isFocused && glow > 0.05f) {
-                                    drawRoundRect(
-                                        brush = Brush.radialGradient(
-                                            colors = listOf(
-                                                palette.highlight.copy(alpha = (0.48f * glow).coerceAtMost(0.85f) * boxAlpha),
-                                                Color.Transparent,
-                                            ),
-                                            center = Offset(drawW / 2f, size.height / 2f),
-                                            radius = max(size.width, size.height) * (0.72f + 0.22f * glow),
-                                        ),
-                                        topLeft = Offset(-28f, -24f),
-                                        size = Size(size.width + 56f, size.height + 48f),
-                                    )
-                                }
-                                drawRoundRect(
-                                    color = palette.highlight.copy(alpha = boxAlpha),
-                                    size = Size(drawW, size.height),
-                                    cornerRadius = CornerRadius(m.fontPx * 0.05f),
-                                )
+                                if (isFocused && glow > 0.05f) drawRoundRect(Brush.radialGradient(listOf(palette.highlight.copy(alpha = (0.48f * glow).coerceAtMost(0.85f) * boxA), Color.Transparent), Offset(drawW / 2f, size.height / 2f), max(size.width, size.height) * (0.72f + 0.22f * glow)), Offset(-28f, -24f), Size(size.width + 56f, size.height + 48f))
+                                drawRoundRect(palette.highlight.copy(alpha = boxA), size = Size(drawW, size.height), cornerRadius = CornerRadius(m.fontPx * 0.05f))
                             }
                             drawContent()
                         },
                     contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = word.text,
-                        color = textColor,
-                        style = if (isFocused && glow > 0.05f) {
-                            m.style.copy(
-                                shadow = Shadow(
-                                    color = palette.highlight.copy(alpha = (0.65f * glow).coerceAtMost(0.95f)),
-                                    blurRadius = 18f * glow,
-                                ),
-                            )
-                        } else {
-                            m.style
-                        },
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
+                ) { Text(word.text, color = textColor, style = if (isFocused && glow > 0.05f) m.style.copy(shadow = Shadow(palette.highlight.copy(alpha = (0.65f * glow).coerceAtMost(0.95f)), blurRadius = 18f * glow)) else m.style, maxLines = 1, softWrap = false) }
             }
         }
     }
 }
 
 /* =========================================================================
- * Style 2: FISHEYE — REAL convex dome optical lens (AGSL shader + curved fallback)
+ * Style 2: FISHEYE — Real AGSL convex glass dome shader + curved fallback
  * ========================================================================= */
 @Composable
 private fun FisheyeStage(
-    model: AestheticModel,
-    songMsState: State<Long>,
-    palette: AestheticPalette,
-    showClock: Boolean,
-    glow: Float,
-    textScale: Float,
-    widthPx: Float,
-    heightPx: Float,
-    modifier: Modifier = Modifier,
+    model: AestheticModel, songMsState: State<Long>, palette: AestheticPalette, topClockActive: Boolean, isWide: Boolean,
+    glow: Float, textScale: Float, widthPx: Float, heightPx: Float, modifier: Modifier = Modifier,
 ) {
-    val words = model.words
-    if (words.isEmpty()) return
+    val words = model.words; if (words.isEmpty()) return
     val density = LocalDensity.current
-
-    val history = 6
-    val lookahead = 6
-    val activeIdx by remember(model) {
-        derivedStateOf {
-            val t = songMsState.value
-            val idx = activeWordIndex(model, t)
-            if (idx >= 0) idx else if (t >= words.first().startMs - PREVIEW_MS) 0 else -1
-        }
-    }
-    if (activeIdx < 0) return
-
-    val c = activeIdx
-    val from = max(0, c - history)
-    val to = min(words.lastIndex, c + lookahead)
-    val baseSizePx = min(heightPx * 0.088f, widthPx * 0.092f) * textScale
+    val activeIdx by remember(model, songMsState) { derivedStateOf { val i = activeWordIndex(model, songMsState.value); if (i >= 0) i else 0 } }
+    val c = activeIdx; val from = max(0, c - 6); val to = min(words.lastIndex, c + 6)
+    val baseSizePx = min(heightPx * (if (isWide) 0.11f else 0.088f), widthPx * 0.095f) * textScale
     val fSp = with(density) { baseSizePx.toSp() }
-    val lensRadius = min(heightPx, widthPx) * 0.62f
-    val centerY = heightPx * (if (showClock) 0.56f else 0.50f)
-
-    // Precompute continuous vertical stack positions for smooth damped scroll
+    val lensRadius = min(heightPx, widthPx) * (if (isWide) 0.72f else 0.62f)
+    val centerY = heightPx * (if (topClockActive) 0.56f else 0.50f)
     val stackY = remember(model, baseSizePx) {
         val arr = FloatArray(words.size)
-        for (i in 1 until words.size) {
-            val lineGap = if (words[i].lineIndex != words[i - 1].lineIndex) baseSizePx * 0.28f else 0f
-            arr[i] = arr[i - 1] + baseSizePx * 1.18f + lineGap
-        }
+        for (i in 1 until words.size) arr[i] = arr[i - 1] + baseSizePx * 1.18f + if (words[i].lineIndex != words[i - 1].lineIndex) baseSizePx * 0.28f else 0f
         arr
     }
-    val cameraYState = remember(model) { mutableFloatStateOf(stackY[c]) }
+    val cameraY = remember(model) { mutableFloatStateOf(stackY[c]) }
     LaunchedEffect(c, stackY) {
-        val target = stackY[c]
-        var lastNanos = withFrameNanos { it }
-        while (abs(target - cameraYState.floatValue) > 0.3f) {
-            withFrameNanos { now ->
-                val dt = ((now - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
-                lastNanos = now
-                cameraYState.floatValue += (target - cameraYState.floatValue) * (1f - exp(-11.0f * dt))
-            }
+        val target = stackY[c]; var last = withFrameNanos { it }
+        while (abs(target - cameraY.floatValue) > 0.3f) {
+            withFrameNanos { now -> val dt = ((now - last) / 1_000_000_000f).coerceIn(0f, 0.05f); last = now; cameraY.floatValue += (target - cameraY.floatValue) * (1f - exp(-11.0f * dt)) }
         }
-        cameraYState.floatValue = target
+        cameraY.floatValue = target
     }
-
-    // Android 13+ REAL AGSL convex glass dome refraction shader from lens.ts!
     val lensEffect = remember(widthPx, heightPx, centerY, lensRadius) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && widthPx > 1f && heightPx > 1f) {
             runCatching {
-                val shader = RuntimeShader(FISHEYE_AGSL)
-                shader.setFloatUniform("res", widthPx, heightPx)
-                shader.setFloatUniform("center", widthPx * 0.5f, centerY)
-                shader.setFloatUniform("strength", 0.44f)
-                shader.setFloatUniform("radius", lensRadius)
-                shader.setFloatUniform("aberration", 0.028f)
-                RenderEffect.createRuntimeShaderEffect(shader, "content").asComposeRenderEffect()
+                val s = RuntimeShader(FISHEYE_AGSL)
+                s.setFloatUniform("res", widthPx, heightPx); s.setFloatUniform("center", widthPx * 0.5f, centerY)
+                s.setFloatUniform("strength", 0.44f); s.setFloatUniform("radius", lensRadius); s.setFloatUniform("aberration", 0.028f)
+                RenderEffect.createRuntimeShaderEffect(s, "content").asComposeRenderEffect()
             }.getOrNull()
         } else null
     }
-
-    val current = words[c]
-    val enterMs = min(240f, max(90f, (current.endMs - current.startMs) * 0.8f))
-
-    Box(
-        modifier = modifier.graphicsLayer {
-            // Apply real GPU convex dome refraction shader when available (API 33+)
-            if (lensEffect != null) {
-                renderEffect = lensEffect
-            }
-        },
-    ) {
-        // Subtle lens glass rim for visual authenticity
-        if (lensEffect == null) {
-            Canvas(Modifier.fillMaxSize()) {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color.White.copy(alpha = 0.06f), Color.Transparent),
-                        center = Offset(size.width * 0.36f, centerY - lensRadius * 0.34f),
-                        radius = lensRadius * 0.65f,
-                    ),
-                    center = Offset(size.width * 0.5f, centerY),
-                    radius = lensRadius,
-                )
-            }
-        }
-
+    val cur = words[c]; val enterMs = min(240f, max(90f, (cur.endMs - cur.startMs) * 0.8f))
+    Box(modifier.graphicsLayer { if (lensEffect != null) renderEffect = lensEffect }) {
         for (i in from..to) {
             key(i) {
-                val word = words[i]
-                val isCurrent = i == c
-                val textColor by remember(i, c, palette) {
+                val word = words[i]; val isCurrent = i == c
+                val textColor by remember(i, c, palette, songMsState) {
                     derivedStateOf {
-                        val t = songMsState.value
-                        val preview = t < words.first().startMs
-                        val wipe = if (preview) 0f else easeOutCubic(clamp01((t - current.startMs).toFloat() / 150f))
-                        when {
-                            preview -> palette.secondary
-                            i == c -> lerp(palette.secondary, palette.highlightText, wipe)
-                            i < c -> palette.lyric
-                            else -> palette.secondary
-                        }
+                        val t = songMsState.value; val preview = t < words.first().startMs
+                        when { preview -> palette.secondary; isCurrent -> lerp(palette.secondary, palette.highlightText, easeOutCubic(clamp01((t - cur.startMs).toFloat() / 150f))); i < c -> palette.lyric; else -> palette.secondary }
                     }
                 }
-
                 Box(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
+                    Modifier.align(Alignment.TopCenter)
                         .graphicsLayer {
-                            val t = songMsState.value
-                            val preview = t < words.first().startMs
-                            val rawRelY = stackY[i] - cameraYState.floatValue
+                            val t = songMsState.value; val preview = t < words.first().startMs
+                            val rawRelY = stackY[i] - cameraY.floatValue
                             val normR = (abs(rawRelY) / max(1f, lensRadius)).coerceIn(0f, 1.35f)
                             val dome = if (normR < 1f) sqrt(1f - normR * normR) else 0f
-                            val useFallbackCurve = lensEffect == null
-
-                            // On API 33+, the real RuntimeShader bends the pixels spherically!
-                            // On API 32-, bend geometrically with bowing scale + rotationX curve.
-                            val warpedY = if (useFallbackCurve) {
-                                centerY + rawRelY * lerpFloat(0.68f, 1.24f, dome)
-                            } else {
-                                centerY + rawRelY
-                            }
+                            val fallback = lensEffect == null
+                            val warpedY = if (fallback) centerY + rawRelY * lerpFloat(0.68f, 1.24f, dome) else centerY + rawRelY
                             translationY = warpedY - baseSizePx * 0.65f
-                            if (useFallbackCurve) {
-                                val mag = lerpFloat(0.66f, 1.48f, dome.pow(1.35f))
-                                scaleX = mag * lerpFloat(0.84f, 1.08f, dome)
-                                scaleY = mag * lerpFloat(0.68f, 1.04f, dome)
-                                rotationX = (-rawRelY / max(1f, lensRadius)).coerceIn(-1f, 1f) * 42f
-                                cameraDistance = 10f * density.density
-                            } else {
-                                val pop = if (isCurrent) {
-                                    lerpFloat(0.92f, 1.06f, easeOutBack(clamp01((t - current.startMs).toFloat() / enterMs)))
-                                } else 1f
-                                scaleX = pop
-                                scaleY = pop
-                            }
-
-                            val baseAlpha = when {
-                                preview -> if (i == c) 0.68f else if (i == c + 1) 0.36f else 0.18f
-                                i == c -> 1f
-                                i < c -> (1f - min(0.55f, 0.10f * (c - i))) * clamp01(history - (c - i - 1f))
-                                else -> if (i == c + 1) 0.62f else if (i == c + 2) 0.36f else 0.18f
-                            }
-                            val rimFade = lerpFloat(1f, 0.42f, clamp01((normR - 0.62f) / 0.48f))
-                            alpha = baseAlpha * rimFade * clockFade(showClock, warpedY, heightPx)
+                            if (fallback) { val mag = lerpFloat(0.66f, 1.48f, dome.pow(1.35f)); scaleX = mag * lerpFloat(0.84f, 1.08f, dome); scaleY = mag * lerpFloat(0.68f, 1.04f, dome); rotationX = (-rawRelY / max(1f, lensRadius)).coerceIn(-1f, 1f) * 42f; cameraDistance = 10f * density.density }
+                            else { val pop = if (isCurrent) lerpFloat(0.92f, 1.06f, easeOutBack(clamp01((t - cur.startMs).toFloat() / enterMs))) else 1f; scaleX = pop; scaleY = pop }
+                            val baseA = when { preview -> if (i == c) 0.68f else if (i == c + 1) 0.36f else 0.18f; isCurrent -> 1f; i < c -> (1f - min(0.55f, 0.10f * (c - i))) * clamp01(6 - (c - i - 1f)); else -> if (i == c + 1) 0.62f else if (i == c + 2) 0.36f else 0.18f }
+                            alpha = baseA * lerpFloat(1f, 0.42f, clamp01((normR - 0.62f) / 0.48f)) * clockFade(topClockActive, warpedY, heightPx)
                         }
                         .drawWithContent {
-                            val t = songMsState.value
-                            val preview = t < words.first().startMs
-                            val boxAlpha = when {
-                                preview -> 0f
-                                i == c -> 1f
-                                i == c - 1 -> 1f - clamp01((t - current.startMs).toFloat() / 220f)
-                                else -> 0f
-                            }
-                            if (boxAlpha > 0.01f) {
-                                val wipe = if (i == c) easeOutCubic(clamp01((t - current.startMs).toFloat() / 150f)) else 1f
-                                drawRoundRect(
-                                    color = palette.highlight.copy(alpha = boxAlpha),
-                                    size = Size(size.width * wipe, size.height),
-                                    cornerRadius = CornerRadius(baseSizePx * 0.06f),
-                                )
-                            }
+                            val t = songMsState.value; val preview = t < words.first().startMs
+                            val boxA = when { preview -> 0f; isCurrent -> 1f; i == c - 1 -> 1f - clamp01((t - cur.startMs).toFloat() / 220f); else -> 0f }
+                            if (boxA > 0.01f) drawRoundRect(palette.highlight.copy(alpha = boxA), size = Size(size.width * if (isCurrent) easeOutCubic(clamp01((t - cur.startMs).toFloat() / 150f)) else 1f, size.height), cornerRadius = CornerRadius(baseSizePx * 0.06f))
                             drawContent()
                         }
-                        .padding(
-                            horizontal = with(density) { (baseSizePx * 0.16f).toDp() },
-                            vertical = with(density) { (baseSizePx * 0.08f).toDp() },
-                        ),
+                        .padding(with(density) { (baseSizePx * 0.16f).toDp() }, with(density) { (baseSizePx * 0.08f).toDp() }),
                     contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = word.text,
-                        color = textColor,
-                        fontSize = fSp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = (-0.02f * fSp.value).sp,
-                        style = if (isCurrent && glow > 0.05f) {
-                            TextStyle(shadow = Shadow(palette.highlight.copy(alpha = (0.7f * glow).coerceAtMost(0.95f)), blurRadius = 16f * glow))
-                        } else TextStyle.Default,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
+                ) { Text(word.text, color = textColor, fontSize = fSp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.02f * fSp.value).sp, style = if (isCurrent && glow > 0.05f) TextStyle(shadow = Shadow(palette.highlight.copy(alpha = (0.7f * glow).coerceAtMost(0.95f)), blurRadius = 16f * glow)) else TextStyle.Default, maxLines = 1, softWrap = false) }
             }
         }
     }
 }
 
 /* =========================================================================
- * Style 3: LINES — Smooth damped karaoke sheet with lush active glow & blur
+ * Style 3: LINES — Fixed landscape proportions & instant preview!
  * ========================================================================= */
 @Composable
 private fun LinesStage(
-    model: AestheticModel,
-    songMsState: State<Long>,
-    palette: AestheticPalette,
-    showClock: Boolean,
-    glow: Float,
-    textScale: Float,
-    widthPx: Float,
-    heightPx: Float,
-    modifier: Modifier = Modifier,
+    model: AestheticModel, songMsState: State<Long>, palette: AestheticPalette, topClockActive: Boolean, isWide: Boolean,
+    glow: Float, textScale: Float, widthPx: Float, heightPx: Float, modifier: Modifier = Modifier,
 ) {
-    val density = LocalDensity.current
-    val lines = model.lines
-    val activeIdx by remember(model) {
-        derivedStateOf { resolveLineState(lines, songMsState.value)?.index ?: -1 }
-    }
-    if (activeIdx < 0) return
-
-    val a = activeIdx
-    val activeLine = lines[a]
-    val fontPx = min(heightPx * 0.054f, widthPx * 0.066f) * textScale
+    val density = LocalDensity.current; val lines = model.lines
+    val st by remember(model, songMsState) { derivedStateOf { resolveLineState(lines, songMsState.value) } }
+    val curState = st ?: return
+    val a = curState.index; val activeLine = lines[a]
+    val fontPx = min(heightPx * (if (isWide) 0.072f else 0.054f), widthPx * (if (isWide) 0.054f else 0.066f)) * textScale
     val fontSp = with(density) { fontPx.toSp() }
-    val rowStepPx = fontPx * 2.25f
-    val focusY = heightPx * (if (showClock) 0.56f else 0.46f)
-    val distOpacity = remember { floatArrayOf(1f, 0.50f, 0.30f, 0.18f, 0.11f, 0.07f) }
+    val rowStepPx = fontPx * 2.1f
+    val focusY = heightPx * (if (topClockActive) 0.56f else 0.46f)
+    val distOpacity = remember { floatArrayOf(1f, 0.52f, 0.30f, 0.18f, 0.10f) }
 
     val smoothLineIdx = remember(model) { mutableFloatStateOf(a.toFloat()) }
     LaunchedEffect(a) {
-        val target = a.toFloat()
-        var lastNanos = withFrameNanos { it }
+        val target = a.toFloat(); var last = withFrameNanos { it }
         while (abs(target - smoothLineIdx.floatValue) > 0.004f) {
-            withFrameNanos { now ->
-                val dt = ((now - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
-                lastNanos = now
-                smoothLineIdx.floatValue += (target - smoothLineIdx.floatValue) * (1f - exp(-8.5f * dt))
-            }
+            withFrameNanos { now -> val dt = ((now - last) / 1_000_000_000f).coerceIn(0f, 0.05f); last = now; smoothLineIdx.floatValue += (target - smoothLineIdx.floatValue) * (1f - exp(-8.8f * dt)) }
         }
         smoothLineIdx.floatValue = target
     }
-
     val blurCache = remember(density) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            Array(5) { tier ->
-                val px = with(density) { (tier * 1.4f).dp.toPx() }.coerceAtMost(18f)
-                if (px > 0.5f) RenderEffect.createBlurEffect(px, px, Shader.TileMode.DECAL).asComposeRenderEffect() else null
-            }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Array(4) { tier ->
+            val px = with(density) { (tier * 1.3f).dp.toPx() }.coerceAtMost(14f)
+            if (px > 0.5f) RenderEffect.createBlurEffect(px, px, Shader.TileMode.DECAL).asComposeRenderEffect() else null
         } else null
     }
-
-    Box(modifier = modifier) {
-        val lo = max(0, a - 3)
-        val hi = min(lines.lastIndex, a + 5)
+    Box(modifier) {
+        val lo = max(0, a - 2); val hi = min(lines.lastIndex, a + 3)
         for (i in lo..hi) {
             key(i) {
-                val d = i - a
-                val line = lines[i]
-                val blurTier = max(0, abs(d) - 1).coerceAtMost(4)
-                val wordStep by remember(i, a, line) {
-                    derivedStateOf {
-                        if (d != 0) -1 else {
-                            val t = songMsState.value
-                            if (t < lines.first().startMs) -1 else wordInLine(line, t)
-                        }
-                    }
-                }
-                val wordFillBucket by remember(i, a, wordStep) {
+                val d = i - a; val line = lines[i]; val blurTier = max(0, abs(d) - 1).coerceAtMost(3)
+                val wordStep by remember(i, a, line, songMsState) { derivedStateOf { if (d != 0 || curState.preview) -1 else wordInLine(line, songMsState.value) } }
+                val fillBucket by remember(i, a, wordStep, songMsState) {
                     derivedStateOf {
                         if (d != 0 || wordStep !in line.words.indices) 0 else {
                             val w = line.words[wordStep]
-                            val wp = clamp01((songMsState.value - w.startMs).toFloat() / max(1L, w.endMs - w.startMs).toFloat())
-                            (wp * 10f).roundToInt()
+                            (clamp01((songMsState.value - w.startMs).toFloat() / max(1L, w.endMs - w.startMs).toFloat()) * 10f).roundToInt()
                         }
                     }
                 }
-
-                val annotated = remember(line, d, wordStep, wordFillBucket, palette, glow) {
+                val annotated = remember(line, d, wordStep, fillBucket, palette, glow) {
                     buildAnnotatedString {
-                        if (line.words.isEmpty()) {
-                            withStyle(SpanStyle(color = palette.secondary.copy(alpha = 0.5f))) { append("• • •") }
-                        } else {
-                            line.words.forEachIndexed { k, w ->
-                                if (k > 0) append(' ')
-                                val color = when {
-                                    d < 0 || (d == 0 && k < wordStep) -> palette.lyric
-                                    d == 0 && k == wordStep -> lerp(
-                                        palette.secondary.copy(alpha = 0.55f),
-                                        palette.highlightText,
-                                        easeOutCubic(wordFillBucket / 10f),
-                                    )
-                                    else -> palette.secondary.copy(alpha = 0.48f)
-                                }
-                                val isGlowWord = d == 0 && k == wordStep && glow > 0.05f
-                                withStyle(
-                                    SpanStyle(
-                                        color = color,
-                                        shadow = if (isGlowWord) {
-                                            Shadow(
-                                                palette.highlight.copy(alpha = (0.72f * glow).coerceAtMost(0.95f)),
-                                                blurRadius = fontPx * 0.48f * glow,
-                                            )
-                                        } else null,
-                                    ),
-                                ) { append(w.text) }
-                            }
+                        if (line.words.isEmpty()) withStyle(SpanStyle(color = palette.secondary.copy(alpha = 0.5f))) { append("• • •") }
+                        else line.words.forEachIndexed { k, w ->
+                            if (k > 0) append(' ')
+                            val c = when { d < 0 || (d == 0 && k < wordStep) -> palette.lyric; d == 0 && k == wordStep -> lerp(palette.secondary.copy(alpha = 0.55f), palette.highlightText, easeOutCubic(fillBucket / 10f)); else -> palette.secondary.copy(alpha = 0.50f) }
+                            withStyle(SpanStyle(color = c, shadow = if (d == 0 && k == wordStep && glow > 0.05f) Shadow(palette.highlight.copy(alpha = (0.72f * glow).coerceAtMost(0.95f)), blurRadius = fontPx * 0.45f * glow) else null)) { append(w.text) }
                         }
                     }
                 }
-
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = with(density) { (widthPx * 0.09f).toDp() })
+                    Modifier.fillMaxWidth().padding(horizontal = with(density) { (widthPx * 0.08f).toDp() })
                         .graphicsLayer {
-                            val st = resolveLineState(lines, songMsState.value)
-                            val preview = st?.preview == true
-                            val previewFade = st?.previewFade ?: 1f
-                            val dim = if (preview) 0f else gapDim(activeLine, lines.getOrNull(a + 1), songMsState.value)
-                            val delta = i - smoothLineIdx.floatValue
-                            val focus = clamp01(1f - abs(delta))
-                            val y = focusY + delta * rowStepPx
-                            translationY = y - fontPx * 0.7f
-                            val s = lerpFloat(0.88f, 1.03f, focus)
-                            scaleX = s
-                            scaleY = s
-                            val step = min(distOpacity.lastIndex, abs(d))
-                            alpha = lerpFloat(distOpacity[step], 1f, focus) *
-                                (1f - 0.55f * dim * if (d == 0) 1f else 0.5f) *
-                                clockFade(showClock, y, heightPx) * previewFade
+                            val delta = i - smoothLineIdx.floatValue; val focus = clamp01(1f - abs(delta))
+                            val y = focusY + delta * rowStepPx; translationY = y - fontPx * 0.65f
+                            val s = lerpFloat(0.90f, 1.03f, focus); scaleX = s; scaleY = s
+                            val dim = if (curState.preview) 0f else gapDim(activeLine, lines.getOrNull(a + 1), songMsState.value)
+                            alpha = lerpFloat(distOpacity[min(distOpacity.lastIndex, abs(d))], 1f, focus) * (1f - 0.5f * dim * if (d == 0) 1f else 0.5f) * clockFade(topClockActive, y, heightPx) * curState.previewFade
                             transformOrigin = TransformOrigin(0f, 0.5f)
                             renderEffect = blurCache?.get(blurTier)
                         },
-                ) {
-                    Text(
-                        text = annotated,
-                        fontSize = fontSp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = (-0.02f * fontSp.value).sp,
-                        lineHeight = fontSp * 1.24f,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                ) { Text(annotated, fontSize = fontSp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.02f * fontSp.value).sp, lineHeight = fontSp * 1.22f, maxLines = 2, overflow = TextOverflow.Ellipsis) }
             }
         }
     }
 }
 
 /* =========================================================================
- * Style 4: CODE — Wraps cleanly with ZERO cut-off lyrics + glowing cursor
+ * Style 4: CODE — Fixed landscape bounds, wrapping, zero cutoff!
  * ========================================================================= */
 @Composable
 private fun CodeStage(
-    model: AestheticModel,
-    songMsState: State<Long>,
-    wallMsState: State<Long>,
-    palette: AestheticPalette,
-    showClock: Boolean,
-    glow: Float,
-    textScale: Float,
-    widthPx: Float,
-    heightPx: Float,
-    modifier: Modifier = Modifier,
+    model: AestheticModel, songMsState: State<Long>, wallMsState: State<Long>, palette: AestheticPalette,
+    topClockActive: Boolean, isWide: Boolean, glow: Float, textScale: Float, widthPx: Float, heightPx: Float, modifier: Modifier = Modifier,
 ) {
-    val density = LocalDensity.current
-    val lines = model.lines
-    val state by remember(model) { derivedStateOf { resolveLineState(lines, songMsState.value) } }
-    val st = state ?: return
-
-    val a = st.index
-    val activeLine = lines[a]
-    val maxRows = 7
-    val fontPx = min(heightPx * 0.028f, widthPx * 0.036f) * textScale
+    val density = LocalDensity.current; val lines = model.lines
+    val st by remember(model, songMsState) { derivedStateOf { resolveLineState(lines, songMsState.value) } }
+    val curState = st ?: return
+    val a = curState.index; val activeLine = lines[a]
+    val maxRows = if (isWide) 5 else 7
+    val fontPx = min(heightPx * (if (isWide) 0.044f else 0.028f), widthPx * (if (isWide) 0.028f else 0.036f)) * textScale
     val fontSp = with(density) { fontPx.toSp() }
     val cursorOn by remember { derivedStateOf { ((wallMsState.value / 530L) % 2L) == 0L } }
 
-    val typedTick by remember(model, a) {
+    val typedTick by remember(model, a, songMsState) {
         derivedStateOf {
             val t = songMsState.value
-            if (t < lines.first().startMs) 0 else {
+            if (curState.preview) 0 else {
                 var chars = 0
-                for (w in activeLine.words) {
-                    if (t < w.startMs) break
-                    val span = max(90f, (w.endMs - w.startMs) * 0.7f)
-                    chars += ceil(w.text.length * clamp01((t - w.startMs).toFloat() / span)).toInt()
-                }
-                val gapDots = if (activeLine.words.isNotEmpty() && t - activeLine.endMs > 1_500L) {
-                    (((t - activeLine.endMs - 1_500L) / 450L) % 4L).toInt() + 100
-                } else 0
-                chars + gapDots * 1000
+                for (w in activeLine.words) { if (t < w.startMs) break; chars += ceil(w.text.length * clamp01((t - w.startMs).toFloat() / max(90f, (w.endMs - w.startMs) * 0.7f))).toInt() }
+                chars + (if (activeLine.words.isNotEmpty() && t - activeLine.endMs > 1_500L) ((((t - activeLine.endMs - 1_500L) / 450L) % 4L).toInt() + 100) * 1000 else 0)
             }
         }
     }
-
-    val rows = remember(a, typedTick, palette, glow) {
-        val t = songMsState.value
-        val startIdx = max(0, a - maxRows + 1)
-        val out = mutableListOf<Triple<Int, androidx.compose.ui.text.AnnotatedString, Boolean>>()
-        var typing = false
+    val rows = remember(model, a, typedTick, palette, glow, curState.preview) {
+        val t = songMsState.value; val startIdx = max(0, a - maxRows + 1)
+        val out = mutableListOf<Triple<Int, androidx.compose.ui.text.AnnotatedString, Boolean>>(); var typing = false
         for (i in startIdx..a) {
             val line = lines[i]
-            if (line.words.isEmpty()) {
-                out.add(Triple(i + 1, buildAnnotatedString {
-                    withStyle(SpanStyle(color = palette.secondary.copy(alpha = 0.6f), fontStyle = FontStyle.Italic)) {
-                        append("// ♪")
-                    }
-                }, false))
-                continue
-            }
+            if (line.words.isEmpty()) { out.add(Triple(i + 1, buildAnnotatedString { withStyle(SpanStyle(color = palette.secondary.copy(alpha = 0.6f), fontStyle = FontStyle.Italic)) { append("// ♪") } }, false)); continue }
             val text = buildAnnotatedString {
                 val isCur = i == a
                 for ((wi, w) in line.words.withIndex()) {
-                    if (isCur && (st.preview || t < w.startMs)) break
-                    val shown = if (!isCur) w.text else {
-                        val span = max(90f, (w.endMs - w.startMs) * 0.7f)
-                        val count = ceil(w.text.length * clamp01((t - w.startMs).toFloat() / span))
-                            .toInt().coerceIn(0, w.text.length)
-                        if (count < w.text.length) typing = true
-                        w.text.substring(0, count)
+                    if (isCur && !curState.preview && t < w.startMs) break
+                    val shown = if (!isCur || curState.preview) w.text else {
+                        val n = ceil(w.text.length * clamp01((t - w.startMs).toFloat() / max(90f, (w.endMs - w.startMs) * 0.7f))).toInt().coerceIn(0, w.text.length)
+                        if (n < w.text.length) typing = true
+                        w.text.substring(0, n)
                     }
                     if (wi > 0) append(' ')
-                    val isNum = w.text.all { it.isDigit() }
                     val isKw = shipScale(w.text) <= 0.52f
-                    withStyle(
-                        SpanStyle(
-                            color = when {
-                                isNum -> palette.secondary
-                                isKw -> palette.highlight
-                                else -> palette.lyric
-                            },
-                            fontWeight = if (isKw) FontWeight.Bold else FontWeight.Medium,
-                            shadow = if (isCur && glow > 0.05f) {
-                                Shadow(palette.highlight.copy(alpha = (0.45f * glow).coerceAtMost(0.8f)), blurRadius = 10f * glow)
-                            } else null,
-                        ),
-                    ) { append(shown) }
+                    withStyle(SpanStyle(color = when { w.text.all { it.isDigit() } -> palette.secondary; isKw -> palette.highlight; else -> palette.lyric }, fontWeight = if (isKw) FontWeight.Bold else FontWeight.Medium, shadow = if (isCur && glow > 0.05f) Shadow(palette.highlight.copy(alpha = (0.45f * glow).coerceAtMost(0.8f)), blurRadius = 10f * glow) else null)) { append(shown) }
                 }
             }
             out.add(Triple(i + 1, text, i == a))
         }
-        val nextLine = lines.getOrNull(a + 1)
-        if (!st.preview && activeLine.words.isNotEmpty() &&
-            t - activeLine.endMs > 1_500L && (nextLine == null || nextLine.startMs - t > 300L)
-        ) {
-            val dots = ".".repeat((((t - activeLine.endMs - 1_500L) / 450L) % 4L).toInt())
-            out.add(Triple(a + 2, buildAnnotatedString {
-                withStyle(SpanStyle(color = palette.secondary.copy(alpha = 0.6f), fontStyle = FontStyle.Italic)) {
-                    append("// ♪$dots")
-                }
-            }, true))
-        }
         out.takeLast(maxRows) to typing
     }
-
     val (visible, typingActive) = rows
-    // Use a bottom-aligned Column so wrapped multi-line lyrics NEVER overlap or cut off!
     Box(
-        modifier = modifier
-            .alpha(st.previewFade)
-            .padding(
-                start = with(density) { (widthPx * 0.07f).toDp() },
-                end = with(density) { (widthPx * 0.07f).toDp() },
-                bottom = with(density) { (heightPx * if (showClock) 0.16f else 0.18f).toDp() },
-                top = with(density) { (heightPx * if (showClock) 0.24f else 0.10f).toDp() },
-            ),
+        modifier.alpha(curState.previewFade).padding(
+            start = with(density) { (widthPx * 0.06f).toDp() }, end = with(density) { (widthPx * 0.06f).toDp() },
+            top = with(density) { (heightPx * if (topClockActive) 0.24f else 0.12f).toDp() },
+            bottom = with(density) { (heightPx * if (isWide) 0.12f else 0.16f).toDp() },
+        ),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.BottomStart),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            visible.forEachIndexed { idx, (lineNumber, text, isNewest) ->
-                val age = visible.lastIndex - idx
-                val rowAlpha = max(0.24f, 1f - 0.12f * age)
+        Column(Modifier.fillMaxWidth().align(Alignment.CenterStart), verticalArrangement = Arrangement.spacedBy(if (isWide) 10.dp else 8.dp)) {
+            visible.forEachIndexed { idx, (lineNum, text, isNewest) ->
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .alpha(rowAlpha)
-                        .background(
-                            if (isNewest) {
-                                Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.08f), Color.Transparent))
-                            } else {
-                                Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
-                            },
-                            shape = RoundedCornerShape(6.dp),
-                        )
+                    Modifier.fillMaxWidth().alpha(max(0.26f, 1f - 0.14f * (visible.lastIndex - idx)))
+                        .background(if (isNewest) Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.08f), Color.Transparent)) else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent)), RoundedCornerShape(6.dp))
                         .padding(horizontal = 6.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    Text(lineNum.toString().padStart(2, ' '), color = palette.secondary.copy(alpha = if (isNewest) 0.92f else 0.42f), fontFamily = FontFamily.Monospace, fontSize = fontSp, modifier = Modifier.widthIn(min = 26.dp), textAlign = TextAlign.End)
                     Text(
-                        text = lineNumber.toString().padStart(2, ' '),
-                        color = palette.secondary.copy(alpha = if (isNewest) 0.92f else 0.42f),
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = fontSp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.widthIn(min = 26.dp),
-                        textAlign = TextAlign.End,
-                    )
-                    Text(
-                        text = buildAnnotatedString {
-                            append(text)
-                            if (isNewest && (typingActive || cursorOn)) {
-                                withStyle(SpanStyle(color = palette.highlight, fontWeight = FontWeight.Bold)) {
-                                    append("▌")
-                                }
-                            }
-                        },
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = fontSp,
-                        lineHeight = fontSp * 1.38f,
-                        softWrap = true,
-                        modifier = Modifier.weight(1f),
+                        buildAnnotatedString { append(text); if (isNewest && (typingActive || cursorOn)) withStyle(SpanStyle(color = palette.highlight, fontWeight = FontWeight.Bold)) { append("▌") } },
+                        fontFamily = FontFamily.Monospace, fontSize = fontSp, lineHeight = fontSp * 1.34f, softWrap = true, modifier = Modifier.weight(1f),
                     )
                 }
             }
@@ -2672,7 +2266,7 @@ private fun CodeStage(
 }
 
 /* =========================================================================
- * Style 5: MESSAGES — Smooth spring lift + glowing active bubble + typing dots
+ * Style 5: MESSAGES — Uses main lyrics tab SyllableSyncLine animation!
  * ========================================================================= */
 @Composable
 private fun MessagesStage(
@@ -2680,164 +2274,198 @@ private fun MessagesStage(
     songMsState: State<Long>,
     wallMsState: State<Long>,
     palette: AestheticPalette,
-    showClock: Boolean,
+    topClockActive: Boolean,
+    isWide: Boolean,
     glow: Float,
     textScale: Float,
+    animationsEnabled: Boolean,
+    lyricAnim: AestheticLyricAnim,
+    motionFeel: AestheticMotionFeel,
     widthPx: Float,
     heightPx: Float,
     modifier: Modifier = Modifier,
 ) {
     val lines = model.lines
-    val state by remember(model) { derivedStateOf { resolveLineState(lines, songMsState.value) } }
-    val st = state ?: return
-    val shownUpTo = if (st.preview) -1 else st.index
+    val st by remember(model, songMsState) { derivedStateOf { resolveLineState(lines, songMsState.value) } }
+    val curState = st ?: return
+    val shownUpTo = curState.index
     val density = LocalDensity.current
-
     val sides = remember(lines) {
-        val result = ArrayList<Boolean>(lines.size)
+        val r = ArrayList<Boolean>(lines.size)
         lines.forEachIndexed { i, line ->
             val pause = i > 0 && line.startMs - lines[i - 1].endMs > 2_500L
-            result.add(if (i == 0) false else if (pause) !result[i - 1] else result[i - 1])
+            r.add(if (i == 0) false else if (pause) !r[i - 1] else r[i - 1])
         }
-        result
+        r
     }
-
     val nextIdx = shownUpTo + 1
-    val hasTyping by remember(nextIdx, lines) {
+    val hasTyping by remember(nextIdx, lines, songMsState) {
         derivedStateOf {
-            if (nextIdx !in lines.indices) false else {
+            if (curState.preview || nextIdx !in lines.indices) false else {
                 val next = lines[nextIdx]
-                val fromMs = max(
-                    next.startMs - 1_400L,
-                    if (nextIdx > 0) lines[nextIdx - 1].startMs + 380L else Long.MIN_VALUE,
-                )
+                val fromMs = max(next.startMs - 1_400L, if (nextIdx > 0) lines[nextIdx - 1].startMs + 380L else Long.MIN_VALUE)
                 songMsState.value in fromMs until next.startMs && (next.startMs - fromMs) >= 500L
             }
         }
     }
-
-    // Smooth Animatable lift whenever a new bubble or typing indicator appears
     val liftAnim = remember { Animatable(0f) }
-    LaunchedEffect(shownUpTo, hasTyping) {
-        liftAnim.snapTo(with(density) { 42.dp.toPx() })
-        liftAnim.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 260f))
+    LaunchedEffect(shownUpTo, hasTyping, animationsEnabled, motionFeel) {
+        if (!animationsEnabled) {
+            liftAnim.snapTo(0f)
+        } else {
+            liftAnim.snapTo(with(density) { 36.dp.toPx() })
+            liftAnim.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 260f * motionFeel.speedMul))
+        }
     }
 
-    val fontPx = min(heightPx * 0.030f, widthPx * 0.044f) * textScale
+    val fontPx = min(heightPx * (if (isWide) 0.044f else 0.030f), widthPx * (if (isWide) 0.032f else 0.044f)) * textScale
     val fontSp = with(density) { fontPx.toSp() }
-    val startIdx = max(0, shownUpTo - 6)
+    val startIdx = max(0, shownUpTo - if (isWide) 3 else 5)
+    val useMainLyricsAnim = animationsEnabled && (lyricAnim == AestheticLyricAnim.SYLLABLE || lyricAnim == AestheticLyricAnim.WORD)
+    val mainSyncMode = if (lyricAnim == AestheticLyricAnim.WORD) LyricsSyncMode.WORD else LyricsSyncMode.SYLLABLE
+    val bubbleVisualSettings = remember(glow, fontSp, motionFeel) {
+        LyricVisualSettings(
+            glowIntensity = (glow * 0.90f).coerceIn(0f, 2.2f),
+            glowRadius = (glow * 0.80f).coerceIn(0.35f, 1.8f),
+            jumpStrength = motionFeel.jumpMul,
+            inactiveBlur = 0f,
+            lyricsSize = (fontSp.value / 38.4f).coerceIn(0.4f, 1.5f),
+        )
+    }
+    val bubbleTextStyle = remember(fontSp) {
+        TextStyle(
+            fontSize = fontSp,
+            fontWeight = FontWeight.SemiBold,
+            lineHeight = fontSp * 1.26f,
+        )
+    }
 
     Box(
-        modifier = modifier.padding(
-            start = with(density) { (widthPx * 0.07f).toDp() },
-            end = with(density) { (widthPx * 0.07f).toDp() },
-            bottom = with(density) { (heightPx * if (showClock) 0.14f else 0.16f).toDp() },
+        modifier.padding(
+            start = with(density) { (widthPx * 0.06f).toDp() },
+            end = with(density) { (widthPx * 0.06f).toDp() },
+            top = with(density) { (heightPx * if (topClockActive) 0.24f else 0.08f).toDp() },
+            bottom = with(density) { (heightPx * if (isWide) 0.14f else 0.16f).toDp() },
         ),
     ) {
         Column(
-            modifier = Modifier
+            Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
                 .graphicsLayer { translationY = liftAnim.value },
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (shownUpTo >= 0) {
-                for (i in startIdx..shownUpTo) {
-                    key(i) {
-                        val line = lines[i]
-                        val out = sides[i]
-                        val isLive = i == shownUpTo
-                        val age = shownUpTo - i
-                        val bubbleAlpha = max(0.28f, 1f - 0.11f * age)
-                        val bgColor = when {
-                            isLive -> palette.highlight
-                            out -> palette.highlight.copy(alpha = 0.30f)
-                            else -> palette.secondary.copy(alpha = 0.15f)
+            for (i in startIdx..shownUpTo) {
+                key(i) {
+                    val line = lines[i]
+                    val out = sides[i]
+                    val isLive = i == shownUpTo
+                    val shape = RoundedCornerShape(20.dp, 20.dp, if (out) 20.dp else 6.dp, if (out) 6.dp else 20.dp)
+                    val bubbleBg = when {
+                        isLive -> palette.highlight
+                        out -> palette.highlight.copy(alpha = 0.30f)
+                        else -> palette.secondary.copy(alpha = 0.15f)
+                    }
+                    val lyricLine = remember(line) {
+                        val src = line.sourceLine
+                        if (src != null && src.words.isNotEmpty()) {
+                            src
+                        } else {
+                            LyricLine(
+                                startTimeMs = line.startMs,
+                                text = line.text,
+                                words = line.words.mapIndexed { idx, w ->
+                                    LyricWord(w.startMs, w.endMs, if (idx < line.words.lastIndex) "${w.text} " else w.text)
+                                },
+                                endTimeMs = line.endMs,
+                                isEstimatedWords = false,
+                                isSyllablePrecise = false,
+                                isOppositeAligned = out,
+                            )
                         }
-                        val shape = RoundedCornerShape(
-                            topStart = 20.dp,
-                            topEnd = 20.dp,
-                            bottomStart = if (out) 20.dp else 6.dp,
-                            bottomEnd = if (out) 6.dp else 20.dp,
-                        )
-                        val curWord by remember(i, isLive, line) {
-                            derivedStateOf { if (isLive) wordInLine(line, songMsState.value) else Int.MAX_VALUE }
-                        }
-                        val annotated = remember(line, isLive, out, curWord, palette) {
-                            buildAnnotatedString {
-                                if (line.words.isEmpty()) {
-                                    withStyle(SpanStyle(color = palette.highlightText)) { append("♪") }
-                                } else {
-                                    val baseText = if (isLive || out) palette.highlightText else palette.secondary
-                                    line.words.forEachIndexed { k, w ->
-                                        if (k > 0) append(' ')
-                                        withStyle(SpanStyle(color = baseText.copy(alpha = if (k <= curWord) 1f else 0.50f))) {
-                                            append(w.text)
+                    }
+
+                    Box(Modifier.fillMaxWidth(), contentAlignment = if (out) Alignment.CenterEnd else Alignment.CenterStart) {
+                        Box(
+                            Modifier
+                                .widthIn(max = with(density) { (widthPx * if (isWide) 0.64f else 0.76f).toDp() })
+                                .graphicsLayer {
+                                    val pop = if (animationsEnabled && isLive && !curState.preview) {
+                                        easeOutBack((songMsState.value - line.startMs).toFloat() / (360f / motionFeel.speedMul)).coerceIn(0f, 1.12f)
+                                    } else 1f
+                                    scaleX = pop
+                                    scaleY = pop
+                                    alpha = max(0.30f, 1f - 0.14f * (shownUpTo - i)) * curState.previewFade
+                                    transformOrigin = TransformOrigin(if (out) 1f else 0f, 1f)
+                                    clip = false
+                                }
+                                .drawWithContent {
+                                    if (isLive && glow > 0.05f) {
+                                        drawRoundRect(
+                                            palette.highlight.copy(alpha = (0.28f * glow).coerceAtMost(0.55f)),
+                                            Offset(-6f, -6f),
+                                            Size(size.width + 12f, size.height + 12f),
+                                            CornerRadius(24.dp.toPx()),
+                                        )
+                                    }
+                                    drawContent()
+                                }
+                                // Use background(color, shape) without clip() so main lyrics jump & glow bleed naturally!
+                                .background(bubbleBg, shape)
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                        ) {
+                            if (isLive && useMainLyricsAnim && lyricLine.words.isNotEmpty()) {
+                                CompositionLocalProvider(
+                                    LocalLyricVisualSettings provides bubbleVisualSettings,
+                                    LocalLyricsColor provides palette.highlightText,
+                                    LocalLyricTextStyleOverride provides bubbleTextStyle,
+                                ) {
+                                    SyllableSyncLine(
+                                        line = lyricLine,
+                                        syncMode = mainSyncMode,
+                                        progressProvider = { if (curState.preview) Long.MIN_VALUE else songMsState.value },
+                                        isBackground = false,
+                                        isOppositeAligned = out,
+                                        fillMaxWidth = false,
+                                    )
+                                }
+                            } else {
+                                val curWord by remember(i, isLive, line, songMsState, curState.preview, animationsEnabled, lyricAnim) {
+                                    derivedStateOf {
+                                        if (isLive && !curState.preview && animationsEnabled && lyricAnim != AestheticLyricAnim.NONE && lyricAnim != AestheticLyricAnim.LINE) {
+                                            wordInLine(line, songMsState.value)
+                                        } else {
+                                            Int.MAX_VALUE
                                         }
                                     }
                                 }
-                            }
-                        }
-
-                        Box(
-                            modifier = Modifier.fillMaxWidth(),
-                            contentAlignment = if (out) Alignment.CenterEnd else Alignment.CenterStart,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .widthIn(max = with(density) { (widthPx * 0.74f).toDp() })
-                                    .graphicsLayer {
-                                        val pop = if (isLive) {
-                                            easeOutBack((songMsState.value - line.startMs).toFloat() / 360f).coerceIn(0f, 1.16f)
-                                        } else 1f
-                                        scaleX = pop
-                                        scaleY = pop
-                                        alpha = bubbleAlpha
-                                        transformOrigin = TransformOrigin(if (out) 1f else 0f, 1f)
-                                    }
-                                    .drawWithContent {
-                                        if (isLive && glow > 0.05f) {
-                                            drawRoundRect(
-                                                color = palette.highlight.copy(alpha = (0.30f * glow).coerceAtMost(0.55f)),
-                                                topLeft = Offset(-6f, -6f),
-                                                size = Size(size.width + 12f, size.height + 12f),
-                                                cornerRadius = CornerRadius(26.dp.toPx()),
-                                            )
+                                val annotated = remember(line, isLive, out, curWord, palette) {
+                                    buildAnnotatedString {
+                                        if (line.words.isEmpty()) withStyle(SpanStyle(color = palette.highlightText)) { append("♪") }
+                                        else {
+                                            val base = if (isLive || out) palette.highlightText else palette.secondary
+                                            line.words.forEachIndexed { k, w ->
+                                                if (k > 0) append(' ')
+                                                withStyle(SpanStyle(color = base.copy(alpha = if (k <= curWord) 1f else 0.50f))) { append(w.text) }
+                                            }
                                         }
-                                        drawContent()
                                     }
-                                    .clip(shape)
-                                    .background(bgColor)
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                            ) {
-                                Text(
-                                    text = annotated,
-                                    fontSize = fontSp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    lineHeight = fontSp * 1.28f,
-                                )
+                                }
+                                Text(annotated, fontSize = fontSp, fontWeight = FontWeight.SemiBold, lineHeight = fontSp * 1.26f)
                             }
                         }
                     }
                 }
             }
-
             if (hasTyping) {
                 val nextOut = sides[nextIdx]
-                val shape = RoundedCornerShape(
-                    topStart = 20.dp,
-                    topEnd = 20.dp,
-                    bottomStart = if (nextOut) 20.dp else 6.dp,
-                    bottomEnd = if (nextOut) 6.dp else 20.dp,
-                )
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = if (nextOut) Alignment.CenterEnd else Alignment.CenterStart,
-                ) {
+                Box(Modifier.fillMaxWidth(), contentAlignment = if (nextOut) Alignment.CenterEnd else Alignment.CenterStart) {
                     Row(
-                        modifier = Modifier
-                            .clip(shape)
-                            .background(if (nextOut) palette.highlight.copy(alpha = 0.34f) else palette.secondary.copy(alpha = 0.16f))
+                        Modifier
+                            .background(
+                                if (nextOut) palette.highlight.copy(alpha = 0.34f) else palette.secondary.copy(alpha = 0.16f),
+                                RoundedCornerShape(20.dp, 20.dp, if (nextOut) 20.dp else 6.dp, if (nextOut) 6.dp else 20.dp),
+                            )
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
@@ -2846,8 +2474,9 @@ private fun MessagesStage(
                                 Modifier
                                     .size(7.dp)
                                     .graphicsLayer {
-                                        val phase = sin((wallMsState.value / 1000f) * 2f * PI.toFloat() / 1.1f - k * 0.7f)
-                                        translationY = -6f * density.density * max(0f, phase)
+                                        if (animationsEnabled) {
+                                            translationY = -6f * density.density * max(0f, sin((wallMsState.value / 1000f) * motionFeel.speedMul * 2f * PI.toFloat() / 1.1f - k * 0.7f))
+                                        }
                                     }
                                     .clip(CircleShape)
                                     .background(palette.secondary.copy(alpha = 0.85f)),
@@ -2861,378 +2490,151 @@ private fun MessagesStage(
 }
 
 /* =========================================================================
- * Style 6: CONSTELLATION — Splits long lines into chunks (ZERO skipped lyrics!)
+ * Style 6: CONSTELLATION — Chunks long lines, zero skipped lyrics!
  * ========================================================================= */
 @Composable
 private fun ConstellationStage(
-    model: AestheticModel,
-    songMsState: State<Long>,
-    wallMsState: State<Long>,
-    palette: AestheticPalette,
-    showClock: Boolean,
-    glow: Float,
-    textScale: Float,
-    widthPx: Float,
-    heightPx: Float,
-    modifier: Modifier = Modifier,
+    model: AestheticModel, songMsState: State<Long>, wallMsState: State<Long>, palette: AestheticPalette,
+    topClockActive: Boolean, isWide: Boolean, glow: Float, textScale: Float, widthPx: Float, heightPx: Float, modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
-    val maxPerChunk = if (widthPx > heightPx) 9 else 7
-    val chunks = remember(model, maxPerChunk) { splitConstellationChunks(model.lines, maxPerChunk) }
-    val state by remember(chunks) { derivedStateOf { resolveLineState(chunks, songMsState.value) } }
-    val st = state ?: return
-
-    val a = st.index
-    val line = chunks[a]
-    val words = line.words
-
-    val skyStars = remember {
-        List(140) { s ->
-            Triple(
-                (hashSigned(seedOf(s, 0, 11)) + 1f) / 2f,
-                (hashSigned(seedOf(s, 0, 12)) + 1f) / 2f,
-                0.14f + 0.44f * ((hashSigned(seedOf(s, 0, 14)) + 1f) / 2f),
-            )
-        }
-    }
-
-    val centerY = heightPx * (if (showClock) 0.60f else 0.52f)
-    val marginX = widthPx * 0.12f
-    val usableW = max(1f, widthPx - marginX * 2f)
-    val amp = heightPx * 0.14f
-
-    val starPoints = remember(a, words.size, widthPx, heightPx, showClock) {
+    val chunks = remember(model, isWide) { splitConstellationChunks(model.lines, if (isWide) 9 else 7) }
+    val st by remember(chunks, songMsState) { derivedStateOf { resolveLineState(chunks, songMsState.value) } }
+    val curState = st ?: return
+    val a = curState.index; val line = chunks[a]; val words = line.words
+    val skyStars = remember { List(120) { s -> Triple((hashSigned(seedOf(s, 0, 11)) + 1f) / 2f, (hashSigned(seedOf(s, 0, 12)) + 1f) / 2f, 0.14f + 0.44f * ((hashSigned(seedOf(s, 0, 14)) + 1f) / 2f)) } }
+    val centerY = heightPx * (if (topClockActive) 0.58f else 0.48f)
+    val marginX = widthPx * 0.12f; val usableW = max(1f, widthPx - marginX * 2f); val amp = heightPx * 0.15f
+    val pts = remember(a, words.size, widthPx, heightPx, topClockActive) {
         val phase = hashSigned(seedOf(a, 0, 1)) * PI.toFloat()
-        words.indices.map { k ->
-            val u = if (words.size > 1) k.toFloat() / (words.size - 1) else 0.5f
-            val x = marginX + usableW * u
-            val y = centerY + amp * (0.45f * sin(u * PI.toFloat() * 1.6f + phase) +
-                0.55f * hashSigned(seedOf(a, k, 3)))
-            Offset(x, y)
-        }
+        words.indices.map { k -> val u = if (words.size > 1) k.toFloat() / (words.size - 1) else 0.5f; Offset(marginX + usableW * u, centerY + amp * (0.45f * sin(u * PI.toFloat() * 1.6f + phase) + 0.55f * hashSigned(seedOf(a, k, 3)))) }
     }
-
     val path = remember { Path() }
-    val curWord by remember(a, line) {
-        derivedStateOf {
-            val t = songMsState.value
-            if (t < chunks.first().startMs) -1 else wordInLine(line, t)
-        }
-    }
+    val curWord by remember(a, line, songMsState, curState.preview) { derivedStateOf { if (curState.preview) -1 else wordInLine(line, songMsState.value) } }
+    val labelHalfW = with(density) { 56.dp.toPx() }; val labelAbove = with(density) { 30.dp.toPx() }; val labelBelow = with(density) { 14.dp.toPx() }
 
-    val labelHalfW = with(density) { 58.dp.toPx() }
-    val labelOffsetAbove = with(density) { 32.dp.toPx() }
-    val labelOffsetBelow = with(density) { 14.dp.toPx() }
-
-    Box(modifier = modifier) {
+    Box(modifier) {
         Canvas(Modifier.fillMaxSize()) {
-            val t = songMsState.value
-            val breathAlpha = 0.72f + 0.28f * sin(wallMsState.value.toFloat() * (2f * PI.toFloat()) / 9_000f)
-            val fadeInLine = if (st.preview) st.previewFade else {
-                easeOutCubic((t - line.startMs).toFloat() / 360f)
-            }
-
-            skyStars.forEachIndexed { s, (ux, uy, baseA) ->
-                val radius = 1.2f + 1.8f * ((hashSigned(seedOf(s, 0, 13)) + 1f) / 2f)
-                drawCircle(
-                    color = palette.secondary.copy(alpha = baseA * breathAlpha),
-                    radius = radius,
-                    center = Offset(ux * size.width, uy * size.height),
-                )
-            }
-
-            if (starPoints.isNotEmpty()) {
+            val t = songMsState.value; val breath = 0.72f + 0.28f * sin(wallMsState.value.toFloat() * (2f * PI.toFloat()) / 9_000f)
+            val fade = if (curState.preview) curState.previewFade else easeOutCubic((t - line.startMs).toFloat() / 360f)
+            skyStars.forEachIndexed { s, (ux, uy, ba) -> drawCircle(palette.secondary.copy(alpha = ba * breath), 1.2f + 1.6f * ((hashSigned(seedOf(s, 0, 13)) + 1f) / 2f), Offset(ux * size.width, uy * size.height)) }
+            if (pts.isNotEmpty()) {
                 if (curWord >= 1) {
-                    path.reset()
-                    path.moveTo(starPoints[0].x, starPoints[0].y)
-                    for (k in 1..min(curWord, starPoints.lastIndex)) {
-                        val p = easeOutCubic((t - words[k].startMs).toFloat() / 240f)
-                        path.lineTo(
-                            lerpFloat(starPoints[k - 1].x, starPoints[k].x, p),
-                            lerpFloat(starPoints[k - 1].y, starPoints[k].y, p),
-                        )
-                    }
-                    if (glow > 0.05f) {
-                        drawPath(
-                            path = path,
-                            color = palette.highlight.copy(alpha = (0.28f * glow).coerceAtMost(0.6f) * fadeInLine),
-                            style = Stroke(width = max(8f, heightPx * 0.008f), cap = StrokeCap.Round),
-                        )
-                    }
-                    drawPath(
-                        path = path,
-                        color = palette.lyric.copy(alpha = 0.75f * fadeInLine),
-                        style = Stroke(width = max(2.2f, heightPx * 0.0024f), cap = StrokeCap.Round),
-                    )
+                    path.reset(); path.moveTo(pts[0].x, pts[0].y)
+                    for (k in 1..min(curWord, pts.lastIndex)) { val p = easeOutCubic((t - words[k].startMs).toFloat() / 240f); path.lineTo(lerpFloat(pts[k - 1].x, pts[k].x, p), lerpFloat(pts[k - 1].y, pts[k].y, p)) }
+                    if (glow > 0.05f) drawPath(path, palette.highlight.copy(alpha = (0.28f * glow).coerceAtMost(0.6f) * fade), style = Stroke(max(8f, heightPx * 0.008f), cap = StrokeCap.Round))
+                    drawPath(path, palette.lyric.copy(alpha = 0.75f * fade), style = Stroke(max(2.2f, heightPx * 0.0024f), cap = StrokeCap.Round))
                 }
-
-                starPoints.forEachIndexed { k, pt ->
-                    val sung = k <= curWord
-                    val isCurrent = k == curWord
-                    val lit = if (isCurrent) easeOutCubic((t - words[k].startMs).toFloat() / 180f) else if (sung) 1f else 0f
-                    val r = lerpFloat(5f, if (isCurrent) 12f else 6.8f, lit)
-                    if (isCurrent || (sung && glow > 0.3f)) {
-                        val haloR = if (isCurrent) r * (5.2f + 1.4f * glow) else r * 2.8f
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    palette.highlight.copy(alpha = (if (isCurrent) 0.75f else 0.25f) * fadeInLine),
-                                    Color.Transparent,
-                                ),
-                                center = pt,
-                                radius = haloR,
-                            ),
-                            center = pt,
-                            radius = haloR,
-                        )
-                    }
-                    drawCircle(
-                        color = when {
-                            isCurrent -> palette.highlightText.copy(alpha = fadeInLine)
-                            sung -> palette.lyric.copy(alpha = fadeInLine)
-                            else -> palette.secondary.copy(alpha = 0.55f * fadeInLine)
-                        },
-                        radius = r,
-                        center = pt,
-                    )
+                pts.forEachIndexed { k, pt ->
+                    val isCur = k == curWord; val sung = k <= curWord
+                    val r = lerpFloat(5f, if (isCur) 12f else 6.8f, if (isCur) easeOutCubic((t - words[k].startMs).toFloat() / 180f) else if (sung) 1f else 0f)
+                    if (isCur || (sung && glow > 0.3f)) drawCircle(Brush.radialGradient(listOf(palette.highlight.copy(alpha = (if (isCur) 0.75f else 0.25f) * fade), Color.Transparent), pt, if (isCur) r * (5.2f + 1.4f * glow) else r * 2.8f), if (isCur) r * (5.2f + 1.4f * glow) else r * 2.8f, pt)
+                    drawCircle(when { isCur -> palette.highlightText.copy(alpha = fade); sung -> palette.lyric.copy(alpha = fade); else -> palette.secondary.copy(alpha = 0.55f * fade) }, r, pt)
                 }
             }
         }
-
-        starPoints.forEachIndexed { k, pt ->
-            val word = words[k]
-            val sung = k <= curWord
-            val isCurrent = k == curWord
-            val above = if (starPoints.size == 1) true else {
-                val leftY = starPoints.getOrNull(k - 1)?.y ?: pt.y
-                val rightY = starPoints.getOrNull(k + 1)?.y ?: pt.y
-                pt.y <= (leftY + rightY) / 2f
-            }
-            val labelSp = with(density) {
-                (if (isCurrent) min(heightPx * 0.044f, widthPx * 0.056f)
-                else min(heightPx * 0.025f, widthPx * 0.034f)).toSp() * textScale
-            }
-            val labelY = if (above) pt.y - labelOffsetAbove else pt.y + labelOffsetBelow
-
+        pts.forEachIndexed { k, pt ->
+            val isCur = k == curWord; val sung = k <= curWord
+            val above = if (pts.size == 1) true else pt.y <= ((pts.getOrNull(k - 1)?.y ?: pt.y) + (pts.getOrNull(k + 1)?.y ?: pt.y)) / 2f
+            val sp = with(density) { (if (isCur) min(heightPx * 0.046f, widthPx * 0.056f) else min(heightPx * 0.028f, widthPx * 0.034f)).toSp() * textScale }
             Text(
-                text = word.text,
-                color = when {
-                    isCurrent -> palette.highlightText
-                    sung -> palette.lyric
-                    else -> palette.secondary
-                },
-                style = if (isCurrent && glow > 0.05f) {
-                    TextStyle(shadow = Shadow(palette.highlight.copy(alpha = (0.75f * glow).coerceAtMost(0.95f)), blurRadius = 16f * glow))
-                } else TextStyle.Default,
-                fontSize = labelSp,
-                fontWeight = if (isCurrent) FontWeight.ExtraBold else FontWeight.Bold,
-                maxLines = 1,
-                softWrap = false,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .width(116.dp)
-                    .graphicsLayer {
-                        val fadeInLine = if (st.preview) st.previewFade else {
-                            easeOutCubic((songMsState.value - line.startMs).toFloat() / 360f)
-                        }
-                        translationX = pt.x - labelHalfW
-                        translationY = labelY
-                        alpha = (when {
-                            isCurrent -> 1f
-                            sung -> 0.88f
-                            else -> 0.44f
-                        }) * fadeInLine
-                    },
+                words[k].text, color = when { isCur -> palette.highlightText; sung -> palette.lyric; else -> palette.secondary },
+                style = if (isCur && glow > 0.05f) TextStyle(shadow = Shadow(palette.highlight.copy(alpha = (0.75f * glow).coerceAtMost(0.95f)), blurRadius = 16f * glow)) else TextStyle.Default,
+                fontSize = sp, fontWeight = if (isCur) FontWeight.ExtraBold else FontWeight.Bold, maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
+                modifier = Modifier.width(112.dp).graphicsLayer { translationX = pt.x - labelHalfW; translationY = if (above) pt.y - labelAbove else pt.y + labelBelow; alpha = (when { isCur -> 1f; sung -> 0.88f; else -> 0.45f }) * if (curState.preview) curState.previewFade else easeOutCubic((songMsState.value - line.startMs).toFloat() / 360f) },
             )
         }
     }
 }
 
 /* =========================================================================
- * Style 7: SLOT — Rock-solid Canvas-drawn continuous spinning mechanical reels
+ * Style 7: SLOT — Cached per-song word measurement + ultra-fast clipRect!
  * ========================================================================= */
 @Composable
 private fun SlotStage(
-    model: AestheticModel,
-    songMsState: State<Long>,
-    palette: AestheticPalette,
-    showClock: Boolean,
-    glow: Float,
-    textScale: Float,
-    widthPx: Float,
-    heightPx: Float,
-    modifier: Modifier = Modifier,
+    model: AestheticModel, songMsState: State<Long>, palette: AestheticPalette, topClockActive: Boolean, isWide: Boolean,
+    glow: Float, textScale: Float, widthPx: Float, heightPx: Float, modifier: Modifier = Modifier,
 ) {
     val lines = model.lines
-    val state by remember(model) { derivedStateOf { resolveLineState(lines, songMsState.value) } }
-    val st = state ?: return
-    val a = st.index
-    val line = lines[a]
+    val st by remember(model, songMsState) { derivedStateOf { resolveLineState(lines, songMsState.value) } }
+    val curState = st ?: return
+    val a = curState.index; val line = lines[a]
     if (line.words.isEmpty()) return
 
-    val density = LocalDensity.current
-    val textMeasurer = rememberTextMeasurer()
-    val decoysCount = 7
-    val overshoot = 0.16f
-    val centerY = heightPx * (if (showClock) 0.58f else 0.50f)
-    val fontPx = min(heightPx * 0.062f, widthPx * 0.068f) * textScale
+    val density = LocalDensity.current; val textMeasurer = rememberTextMeasurer()
+    val decoysCount = 7; val overshoot = 0.16f
+    val centerY = heightPx * (if (topClockActive) 0.56f else 0.48f)
+    val fontPx = min(heightPx * (if (isWide) 0.088f else 0.062f), widthPx * (if (isWide) 0.062f else 0.068f)) * textScale
     val fontSp = with(density) { fontPx.toSp() }
-    val cellH = fontPx * 1.44f
-    val padXPx = fontPx * 0.34f
-    val gapX = with(density) { 10.dp.toPx() }
-    val gapY = with(density) { 10.dp.toPx() }
-    val maxRowW = widthPx * 0.86f
+    val cellH = fontPx * 1.44f; val padX = fontPx * 0.34f; val gapX = with(density) { 10.dp.toPx() }; val gapY = with(density) { 10.dp.toPx() }
+    val maxRowW = widthPx * 0.88f
+    val textStyle = remember(fontSp) { TextStyle(fontSize = fontSp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.02f * fontSp.value).sp) }
 
-    val textStyle = remember(fontSp) {
-        TextStyle(
-            fontSize = fontSp,
-            fontWeight = FontWeight.ExtraBold,
-            letterSpacing = (-0.02f * fontSp.value).sp,
-        )
-    }
-
-    fun decoyWord(real: String, seed: Int): String {
-        val pool = model.songWords.filter { it != real && it.length <= real.length + 1 }
-            .ifEmpty { model.songWords }
-        if (pool.isEmpty()) return real
-        val idx = floor(((hashSigned(seed) + 1f) / 2f) * pool.size).toInt().coerceIn(0, pool.lastIndex)
-        return pool[idx]
-    }
-
-    fun reelTravel(p: Float): Float {
-        if (p <= 0f) return 0f
-        if (p >= 1f) return decoysCount.toFloat()
-        return if (p < 0.78f) {
-            (decoysCount + overshoot) * easeOutCubic(p / 0.78f)
-        } else {
-            decoysCount + overshoot * (1f - easeOutCubic((p - 0.78f) / 0.22f))
+    // Measure every UNIQUE word ONCE per song/size — eliminates ALL per-line freeze & lag!
+    val wordLayouts = remember(model, textStyle) {
+        HashMap<String, TextLayoutResult>(model.songWords.size).apply {
+            model.songWords.forEach { word -> put(word, textMeasurer.measure(word, style = textStyle, maxLines = 1, softWrap = false)) }
         }
     }
 
-    // Measure every word cell & build deterministic decoy strips ONCE per line!
-    data class SlotCellData(
-        val word: AestheticWord,
-        val index: Int,
-        val faces: List<String>,
-        val measuredFaces: List<androidx.compose.ui.text.TextLayoutResult>,
-        val cellW: Float,
-        val x: Float,
-        val y: Float,
-    )
-
-    val layoutCells = remember(a, line, widthPx, heightPx, textScale) {
-        val widths = line.words.map { w ->
-            val m = textMeasurer.measure(w.text, style = textStyle, maxLines = 1, softWrap = false)
-            m.size.width + padXPx * 2f
-        }
-        val rows = mutableListOf<MutableList<Int>>(mutableListOf())
-        var used = 0f
+    data class SlotCell(val word: AestheticWord, val index: Int, val faces: List<TextLayoutResult>, val cellW: Float, val x: Float, val y: Float)
+    val cells = remember(a, line, wordLayouts, widthPx, heightPx, textScale) {
+        val widths = line.words.map { w -> (wordLayouts[w.text]?.size?.width?.toFloat() ?: fontPx * w.text.length * 0.6f) + padX * 2f }
+        val rows = mutableListOf(mutableListOf<Int>()); var used = 0f
         widths.forEachIndexed { idx, w ->
-            val cur = rows.last()
-            if (cur.isNotEmpty() && used + gapX + w > maxRowW) {
-                rows.add(mutableListOf(idx))
-                used = w
-            } else {
-                used += (if (cur.isNotEmpty()) gapX else 0f) + w
-                cur.add(idx)
-            }
+            val r = rows.last()
+            if (r.isNotEmpty() && used + gapX + w > maxRowW) { rows.add(mutableListOf(idx)); used = w } else { used += (if (r.isNotEmpty()) gapX else 0f) + w; r.add(idx) }
         }
-        val totalH = rows.size * cellH + (rows.size - 1) * gapY
-        val topStart = centerY - totalH / 2f
-        val built = ArrayList<SlotCellData>(line.words.size)
-        rows.forEachIndexed { r, rowIndices ->
-            val rowW = rowIndices.sumOf { widths[it].toDouble() }.toFloat() + (rowIndices.size - 1) * gapX
-            var x = (widthPx - rowW) / 2f
-            val y = topStart + r * (cellH + gapY)
-            rowIndices.forEach { k ->
+        val totalH = rows.size * cellH + (rows.size - 1) * gapY; val topStart = centerY - totalH / 2f
+        val built = ArrayList<SlotCell>(line.words.size)
+        rows.forEachIndexed { r, idxs ->
+            val rowW = idxs.sumOf { widths[it].toDouble() }.toFloat() + (idxs.size - 1) * gapX
+            var x = (widthPx - rowW) / 2f; val y = topStart + r * (cellH + gapY)
+            idxs.forEach { k ->
                 val w = line.words[k]
-                val faces = List(decoysCount) { d -> decoyWord(w.text, seedOf(a, k, d)) } + w.text
-                val measured = faces.map { textMeasurer.measure(it, style = textStyle, maxLines = 1, softWrap = false) }
-                built.add(SlotCellData(w, k, faces, measured, widths[k], x, y))
-                x += widths[k] + gapX
+                val pool = model.songWords.filter { it != w.text && it.length <= w.text.length + 1 }.ifEmpty { model.songWords }
+                val faces = (0 until decoysCount).mapNotNull { d ->
+                    val pick = pool[floor(((hashSigned(seedOf(a, k, d)) + 1f) / 2f) * pool.size).toInt().coerceIn(0, pool.lastIndex)]
+                    wordLayouts[pick]
+                } + listOfNotNull(wordLayouts[w.text])
+                built.add(SlotCell(w, k, faces, widths[k], x, y)); x += widths[k] + gapX
             }
         }
         built
     }
 
-    // Pure Canvas rendering — zero layout bugs, exact clipping, buttery 120fps spinning!
-    val clipPath = remember { Path() }
-    Canvas(modifier = modifier) {
+    Canvas(modifier) {
         val t = songMsState.value
-        val change = if (st.preview) 1f else easeOutCubic((t - line.startMs).toFloat() / 340f)
-        val dim = if (st.preview) 0f else gapDim(line, lines.getOrNull(a + 1), t)
-        val groupAlpha = (if (st.preview) st.previewFade else change) * (1f - 0.55f * dim)
-        val slideY = (1f - change) * heightPx * 0.045f
+        val change = if (curState.preview) 1f else easeOutCubic((t - line.startMs).toFloat() / 320f)
+        val dim = if (curState.preview) 0f else gapDim(line, lines.getOrNull(a + 1), t)
+        val groupA = (if (curState.preview) curState.previewFade else change) * (1f - 0.5f * dim)
+        val slideY = (1f - change) * heightPx * 0.04f
 
-        layoutCells.forEach { cell ->
-            val w = cell.word
-            val spinMs = min(560f, max(240f, (w.endMs - w.startMs) * 0.9f))
-            val started = !st.preview && t >= w.startMs
-            val p = if (st.preview) 0f else clamp01((t - w.startMs).toFloat() / spinMs)
-            val travel = reelTravel(p)
-            val flash = if (started) 1f - clamp01((t - w.startMs - spinMs * 0.6f) / 450f) else 0f
-            val isCurrent = started && (cell.index == line.words.lastIndex || t < line.words[cell.index + 1].startMs)
+        cells.forEach { cell ->
+            val w = cell.word; val spinMs = min(560f, max(240f, (w.endMs - w.startMs) * 0.9f))
+            val started = curState.preview || t >= w.startMs
+            val p = if (curState.preview) 1f else clamp01((t - w.startMs).toFloat() / spinMs)
+            val realIdx = cell.faces.lastIndex
+            val travel = when { p <= 0f -> 0f; p >= 1f -> realIdx.toFloat(); p < 0.78f -> (realIdx + overshoot) * easeOutCubic(p / 0.78f); else -> realIdx + overshoot * (1f - easeOutCubic((p - 0.78f) / 0.22f)) }
+            val flash = if (!curState.preview && t >= w.startMs) 1f - clamp01((t - w.startMs - spinMs * 0.6f) / 450f) else 0f
+            val isCur = !curState.preview && t >= w.startMs && (cell.index == line.words.lastIndex || t < line.words[cell.index + 1].startMs)
+            val left = cell.x; val top = cell.y + slideY; val rad = CornerRadius(fontPx * 0.22f)
 
-            val left = cell.x
-            val top = cell.y + slideY
-            val radius = CornerRadius(fontPx * 0.22f)
+            if (isCur && glow > 0.05f) drawRoundRect(palette.highlight.copy(alpha = (0.26f + 0.24f * flash) * glow.coerceAtMost(1.2f) * groupA), Offset(left - 6f, top - 6f), Size(cell.cellW + 12f, cellH + 12f), CornerRadius(fontPx * 0.30f))
+            drawRoundRect(if (isCur) palette.highlight.copy(alpha = (0.30f + 0.52f * flash) * groupA) else palette.secondary.copy(alpha = (if (started) 0.08f else 0.12f) * groupA), Offset(left, top), Size(cell.cellW, cellH), rad)
+            drawRoundRect((if (isCur) palette.highlight else palette.secondary).copy(alpha = (if (started) 0.48f else 0.30f) * groupA), Offset(left, top), Size(cell.cellW, cellH), rad, style = Stroke(1.6f))
 
-            if (isCurrent && glow > 0.05f) {
-                drawRoundRect(
-                    color = palette.highlight.copy(alpha = (0.26f + 0.24f * flash) * glow.coerceAtMost(1.2f) * groupAlpha),
-                    topLeft = Offset(left - 6f, top - 6f),
-                    size = Size(cell.cellW + 12f, cellH + 12f),
-                    cornerRadius = CornerRadius(fontPx * 0.30f),
-                )
-            }
-            drawRoundRect(
-                color = if (isCurrent) {
-                    palette.highlight.copy(alpha = (0.30f + 0.54f * flash) * groupAlpha)
-                } else {
-                    palette.secondary.copy(alpha = (if (started) 0.07f else 0.12f) * groupAlpha)
-                },
-                topLeft = Offset(left, top),
-                size = Size(cell.cellW, cellH),
-                cornerRadius = radius,
-            )
-            drawRoundRect(
-                color = (if (isCurrent) palette.highlight else palette.secondary)
-                    .copy(alpha = (if (started) 0.45f else 0.30f) * groupAlpha),
-                topLeft = Offset(left, top),
-                size = Size(cell.cellW, cellH),
-                cornerRadius = radius,
-                style = Stroke(width = 1.6f),
-            )
-
-            if (started) {
-                clipPath.reset()
-                clipPath.addRoundRect(androidx.compose.ui.geometry.RoundRect(left, top, left + cell.cellW, top + cellH, radius))
-                drawContext.canvas.save()
-                drawContext.canvas.clipPath(clipPath)
-
-                val floorIdx = floor(travel).toInt().coerceIn(0, cell.faces.lastIndex)
-                val maxIdx = min(cell.faces.lastIndex, floorIdx + 1)
-                val minIdx = max(0, floorIdx - 1)
-                for (fi in minIdx..maxIdx) {
-                    val m = cell.measuredFaces[fi]
-                    val offsetY = (fi - travel) * cellH
-                    val tx = left + (cell.cellW - m.size.width) / 2f
-                    val ty = top + (cellH - m.size.height) / 2f + offsetY
-                    val isReal = fi == cell.faces.lastIndex
-                    val distFade = clamp01(1f - abs(fi - travel) * 0.55f)
-                    val color = when {
-                        !isReal -> palette.secondary.copy(alpha = 0.65f * distFade * groupAlpha)
-                        isCurrent -> palette.highlightText.copy(alpha = distFade * groupAlpha)
-                        else -> palette.lyric.copy(alpha = distFade * groupAlpha)
+            if (started && cell.faces.isNotEmpty()) {
+                clipRect(left, top, left + cell.cellW, top + cellH) {
+                    val fiCenter = floor(travel).toInt().coerceIn(0, realIdx)
+                    for (fi in max(0, fiCenter - 1)..min(realIdx, fiCenter + 1)) {
+                        val m = cell.faces[fi]
+                        val oy = (fi - travel) * cellH
+                        val distFade = clamp01(1f - abs(fi - travel) * 0.55f)
+                        val color = when { fi < realIdx -> palette.secondary.copy(alpha = 0.65f * distFade * groupA); isCur -> palette.highlightText.copy(alpha = distFade * groupA); else -> palette.lyric.copy(alpha = distFade * groupA) }
+                        drawText(m, color = color, topLeft = Offset(left + (cell.cellW - m.size.width) / 2f, top + (cellH - m.size.height) / 2f + oy))
                     }
-                    drawText(
-                        textLayoutResult = m,
-                        color = color,
-                        topLeft = Offset(tx, ty),
-                    )
                 }
-
-                drawContext.canvas.restore()
             }
         }
     }

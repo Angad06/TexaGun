@@ -1577,14 +1577,14 @@ fun SyllableSyncLine(
     progressProvider: () -> Long,
     isBackground: Boolean = false,
     isOppositeAligned: Boolean = false,
+    fillMaxWidth: Boolean = true,
 ) {
     val wordGroups = remember(line.text, line.words) {
         groupSyllablesIntoWords(resolveWordPieces(line))
     }
 
     FlowRow(
-        modifier = Modifier
-            .fillMaxWidth()
+        modifier = (if (fillMaxWidth) Modifier.fillMaxWidth() else Modifier)
             .padding(vertical = 2.dp),
         horizontalArrangement = if (isOppositeAligned) Arrangement.End else Arrangement.Start,
         verticalArrangement = Arrangement.spacedBy(0.dp),
