@@ -871,7 +871,7 @@ fun AestheticLyricsDialog(
                         verticalArrangement = Arrangement.Center,
                     ) {
                         if (config.standbyArt && !artworkUrl.isNullOrBlank()) {
-                            Artwork(url = artworkUrl, title = title.orEmpty(), corner = 18.dp, modifier = Modifier.size(min(maxHeight * 0.34f, 128.dp)))
+                            Artwork(url = artworkUrl, title = title.orEmpty(), corner = 18.dp, modifier = Modifier.size(minOf(this@BoxWithConstraints.maxHeight * 0.34f, 128.dp)))
                             Spacer(Modifier.height(14.dp))
                         }
                         LockScreenClockOverlay(
