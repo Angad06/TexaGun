@@ -795,6 +795,7 @@ fun PlayerScreen(
     // Set by the stage as a press arrives, read by the column after it.
     var pressOnLyrics by remember { mutableStateOf(false) }
     var lyricsAlone by remember { mutableStateOf(false) }
+    var aestheticOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val lyricsReading = (panel == PlayerPanel.LYRICS || (sideways && panel == PlayerPanel.NONE)) &&
         lyrics != null && !lyricsLoading
     // On wantsPlay, not isPlaying: a tap on a line seeks, the player stops for
@@ -1838,6 +1839,7 @@ fun PlayerScreen(
                                     alone = lyricsAlone,
                                     auraColors = auraColors,
                                     auraBaseColor = coverTone,
+                                    onOpenAesthetic = { aestheticOpen = true },
                                 )
 
                                 // Effects and the queue share the lyrics' space
@@ -2366,6 +2368,25 @@ fun PlayerScreen(
                     }
                 }
             }
+        }
+
+        if (aestheticOpen && lyrics != null) {
+            AestheticLyricsDialog(
+                lyrics = lyrics,
+                positionMs = positionMs,
+                durationMs = state.durationMs,
+                isPlaying = state.isPlaying,
+                title = state.title,
+                artist = state.artist,
+                artworkUrl = state.artworkUrl,
+                auraColors = auraColors,
+                auraBaseColor = coverTone,
+                onTogglePlay = onTogglePlay,
+                onNext = onNext,
+                onPrevious = onPrevious,
+                onSeek = onSeek,
+                onDismiss = { aestheticOpen = false },
+            )
         }
 
         // The stream quality, picked from the button by the title: Soloist's
@@ -3650,6 +3671,7 @@ private fun LyricsStage(
     /** Live CoverAura palette and base tone for the share card's Lyrics background. */
     auraColors: List<Color> = emptyList(),
     auraBaseColor: Color = Color(0xFF101012),
+    onOpenAesthetic: () -> Unit = {},
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val shareScope = rememberCoroutineScope()
@@ -3741,7 +3763,6 @@ private fun LyricsStage(
         )
     }
     var optionsOpen by remember(query?.uri) { androidx.compose.runtime.mutableStateOf(false) }
-    var aestheticOpen by remember { androidx.compose.runtime.mutableStateOf(false) }
     val light = rememberLightPlayer()
 
     // The words shown as late as the listener set for these headphones (#143):
@@ -4108,7 +4129,7 @@ private fun LyricsStage(
                         bottom = if (canRomanize) 206.dp else 156.dp,
                     )
                     .size(44.dp)
-                    .pressable({ aestheticOpen = true }, shape = CircleShape),
+                    .pressable(onOpenAesthetic, shape = CircleShape),
             ) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Icon(
@@ -4119,19 +4140,6 @@ private fun LyricsStage(
                     )
                 }
             }
-        }
-
-        if (aestheticOpen && lyrics != null) {
-            AestheticLyricsDialog(
-                lyrics = shown ?: lyrics,
-                positionMs = heardMs,
-                isPlaying = isPlaying,
-                title = query?.title,
-                artist = query?.artist,
-                auraColors = auraColors,
-                auraBaseColor = auraBaseColor,
-                onDismiss = { aestheticOpen = false },
-            )
         }
     }
 }
