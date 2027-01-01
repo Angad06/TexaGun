@@ -2370,7 +2370,7 @@ fun PlayerScreen(
             }
         }
 
-        if (aestheticOpen && lyrics != null) {
+        if (aestheticOpen) {
             AestheticLyricsDialog(
                 lyrics = lyrics,
                 positionMs = positionMs,

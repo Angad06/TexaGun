@@ -169,13 +169,17 @@ enum class AestheticLyricsStyle(val label: String, val subtitle: String) {
     SHIP("Ship", "3D drifting word wall"),
     FISHEYE("Fisheye", "Curved convex glass lens"),
     LINES("Lines", "Glowing karaoke sheet"),
-    NOTIFICATIONS("Notifications", "Live banners sliding away"),
+    NOTIFICATIONS("Notifications", "Sleek iOS banners sliding away"),
+    VINYL("Vinyl", "Spinning record & glowing lyric"),
+    SPOTLIGHT("Spotlight", "Concert beam over the active line"),
+    MAGAZINE("Magazine", "Editorial poster & serif quotes"),
+    AURORA("Aurora", "Dreamy ribbon glow & glass pill"),
     SPLIT_CARD("Poster", "Album art & live lyric card"),
     NEON("Neon", "Electric poster glow & pulse"),
     TYPEWRITER("Typewriter", "Minimal cinema typing"),
     CODE("Code", "Editor typing lyrics live"),
     MESSAGES("Messages", "Chat bubbles & typing dots"),
-    CONSTELLATION("Constellation", "Starry path across words"),
+    CONSTELLATION("Constellation", "Comet racing between stars"),
     SLOT("Slot", "Spinning slot-machine reels"),
 }
 
@@ -316,6 +320,7 @@ private data class AestheticConfig(
     val standbyArt: Boolean = true,
     val animationsEnabled: Boolean = true,
     val clockAnimEnabled: Boolean = true,
+    val mainLyricsAnimAll: Boolean = true,
     val lyricAnim: AestheticLyricAnim = AestheticLyricAnim.SYLLABLE,
     val motionFeel: AestheticMotionFeel = AestheticMotionFeel.SMOOTH,
 )
@@ -350,6 +355,7 @@ private fun loadAestheticConfig(context: Context): AestheticConfig {
         standbyArt = sp.getBoolean("standby_art", true),
         animationsEnabled = sp.getBoolean("anim_enabled", true),
         clockAnimEnabled = sp.getBoolean("clock_anim_enabled", true),
+        mainLyricsAnimAll = sp.getBoolean("main_lyrics_anim_all", true),
         lyricAnim = AestheticLyricAnim.entries.firstOrNull { it.name == sp.getString("lyric_anim", null) } ?: AestheticLyricAnim.SYLLABLE,
         motionFeel = AestheticMotionFeel.entries.firstOrNull { it.name == sp.getString("motion_feel", null) } ?: AestheticMotionFeel.SMOOTH,
     )
@@ -382,6 +388,7 @@ private fun saveAestheticConfig(context: Context, c: AestheticConfig) {
         .putBoolean("standby_art", c.standbyArt)
         .putBoolean("anim_enabled", c.animationsEnabled)
         .putBoolean("clock_anim_enabled", c.clockAnimEnabled)
+        .putBoolean("main_lyrics_anim_all", c.mainLyricsAnimAll)
         .putString("lyric_anim", c.lyricAnim.name)
         .putString("motion_feel", c.motionFeel.name)
         .apply()
@@ -606,9 +613,11 @@ private fun findActivity(context: Context): Activity? {
     return cur as? Activity
 }
 
+private val EMPTY_LYRICS = Lyrics(lines = emptyList(), synced = false)
+
 @Composable
 fun AestheticLyricsDialog(
-    lyrics: Lyrics,
+    lyrics: Lyrics?,
     positionMs: State<Long>,
     durationMs: Long,
     isPlaying: Boolean,
@@ -626,7 +635,8 @@ fun AestheticLyricsDialog(
     val context = LocalContext.current
     val activity = remember(context) { findActivity(context) }
     val haptics = rememberFluidHaptics()
-    val model = remember(lyrics) { buildAestheticModel(lyrics) }
+    val safeLyrics = lyrics ?: EMPTY_LYRICS
+    val model = remember(safeLyrics) { buildAestheticModel(safeLyrics) }
 
     var config by remember { mutableStateOf(loadAestheticConfig(context)) }
     fun updateConfig(transform: (AestheticConfig) -> AestheticConfig) {
@@ -641,11 +651,11 @@ fun AestheticLyricsDialog(
     var hintMessage by remember { mutableStateOf<String?>(null) }
     var lastBackPressMs by remember { mutableLongStateOf(0L) }
 
-    val smoothSyncedMs = rememberSmoothPosition(source = positionMs, isPlaying = isPlaying, lyrics = lyrics)
-    val localElapsedState = remember(lyrics) { mutableLongStateOf(0L) }
+    val smoothSyncedMs = rememberSmoothPosition(source = positionMs, isPlaying = isPlaying, lyrics = safeLyrics)
+    val localElapsedState = remember(safeLyrics) { mutableLongStateOf(0L) }
     val wallMsState = remember { mutableLongStateOf(0L) }
     val currentIsPlaying by rememberUpdatedState(isPlaying)
-    LaunchedEffect(lyrics) {
+    LaunchedEffect(safeLyrics) {
         val startNanos = withFrameNanos { it }
         var lastNanos = startNanos
         while (true) {
@@ -653,11 +663,11 @@ fun AestheticLyricsDialog(
                 wallMsState.longValue = (frameNanos - startNanos) / 1_000_000L
                 val dt = ((frameNanos - lastNanos) / 1_000_000L).coerceIn(0L, 100L)
                 lastNanos = frameNanos
-                if (currentIsPlaying && !lyrics.synced) localElapsedState.longValue += dt
+                if (currentIsPlaying && !safeLyrics.synced) localElapsedState.longValue += dt
             }
         }
     }
-    val songMsState: State<Long> = if (lyrics.synced) smoothSyncedMs else localElapsedState
+    val songMsState: State<Long> = if (safeLyrics.synced) smoothSyncedMs else localElapsedState
 
     val palette = remember(config.useAutoColor, config.colorPreset, auraColors, auraBaseColor) {
         if (config.useAutoColor) autoSyncPalette(auraColors, auraBaseColor)
@@ -795,11 +805,13 @@ fun AestheticLyricsDialog(
             val isWide = fullW > fullH
             // True StandBy split layout in landscape when clock is enabled (except Poster which has its own split!)
             val useStandBySidebar = isWide && config.showClock && config.clockStyle != AestheticClockStyle.CORNER && config.style != AestheticLyricsStyle.SPLIT_CARD
-            val sidebarFrac = 0.27f
+            // Reclaim extra widescreen room for lyrics when Landscape Album Art is hidden!
+            val sidebarFrac = if (config.standbyArt) 0.27f else 0.20f
             val stageStartDp = if (useStandBySidebar) maxWidth * sidebarFrac else 0.dp
             val stageW = if (useStandBySidebar) fullW * (1f - sidebarFrac) else fullW
             val stageH = fullH
             val topClockActive = !isWide && config.showClock && config.clockStyle != AestheticClockStyle.CORNER
+            val useMainAnimAll = config.animationsEnabled && config.mainLyricsAnimAll && (config.lyricAnim == AestheticLyricAnim.SYLLABLE || config.lyricAnim == AestheticLyricAnim.WORD)
 
             // Background layer
             when (config.bgMode) {
@@ -828,23 +840,48 @@ fun AestheticLyricsDialog(
                 }
             }
 
-            // Main lyrics stage (uses right 73% in StandBy landscape so clock NEVER overlaps lyrics!)
+            // Main lyrics stage (uses right 73% / 80% in StandBy landscape so clock NEVER overlaps lyrics!)
             Box(Modifier.fillMaxSize().padding(start = stageStartDp)) {
                 if (model.lines.isEmpty()) {
-                    Text(stringResource(R.string.no_lyrics), color = palette.secondary.copy(alpha = 0.6f), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.Center))
+                    Column(
+                        modifier = Modifier.align(Alignment.Center).padding(horizontal = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        val pulse = if (config.animationsEnabled) 0.55f + 0.45f * sin(wallMsState.value.toFloat() / 420f) else 0.8f
+                        Box(
+                            Modifier
+                                .size(10.dp)
+                                .graphicsLayer { alpha = pulse; scaleX = 0.85f + 0.25f * pulse; scaleY = 0.85f + 0.25f * pulse }
+                                .background(palette.highlight, CircleShape),
+                        )
+                        Text(
+                            text = if (lyrics == null) "Loading lyrics…" else stringResource(R.string.no_lyrics),
+                            color = palette.secondary.copy(alpha = 0.72f),
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 } else {
-                    when (config.style) {
-                        AestheticLyricsStyle.SHIP -> ShipStage(model, songMsState, wallMsState, palette, topClockActive, isWide, config.glowIntensity, config.textScale, stageW, stageH, Modifier.fillMaxSize())
-                        AestheticLyricsStyle.FISHEYE -> FisheyeStage(model, songMsState, palette, topClockActive, isWide, config.glowIntensity, config.textScale, stageW, stageH, Modifier.fillMaxSize())
-                        AestheticLyricsStyle.LINES -> LinesStage(model, songMsState, palette, topClockActive, isWide, config.glowIntensity, config.textScale, stageW, stageH, Modifier.fillMaxSize())
-                        AestheticLyricsStyle.NOTIFICATIONS -> NotificationsStage(model, songMsState, palette, topClockActive, isWide, config.notifSwipe, config.glowIntensity, config.textScale, config.animationsEnabled, config.motionFeel, title, artist, artworkUrl, stageW, stageH, Modifier.fillMaxSize())
-                        AestheticLyricsStyle.SPLIT_CARD -> SplitCardStage(model, songMsState, durationMs, palette, isWide, config.glowIntensity, config.textScale, title, artist, artworkUrl, stageW, stageH, Modifier.fillMaxSize())
-                        AestheticLyricsStyle.NEON -> NeonStage(model, songMsState, wallMsState, palette, topClockActive, isWide, config.glowIntensity, config.textScale, stageW, stageH, Modifier.fillMaxSize())
-                        AestheticLyricsStyle.TYPEWRITER -> TypewriterStage(model, songMsState, wallMsState, palette, topClockActive, isWide, config.glowIntensity, config.textScale, stageW, stageH, Modifier.fillMaxSize())
-                        AestheticLyricsStyle.CODE -> CodeStage(model, songMsState, wallMsState, palette, topClockActive, isWide, config.glowIntensity, config.textScale, stageW, stageH, Modifier.fillMaxSize())
-                        AestheticLyricsStyle.MESSAGES -> MessagesStage(model, songMsState, wallMsState, palette, topClockActive, isWide, config.glowIntensity, config.textScale, config.animationsEnabled, config.lyricAnim, config.motionFeel, stageW, stageH, Modifier.fillMaxSize())
-                        AestheticLyricsStyle.CONSTELLATION -> ConstellationStage(model, songMsState, wallMsState, palette, topClockActive, isWide, config.glowIntensity, config.textScale, stageW, stageH, Modifier.fillMaxSize())
-                        AestheticLyricsStyle.SLOT -> SlotStage(model, songMsState, palette, topClockActive, isWide, config.glowIntensity, config.textScale, stageW, stageH, Modifier.fillMaxSize())
+                    key(model) {
+                        when (config.style) {
+                            AestheticLyricsStyle.SHIP -> ShipStage(model, songMsState, wallMsState, palette, topClockActive, isWide, config.glowIntensity, config.textScale, stageW, stageH, Modifier.fillMaxSize())
+                            AestheticLyricsStyle.FISHEYE -> FisheyeStage(model, songMsState, palette, topClockActive, isWide, config.glowIntensity, config.textScale, stageW, stageH, Modifier.fillMaxSize())
+                            AestheticLyricsStyle.LINES -> LinesStage(model, songMsState, palette, topClockActive, isWide, config.glowIntensity, config.textScale, useMainAnimAll, config.lyricAnim, config.motionFeel, stageW, stageH, Modifier.fillMaxSize())
+                            AestheticLyricsStyle.NOTIFICATIONS -> NotificationsStage(model, songMsState, palette, topClockActive, isWide, config.notifSwipe, config.glowIntensity, config.textScale, config.animationsEnabled, useMainAnimAll, config.lyricAnim, config.motionFeel, title, artist, artworkUrl, stageW, stageH, Modifier.fillMaxSize())
+                            AestheticLyricsStyle.VINYL -> VinylStage(model, songMsState, wallMsState, palette, isPlaying, topClockActive, isWide, config.standbyArt, config.glowIntensity, config.textScale, config.animationsEnabled, useMainAnimAll, config.lyricAnim, config.motionFeel, title, artist, artworkUrl, stageW, stageH, Modifier.fillMaxSize())
+                            AestheticLyricsStyle.SPOTLIGHT -> SpotlightStage(model, songMsState, wallMsState, palette, topClockActive, isWide, config.glowIntensity, config.textScale, config.animationsEnabled, useMainAnimAll, config.lyricAnim, config.motionFeel, stageW, stageH, Modifier.fillMaxSize())
+                            AestheticLyricsStyle.MAGAZINE -> MagazineStage(model, songMsState, durationMs, palette, topClockActive, isWide, config.glowIntensity, config.textScale, config.animationsEnabled, useMainAnimAll, config.lyricAnim, config.motionFeel, title, artist, stageW, stageH, Modifier.fillMaxSize())
+                            AestheticLyricsStyle.AURORA -> AuroraStage(model, songMsState, wallMsState, palette, topClockActive, isWide, config.glowIntensity, config.textScale, config.animationsEnabled, useMainAnimAll, config.lyricAnim, config.motionFeel, stageW, stageH, Modifier.fillMaxSize())
+                            AestheticLyricsStyle.SPLIT_CARD -> SplitCardStage(model, songMsState, durationMs, palette, isWide, config.standbyArt, config.glowIntensity, config.textScale, useMainAnimAll, config.lyricAnim, config.motionFeel, title, artist, artworkUrl, stageW, stageH, Modifier.fillMaxSize())
+                            AestheticLyricsStyle.NEON -> NeonStage(model, songMsState, wallMsState, palette, topClockActive, isWide, config.glowIntensity, config.textScale, useMainAnimAll, config.lyricAnim, config.motionFeel, stageW, stageH, Modifier.fillMaxSize())
+                            AestheticLyricsStyle.TYPEWRITER -> TypewriterStage(model, songMsState, wallMsState, palette, topClockActive, isWide, config.glowIntensity, config.textScale, useMainAnimAll, config.lyricAnim, config.motionFeel, stageW, stageH, Modifier.fillMaxSize())
+                            AestheticLyricsStyle.CODE -> CodeStage(model, songMsState, wallMsState, palette, topClockActive, isWide, config.glowIntensity, config.textScale, stageW, stageH, Modifier.fillMaxSize())
+                            AestheticLyricsStyle.MESSAGES -> MessagesStage(model, songMsState, wallMsState, palette, topClockActive, isWide, config.glowIntensity, config.textScale, config.animationsEnabled, config.lyricAnim, config.motionFeel, stageW, stageH, Modifier.fillMaxSize())
+                            AestheticLyricsStyle.CONSTELLATION -> ConstellationStage(model, songMsState, wallMsState, palette, topClockActive, isWide, config.glowIntensity, config.textScale, config.animationsEnabled, config.motionFeel, stageW, stageH, Modifier.fillMaxSize())
+                            AestheticLyricsStyle.SLOT -> SlotStage(model, songMsState, palette, topClockActive, isWide, config.glowIntensity, config.textScale, stageW, stageH, Modifier.fillMaxSize())
+                        }
                     }
                 }
             }
@@ -1010,7 +1047,7 @@ fun AestheticLyricsDialog(
                 exit = fadeOut(tween(180)) + slideOutVertically(tween(200)) { it / 5 },
                 modifier = Modifier.fillMaxSize(),
             ) {
-                AestheticSettingsSheet(config, palette, lyrics.source, { updateConfig(it) }, {
+                AestheticSettingsSheet(config, palette, lyrics?.source, { updateConfig(it) }, {
                     val reset = AestheticConfig(isLandscape = config.isLandscape); config = reset; saveAestheticConfig(context, reset); haptics.play(FluidHapticEvent.Confirm)
                 }, { settingsOpen = false; haptics.play(FluidHapticEvent.Close) }, {
                     settingsOpen = false; haptics.play(FluidHapticEvent.Confirm); onDismiss()
@@ -1491,7 +1528,6 @@ private fun AestheticSettingsSheet(
                             SettingSliderRow("Clock Opacity", String.format(Locale.US, "%.0f%%", config.clockOpacity * 100f), config.clockOpacity, 0.3f..1f, palette.highlight) { v -> onUpdate { it.copy(clockOpacity = v) } }
                             SettingToggleRow("Show Date", config.showDate, palette.highlight) { v -> onUpdate { it.copy(showDate = v) } }
                             SettingToggleRow("Show Track Info", config.showTrackInfo, palette.highlight) { v -> onUpdate { it.copy(showTrackInfo = v) } }
-                            SettingToggleRow("Landscape StandBy Album Art", config.standbyArt, palette.highlight) { v -> onUpdate { it.copy(standbyArt = v) } }
                         }
                     }
                     2 -> {
@@ -1518,7 +1554,8 @@ private fun AestheticSettingsSheet(
                     3 -> {
                         SettingToggleRow("Enable Animations", config.animationsEnabled, palette.highlight) { v -> onUpdate { it.copy(animationsEnabled = v) } }
                         if (config.animationsEnabled) {
-                            Text("Messages & Lyrics Animation", color = Color.White.copy(alpha = 0.72f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            SettingToggleRow("Main Lyrics Anim in Every Template", config.mainLyricsAnimAll, palette.highlight) { v -> onUpdate { it.copy(mainLyricsAnimAll = v) } }
+                            Text("Lyrics Animation Style", color = Color.White.copy(alpha = 0.72f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
                             AestheticChipRow(
                                 items = AestheticLyricAnim.entries.map { it.label to (config.lyricAnim == it) },
                                 accent = palette.highlight,
@@ -1572,6 +1609,7 @@ private fun AestheticSettingsSheet(
                     }
                     4 -> {
                         SettingToggleRow("Landscape Mode", config.isLandscape, palette.highlight) { v -> onUpdate { it.copy(isLandscape = v) } }
+                        SettingToggleRow("Album Art in Landscape", config.standbyArt, palette.highlight) { v -> onUpdate { it.copy(standbyArt = v) } }
                         SettingSliderRow("Lyrics Glow", String.format(Locale.US, "%.0f%%", config.glowIntensity * 100f), config.glowIntensity, 0f..2f, palette.highlight) { v -> onUpdate { it.copy(glowIntensity = v) } }
                         SettingSliderRow("Text Size", String.format(Locale.US, "%.0f%%", config.textScale * 100f), config.textScale, 0.75f..1.35f, palette.highlight) { v -> onUpdate { it.copy(textScale = v) } }
                         Text("Background", color = Color.White.copy(alpha = 0.72f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
@@ -1623,22 +1661,118 @@ private fun SettingSliderRow(label: String, valueText: String, value: Float, ran
 }
 
 /* =========================================================================
+ * SHARED HELPER: Renders the main lyrics tab SyllableSyncLine animation
+ * smoothly inside any template, with safe fallback when disabled/unsynced.
+ * ========================================================================= */
+@Composable
+private fun MainLyricsText(
+    line: AestheticLine,
+    songMsState: State<Long>,
+    preview: Boolean,
+    lyricAnim: AestheticLyricAnim,
+    motionFeel: AestheticMotionFeel,
+    glow: Float,
+    color: Color,
+    fontSp: androidx.compose.ui.unit.TextUnit,
+    fontWeight: FontWeight = FontWeight.Bold,
+    fontFamily: FontFamily = FontFamily.Default,
+    fontStyle: FontStyle = FontStyle.Normal,
+    letterSpacing: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
+    lineHeightMul: Float = 1.24f,
+    jumpScale: Float = 0.78f,
+    oppositeAligned: Boolean = false,
+    fillMaxWidth: Boolean = false,
+) {
+    val lyricLine = remember(line) {
+        val src = line.sourceLine
+        if (src != null && src.words.isNotEmpty()) {
+            src
+        } else {
+            LyricLine(
+                startTimeMs = line.startMs,
+                text = line.text,
+                words = line.words.mapIndexed { idx, w ->
+                    LyricWord(w.startMs, w.endMs, if (idx < line.words.lastIndex) "${w.text} " else w.text)
+                },
+                endTimeMs = line.endMs,
+                isEstimatedWords = false,
+                isSyllablePrecise = false,
+                isOppositeAligned = oppositeAligned,
+            )
+        }
+    }
+    if (lyricLine.words.isEmpty()) {
+        Text("♪", color = color, fontSize = fontSp, fontWeight = fontWeight)
+        return
+    }
+    val visualSettings = remember(glow, fontSp, motionFeel, jumpScale) {
+        LyricVisualSettings(
+            glowIntensity = (glow * 0.78f).coerceIn(0f, 1.85f),
+            glowRadius = (glow * 0.74f).coerceIn(0.35f, 1.65f),
+            jumpStrength = (motionFeel.jumpMul * jumpScale).coerceIn(0.25f, 1.05f),
+            inactiveBlur = 0f,
+            lyricsSize = (fontSp.value / 38.4f).coerceIn(0.38f, 1.55f),
+        )
+    }
+    val textStyle = remember(fontSp, fontWeight, fontFamily, fontStyle, letterSpacing, lineHeightMul) {
+        TextStyle(
+            fontSize = fontSp,
+            fontWeight = fontWeight,
+            fontFamily = fontFamily,
+            fontStyle = fontStyle,
+            letterSpacing = letterSpacing,
+            lineHeight = fontSp * lineHeightMul,
+        )
+    }
+    val syncMode = if (lyricAnim == AestheticLyricAnim.WORD) LyricsSyncMode.WORD else LyricsSyncMode.SYLLABLE
+    CompositionLocalProvider(
+        LocalLyricVisualSettings provides visualSettings,
+        LocalLyricsColor provides color,
+        LocalLyricTextStyleOverride provides textStyle,
+    ) {
+        SyllableSyncLine(
+            line = lyricLine,
+            syncMode = syncMode,
+            progressProvider = { if (preview) Long.MIN_VALUE else songMsState.value },
+            isBackground = false,
+            isOppositeAligned = oppositeAligned,
+            fillMaxWidth = fillMaxWidth,
+        )
+    }
+}
+
+/* =========================================================================
  * TEMPLATE: NOTIFICATIONS — Sleek iOS banners that pop up & smoothly slide
  * away ONLY when the line ends and the next line arrives. Zero ghost cards,
- * zero premature drift, max 2 cards rendered (1 steady state) for 120fps feel.
+ * zero premature drift, max 1 active SyllableSyncLine for silky 120fps.
  * ========================================================================= */
 @Composable
 private fun NotificationsStage(
-    model: AestheticModel, songMsState: State<Long>, palette: AestheticPalette, topClockActive: Boolean, isWide: Boolean,
-    swipeDir: NotificationSwipe, glow: Float, textScale: Float, animationsEnabled: Boolean, motionFeel: AestheticMotionFeel,
-    title: String?, artist: String?, artworkUrl: String?, widthPx: Float, heightPx: Float, modifier: Modifier = Modifier,
+    model: AestheticModel,
+    songMsState: State<Long>,
+    palette: AestheticPalette,
+    topClockActive: Boolean,
+    isWide: Boolean,
+    swipeDir: NotificationSwipe,
+    glow: Float,
+    textScale: Float,
+    animationsEnabled: Boolean,
+    useMainAnim: Boolean,
+    lyricAnim: AestheticLyricAnim,
+    motionFeel: AestheticMotionFeel,
+    title: String?,
+    artist: String?,
+    artworkUrl: String?,
+    widthPx: Float,
+    heightPx: Float,
+    modifier: Modifier = Modifier,
 ) {
     val lines = model.lines
     val state by remember(model, songMsState) { derivedStateOf { resolveLineState(lines, songMsState.value) } }
     val st = state ?: return
     val a = st.index
     val density = LocalDensity.current
-    val cardMaxW = if (isWide) min(widthPx * 0.80f, with(density) { 520.dp.toPx() }) else widthPx * 0.90f
+    val cardMaxW = if (isWide) min(widthPx * 0.80f, with(density) { 540.dp.toPx() }) else widthPx * 0.90f
     val cardWidthDp = with(density) { cardMaxW.toDp() }
     val fontSp = (if (isWide) 17.5f else 16.5f).sp * textScale
     val anchorTopY = heightPx * (if (topClockActive) 0.34f else if (isWide) 0.25f else 0.33f)
@@ -1686,29 +1820,6 @@ private fun NotificationsStage(
     }
 
     val curLine = lines[a]
-    val curWord by remember(a, curLine, songMsState, st.preview) {
-        derivedStateOf {
-            if (st.preview) -1 else wordInLine(curLine, songMsState.value)
-        }
-    }
-    val activeAnnotated = remember(curLine, curWord, palette) {
-        buildAnnotatedString {
-            if (curLine.words.isEmpty()) {
-                withStyle(SpanStyle(color = palette.secondary)) { append("♪") }
-            } else {
-                // Constant FontWeight eliminates mid-line glyph width jitter / relayout lag!
-                curLine.words.forEachIndexed { k, w ->
-                    if (k > 0) append(' ')
-                    val col = when {
-                        k <= curWord -> Color.White
-                        else -> Color.White.copy(alpha = 0.46f)
-                    }
-                    withStyle(SpanStyle(color = col)) { append(w.text) }
-                }
-            }
-        }
-    }
-
     val cardShape = remember { RoundedCornerShape(24.dp) }
     val cardBgBrush = remember {
         Brush.verticalGradient(listOf(Color(0xEB2A2A31), Color(0xE01A1A20)))
@@ -1727,7 +1838,7 @@ private fun NotificationsStage(
                 .height(64.dp)
                 .graphicsLayer {
                     val p = enterAnim.value
-                    translationY = anchorTopY + with(density) { 46.dp.toPx() }
+                    translationY = anchorTopY + with(density) { 48.dp.toPx() }
                     scaleX = 0.90f + 0.02f * p
                     scaleY = 0.90f
                     alpha = (0.34f * (if (st.preview) st.previewFade else 1f) * (0.65f + 0.35f * p)).coerceIn(0f, 0.40f)
@@ -1742,7 +1853,7 @@ private fun NotificationsStage(
             artist = artist,
             artworkUrl = artworkUrl,
             timestamp = "now",
-            body = activeAnnotated,
+            line = curLine,
             fontSp = fontSp,
             accent = palette.highlight,
             accentText = palette.highlightText,
@@ -1750,8 +1861,12 @@ private fun NotificationsStage(
             bgBrush = cardBgBrush,
             borderBrush = cardBorderBrush,
             glow = glow,
-            line = curLine,
             songMsState = songMsState,
+            preview = st.preview,
+            isActive = true,
+            useMainAnim = useMainAnim,
+            lyricAnim = lyricAnim,
+            motionFeel = motionFeel,
             showProgress = !st.preview,
             modifier = Modifier
                 .zIndex(20f)
@@ -1763,10 +1878,11 @@ private fun NotificationsStage(
                     scaleX = lerpFloat(0.90f, 1f, p)
                     scaleY = lerpFloat(0.90f, 1f, p)
                     alpha = (p.coerceIn(0f, 1f)) * (if (st.preview) st.previewFade else 1f)
+                    clip = false
                 },
         )
 
-        // Outgoing banner — slides smoothly across & off screen only after the new line starts!
+        // Outgoing banner — plain crisp text (zero double spring loops!) sliding smoothly off screen
         val outLine = exitingLine
         if (outLine != null && animationsEnabled) {
             val outDir = when (swipeDir) {
@@ -1774,19 +1890,12 @@ private fun NotificationsStage(
                 NotificationSwipe.LEFT -> -1f
                 NotificationSwipe.ALTERNATE -> if (exitingIdx % 2 == 0) 1f else -1f
             }
-            val outText = remember(outLine) {
-                buildAnnotatedString {
-                    withStyle(SpanStyle(color = Color.White.copy(alpha = 0.92f))) {
-                        append(if (outLine.text.isBlank()) "♪" else outLine.text)
-                    }
-                }
-            }
             IosNotificationBanner(
                 title = title,
                 artist = artist,
                 artworkUrl = artworkUrl,
                 timestamp = "just now",
-                body = outText,
+                line = outLine,
                 fontSp = fontSp,
                 accent = palette.highlight,
                 accentText = palette.highlightText,
@@ -1794,8 +1903,12 @@ private fun NotificationsStage(
                 bgBrush = cardBgBrush,
                 borderBrush = cardBorderBrush,
                 glow = 0f,
-                line = null,
                 songMsState = songMsState,
+                preview = true,
+                isActive = false,
+                useMainAnim = false,
+                lyricAnim = lyricAnim,
+                motionFeel = motionFeel,
                 showProgress = false,
                 modifier = Modifier
                     .zIndex(30f)
@@ -1820,7 +1933,7 @@ private fun IosNotificationBanner(
     artist: String?,
     artworkUrl: String?,
     timestamp: String,
-    body: androidx.compose.ui.text.AnnotatedString,
+    line: AestheticLine,
     fontSp: androidx.compose.ui.unit.TextUnit,
     accent: Color,
     accentText: Color,
@@ -1828,8 +1941,12 @@ private fun IosNotificationBanner(
     bgBrush: Brush,
     borderBrush: Brush,
     glow: Float,
-    line: AestheticLine?,
     songMsState: State<Long>,
+    preview: Boolean,
+    isActive: Boolean,
+    useMainAnim: Boolean,
+    lyricAnim: AestheticLyricAnim,
+    motionFeel: AestheticMotionFeel,
     showProgress: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -1839,7 +1956,7 @@ private fun IosNotificationBanner(
                 shadowElevation = if (glow > 0.05f) (12f + 10f * glow).coerceAtMost(28f) * density else 10f * density
                 shape = cardShape
                 clip = false
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                     spotShadowColor = accent.copy(alpha = (0.42f * glow.coerceIn(0f, 1.4f)).coerceAtMost(0.55f))
                     ambientShadowColor = Color.Black.copy(alpha = 0.65f)
                 }
@@ -1898,14 +2015,51 @@ private fun IosNotificationBanner(
                         fontWeight = FontWeight.Medium,
                     )
                 }
-                Text(
-                    text = body,
-                    fontSize = fontSp,
-                    fontWeight = FontWeight.SemiBold,
-                    lineHeight = fontSp * 1.24f,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (isActive && useMainAnim && line.words.isNotEmpty()) {
+                    key(line.startMs, line.text) {
+                        MainLyricsText(
+                            line = line,
+                            songMsState = songMsState,
+                            preview = preview,
+                            lyricAnim = lyricAnim,
+                            motionFeel = motionFeel,
+                            glow = glow,
+                            color = Color.White,
+                            fontSp = fontSp,
+                            fontWeight = FontWeight.SemiBold,
+                            lineHeightMul = 1.24f,
+                            jumpScale = 0.68f,
+                            fillMaxWidth = false,
+                        )
+                    }
+                } else {
+                    val curWord by remember(line, songMsState, preview, isActive) {
+                        derivedStateOf {
+                            if (!isActive) Int.MAX_VALUE else if (preview) -1 else wordInLine(line, songMsState.value)
+                        }
+                    }
+                    val body = remember(line, curWord, isActive) {
+                        buildAnnotatedString {
+                            if (line.words.isEmpty()) {
+                                withStyle(SpanStyle(color = Color.White.copy(alpha = 0.8f))) { append("♪") }
+                            } else {
+                                line.words.forEachIndexed { k, w ->
+                                    if (k > 0) append(' ')
+                                    val c = if (!isActive || k <= curWord) Color.White.copy(alpha = if (isActive) 1f else 0.92f) else Color.White.copy(alpha = 0.46f)
+                                    withStyle(SpanStyle(color = c)) { append(w.text) }
+                                }
+                            }
+                        }
+                    }
+                    Text(
+                        text = body,
+                        fontSize = fontSp,
+                        fontWeight = FontWeight.SemiBold,
+                        lineHeight = fontSp * 1.24f,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 if (!artist.isNullOrBlank()) {
                     Text(
                         text = artist,
@@ -1918,7 +2072,7 @@ private fun IosNotificationBanner(
                 }
             }
         }
-        if (showProgress && line != null) {
+        if (showProgress) {
             Spacer(Modifier.height(8.dp))
             Box(
                 Modifier
@@ -1943,12 +2097,489 @@ private fun IosNotificationBanner(
 }
 
 /* =========================================================================
- * NEW TEMPLATE: POSTER (SplitCard) — Editorial album art + lyrics showcase
+ * NEW TEMPLATE: VINYL — Spinning classic vinyl disc + live glowing lyrics
+ * ========================================================================= */
+@Composable
+private fun VinylStage(
+    model: AestheticModel,
+    songMsState: State<Long>,
+    wallMsState: State<Long>,
+    palette: AestheticPalette,
+    isPlaying: Boolean,
+    topClockActive: Boolean,
+    isWide: Boolean,
+    showArtInLandscape: Boolean,
+    glow: Float,
+    textScale: Float,
+    animationsEnabled: Boolean,
+    useMainAnim: Boolean,
+    lyricAnim: AestheticLyricAnim,
+    motionFeel: AestheticMotionFeel,
+    title: String?,
+    artist: String?,
+    artworkUrl: String?,
+    widthPx: Float,
+    heightPx: Float,
+    modifier: Modifier = Modifier,
+) {
+    val lines = model.lines
+    val state by remember(model, songMsState) { derivedStateOf { resolveLineState(lines, songMsState.value) } }
+    val st = state ?: return
+    val a = st.index
+    val line = lines[a]
+    val prev = lines.getOrNull(a - 1)
+    val next = lines.getOrNull(a + 1)
+    val density = LocalDensity.current
+    val showDisc = !isWide || showArtInLandscape
+    val mainSp = (if (isWide) 27f else 25f).sp * textScale
+    val discDp = with(density) { (if (isWide) min(heightPx * 0.52f, widthPx * 0.30f) else min(widthPx * 0.54f, heightPx * 0.25f)).toDp() }
+    val spinAngle = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(isPlaying, animationsEnabled, motionFeel) {
+        if (!isPlaying || !animationsEnabled) return@LaunchedEffect
+        var last = withFrameNanos { it }
+        while (true) {
+            withFrameNanos { now ->
+                val dt = ((now - last) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                last = now
+                spinAngle.floatValue = (spinAngle.floatValue + dt * 26f * motionFeel.speedMul) % 360f
+            }
+        }
+    }
+
+    val discBlock: @Composable () -> Unit = {
+        Box(Modifier.size(discDp), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.fillMaxSize()) {
+                val r = size.minDimension / 2f
+                val c = Offset(size.width / 2f, size.height / 2f)
+                if (glow > 0.05f) {
+                    drawCircle(
+                        Brush.radialGradient(listOf(palette.highlight.copy(alpha = (0.30f * glow).coerceAtMost(0.55f)), Color.Transparent), c, r * 1.25f),
+                        r * 1.25f,
+                        c,
+                    )
+                }
+                drawCircle(Color(0xFF101014), r, c)
+                for (g in 1..6) {
+                    drawCircle(
+                        Color.White.copy(alpha = if (g % 2 == 0) 0.07f else 0.03f),
+                        r * (0.44f + g * 0.085f),
+                        c,
+                        style = Stroke(width = 1.2f),
+                    )
+                }
+            }
+            Box(
+                Modifier
+                    .size(discDp * 0.42f)
+                    .graphicsLayer { rotationZ = spinAngle.floatValue }
+                    .clip(CircleShape)
+                    .background(palette.highlight.copy(alpha = 0.25f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (!artworkUrl.isNullOrBlank()) {
+                    Artwork(artworkUrl, title.orEmpty(), corner = 999.dp, modifier = Modifier.fillMaxSize())
+                } else {
+                    Icon(PhosphorIcons.Regular.MusicNotes, null, tint = palette.highlightText, modifier = Modifier.size(28.dp))
+                }
+                Box(Modifier.size(discDp * 0.08f).background(Color(0xFF0E0E12), CircleShape).border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape))
+            }
+        }
+    }
+
+    val lyricsBlock: @Composable (Modifier) -> Unit = { m ->
+        Column(m, verticalArrangement = Arrangement.Center, horizontalAlignment = if (isWide && showDisc) Alignment.Start else Alignment.CenterHorizontally) {
+            if (!prev?.text.isNullOrBlank()) {
+                Text(prev!!.text, color = palette.secondary.copy(alpha = 0.34f), fontSize = (mainSp.value * 0.62f).sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(10.dp))
+            }
+            if (useMainAnim && line.words.isNotEmpty()) {
+                key(a, line.startMs) {
+                    MainLyricsText(
+                        line = line,
+                        songMsState = songMsState,
+                        preview = st.preview,
+                        lyricAnim = lyricAnim,
+                        motionFeel = motionFeel,
+                        glow = glow,
+                        color = palette.highlightText,
+                        fontSp = mainSp,
+                        fontWeight = FontWeight.ExtraBold,
+                        fillMaxWidth = false,
+                    )
+                }
+            } else {
+                Text(
+                    line.text.ifBlank { "♪" },
+                    color = palette.highlightText,
+                    fontSize = mainSp,
+                    fontWeight = FontWeight.ExtraBold,
+                    lineHeight = mainSp * 1.2f,
+                    textAlign = if (isWide && showDisc) TextAlign.Start else TextAlign.Center,
+                )
+            }
+            if (!next?.text.isNullOrBlank()) {
+                Spacer(Modifier.height(10.dp))
+                Text(next!!.text, color = palette.secondary.copy(alpha = 0.28f), fontSize = (mainSp.value * 0.62f).sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (!title.isNullOrBlank() && showDisc) {
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    listOfNotNull(title, artist?.takeIf { it.isNotBlank() }).joinToString(" · "),
+                    color = palette.lyric.copy(alpha = 0.72f),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+
+    Box(modifier.padding(horizontal = 24.dp, vertical = if (topClockActive) 96.dp else 24.dp), contentAlignment = Alignment.Center) {
+        if (isWide && showDisc) {
+            Row(Modifier.fillMaxWidth().widthIn(max = 920.dp), horizontalArrangement = Arrangement.spacedBy(32.dp), verticalAlignment = Alignment.CenterVertically) {
+                discBlock()
+                lyricsBlock(Modifier.weight(1f))
+            }
+        } else if (showDisc) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                discBlock()
+                lyricsBlock(Modifier.fillMaxWidth())
+            }
+        } else {
+            lyricsBlock(Modifier.fillMaxWidth(0.90f))
+        }
+    }
+}
+
+/* =========================================================================
+ * NEW TEMPLATE: SPOTLIGHT — Concert beam sweeping over the active lyric
+ * ========================================================================= */
+@Composable
+private fun SpotlightStage(
+    model: AestheticModel,
+    songMsState: State<Long>,
+    wallMsState: State<Long>,
+    palette: AestheticPalette,
+    topClockActive: Boolean,
+    isWide: Boolean,
+    glow: Float,
+    textScale: Float,
+    animationsEnabled: Boolean,
+    useMainAnim: Boolean,
+    lyricAnim: AestheticLyricAnim,
+    motionFeel: AestheticMotionFeel,
+    widthPx: Float,
+    heightPx: Float,
+    modifier: Modifier = Modifier,
+) {
+    val lines = model.lines
+    val state by remember(model, songMsState) { derivedStateOf { resolveLineState(lines, songMsState.value) } }
+    val st = state ?: return
+    val a = st.index
+    val line = lines[a]
+    val prev = lines.getOrNull(a - 1)
+    val next = lines.getOrNull(a + 1)
+    val fontSp = (if (isWide) 34f else 30f).sp * textScale
+    val beamPath = remember { Path() }
+
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val sway = if (animationsEnabled) sin(wallMsState.value.toFloat() * 0.0009f * motionFeel.speedMul) * size.width * 0.09f else 0f
+            val topX = size.width * 0.5f + sway
+            val beamCy = size.height * (if (topClockActive) 0.58f else 0.50f)
+            beamPath.reset()
+            beamPath.moveTo(topX - size.width * 0.06f, 0f)
+            beamPath.lineTo(topX + size.width * 0.06f, 0f)
+            beamPath.lineTo(size.width * 0.88f + sway * 0.4f, size.height)
+            beamPath.lineTo(size.width * 0.12f + sway * 0.4f, size.height)
+            beamPath.close()
+            drawPath(
+                beamPath,
+                Brush.verticalGradient(
+                    listOf(
+                        palette.highlight.copy(alpha = (0.24f * glow.coerceIn(0.4f, 1.8f)).coerceAtMost(0.40f)),
+                        palette.lyric.copy(alpha = 0.07f),
+                        Color.Transparent,
+                    ),
+                ),
+            )
+            drawCircle(
+                Brush.radialGradient(
+                    listOf(palette.highlight.copy(alpha = (0.26f * glow).coerceAtMost(0.48f)), Color.Transparent),
+                    Offset(size.width * 0.5f, beamCy),
+                    min(size.width, size.height) * 0.42f,
+                ),
+                min(size.width, size.height) * 0.42f,
+                Offset(size.width * 0.5f, beamCy),
+            )
+        }
+        Column(
+            Modifier.fillMaxWidth(if (isWide) 0.86f else 0.88f).padding(top = if (topClockActive) 76.dp else 0.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            if (!prev?.text.isNullOrBlank()) {
+                Text(prev!!.text, color = Color.White.copy(alpha = 0.18f), fontSize = (fontSp.value * 0.56f).sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Box(contentAlignment = Alignment.Center) {
+                if (useMainAnim && line.words.isNotEmpty()) {
+                    key(a, line.startMs) {
+                        MainLyricsText(
+                            line = line,
+                            songMsState = songMsState,
+                            preview = st.preview,
+                            lyricAnim = lyricAnim,
+                            motionFeel = motionFeel,
+                            glow = glow,
+                            color = palette.highlightText,
+                            fontSp = fontSp,
+                            fontWeight = FontWeight.Black,
+                            fillMaxWidth = false,
+                        )
+                    }
+                } else {
+                    Text(
+                        line.text.ifBlank { "♪" },
+                        color = palette.highlightText,
+                        style = if (glow > 0.05f) TextStyle(shadow = Shadow(palette.highlight.copy(alpha = 0.78f), blurRadius = 22f * glow)) else TextStyle.Default,
+                        fontSize = fontSp,
+                        fontWeight = FontWeight.Black,
+                        lineHeight = fontSp * 1.18f,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+            if (!next?.text.isNullOrBlank()) {
+                Text(next!!.text, color = Color.White.copy(alpha = 0.16f), fontSize = (fontSp.value * 0.56f).sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+/* =========================================================================
+ * NEW TEMPLATE: MAGAZINE — High-fashion editorial serif quote poster
+ * ========================================================================= */
+@Composable
+private fun MagazineStage(
+    model: AestheticModel,
+    songMsState: State<Long>,
+    durationMs: Long,
+    palette: AestheticPalette,
+    topClockActive: Boolean,
+    isWide: Boolean,
+    glow: Float,
+    textScale: Float,
+    animationsEnabled: Boolean,
+    useMainAnim: Boolean,
+    lyricAnim: AestheticLyricAnim,
+    motionFeel: AestheticMotionFeel,
+    title: String?,
+    artist: String?,
+    widthPx: Float,
+    heightPx: Float,
+    modifier: Modifier = Modifier,
+) {
+    val lines = model.lines
+    val state by remember(model, songMsState) { derivedStateOf { resolveLineState(lines, songMsState.value) } }
+    val st = state ?: return
+    val a = st.index
+    val line = lines[a]
+    val fontSp = (if (isWide) 32f else 30f).sp * textScale
+    val trackNo = String.format(Locale.US, "%02d / %02d", a + 1, max(1, lines.size))
+
+    Column(
+        modifier.padding(horizontal = if (isWide) 42.dp else 28.dp, vertical = if (topClockActive) 104.dp else 32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.Start,
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(trackNo, color = palette.highlight, fontSize = 11.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+            Box(Modifier.weight(1f).height(1.dp).background(Color.White.copy(alpha = 0.18f)))
+            Text(formatClockMs(songMsState.value), color = Color.White.copy(alpha = 0.52f), fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+        }
+        Spacer(Modifier.height(10.dp))
+        Text("“", color = palette.highlight.copy(alpha = 0.65f), fontFamily = FontFamily.Serif, fontSize = (fontSp.value * 2.1f).sp, lineHeight = (fontSp.value * 1.15f).sp, fontWeight = FontWeight.Black)
+        Box(
+            Modifier.graphicsLayer {
+                val p = if (!animationsEnabled || st.preview) 1f else easeOutCubic((songMsState.value - line.startMs).toFloat() / (340f / motionFeel.speedMul))
+                alpha = lerpFloat(0.20f, 1f, p)
+                translationY = (1f - p) * 18f
+            },
+        ) {
+            if (useMainAnim && line.words.isNotEmpty()) {
+                key(a, line.startMs) {
+                    MainLyricsText(
+                        line = line,
+                        songMsState = songMsState,
+                        preview = st.preview,
+                        lyricAnim = lyricAnim,
+                        motionFeel = motionFeel,
+                        glow = glow,
+                        color = palette.highlightText,
+                        fontSp = fontSp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Serif,
+                        fontStyle = FontStyle.Italic,
+                        lineHeightMul = 1.24f,
+                        fillMaxWidth = false,
+                    )
+                }
+            } else {
+                Text(
+                    line.text.ifBlank { "♪" },
+                    color = palette.highlightText,
+                    fontFamily = FontFamily.Serif,
+                    fontStyle = FontStyle.Italic,
+                    fontSize = fontSp,
+                    fontWeight = FontWeight.Bold,
+                    lineHeight = fontSp * 1.24f,
+                )
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Box(Modifier.width(56.dp).height(2.dp).background(palette.highlight))
+        Spacer(Modifier.height(10.dp))
+        Text(
+            listOfNotNull(title?.uppercase(Locale.getDefault()), artist?.takeIf { it.isNotBlank() }).joinToString("  —  "),
+            color = Color.White.copy(alpha = 0.56f),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 1.2.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/* =========================================================================
+ * NEW TEMPLATE: AURORA — Dreamy waving light ribbons & floating glass pill
+ * ========================================================================= */
+@Composable
+private fun AuroraStage(
+    model: AestheticModel,
+    songMsState: State<Long>,
+    wallMsState: State<Long>,
+    palette: AestheticPalette,
+    topClockActive: Boolean,
+    isWide: Boolean,
+    glow: Float,
+    textScale: Float,
+    animationsEnabled: Boolean,
+    useMainAnim: Boolean,
+    lyricAnim: AestheticLyricAnim,
+    motionFeel: AestheticMotionFeel,
+    widthPx: Float,
+    heightPx: Float,
+    modifier: Modifier = Modifier,
+) {
+    val lines = model.lines
+    val state by remember(model, songMsState) { derivedStateOf { resolveLineState(lines, songMsState.value) } }
+    val st = state ?: return
+    val a = st.index
+    val line = lines[a]
+    val next = lines.getOrNull(a + 1)
+    val fontSp = (if (isWide) 27f else 24f).sp * textScale
+    val ribbonPath = remember { Path() }
+
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val t = if (animationsEnabled) (wallMsState.value.toFloat() / 1000f) * motionFeel.speedMul else 0f
+            val bands = listOf(
+                Triple(0.36f, palette.highlight, 0.24f),
+                Triple(0.50f, palette.lyric, 0.20f),
+                Triple(0.64f, palette.secondary, 0.14f),
+            )
+            bands.forEachIndexed { idx, (yFrac, col, baseA) ->
+                ribbonPath.reset()
+                val cy = size.height * yFrac
+                ribbonPath.moveTo(0f, cy)
+                val segs = 12
+                for (s in 1..segs) {
+                    val u = s.toFloat() / segs
+                    val x = size.width * u
+                    val wave = sin(u * PI.toFloat() * 2.2f + t * (0.45f + idx * 0.15f) + idx * 1.4f) * size.height * 0.09f
+                    ribbonPath.lineTo(x, cy + wave)
+                }
+                drawPath(
+                    ribbonPath,
+                    col.copy(alpha = (baseA * glow.coerceIn(0.4f, 1.8f)).coerceAtMost(0.42f)),
+                    style = Stroke(width = size.height * 0.16f, cap = StrokeCap.Round),
+                )
+            }
+        }
+        Column(
+            Modifier
+                .padding(horizontal = 24.dp, vertical = if (topClockActive) 92.dp else 20.dp)
+                .widthIn(max = if (isWide) 680.dp else 440.dp)
+                .background(Color(0xA614141B), RoundedCornerShape(28.dp))
+                .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.26f), palette.highlight.copy(alpha = 0.18f))), RoundedCornerShape(28.dp))
+                .padding(horizontal = 26.dp, vertical = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (useMainAnim && line.words.isNotEmpty()) {
+                key(a, line.startMs) {
+                    MainLyricsText(
+                        line = line,
+                        songMsState = songMsState,
+                        preview = st.preview,
+                        lyricAnim = lyricAnim,
+                        motionFeel = motionFeel,
+                        glow = glow,
+                        color = Color.White,
+                        fontSp = fontSp,
+                        fontWeight = FontWeight.Bold,
+                        fillMaxWidth = false,
+                    )
+                }
+            } else {
+                Text(
+                    line.text.ifBlank { "♪" },
+                    color = Color.White,
+                    fontSize = fontSp,
+                    fontWeight = FontWeight.Bold,
+                    lineHeight = fontSp * 1.24f,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            if (!next?.text.isNullOrBlank()) {
+                Text(
+                    next!!.text,
+                    color = Color.White.copy(alpha = 0.42f),
+                    fontSize = (fontSp.value * 0.56f).sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
+}
+
+/* =========================================================================
+ * TEMPLATE: POSTER (SplitCard) — Editorial album art + lyrics showcase
  * ========================================================================= */
 @Composable
 private fun SplitCardStage(
-    model: AestheticModel, songMsState: State<Long>, durationMs: Long, palette: AestheticPalette, isWide: Boolean,
-    glow: Float, textScale: Float, title: String?, artist: String?, artworkUrl: String?, widthPx: Float, heightPx: Float, modifier: Modifier = Modifier,
+    model: AestheticModel,
+    songMsState: State<Long>,
+    durationMs: Long,
+    palette: AestheticPalette,
+    isWide: Boolean,
+    showArtInLandscape: Boolean,
+    glow: Float,
+    textScale: Float,
+    useMainAnim: Boolean,
+    lyricAnim: AestheticLyricAnim,
+    motionFeel: AestheticMotionFeel,
+    title: String?,
+    artist: String?,
+    artworkUrl: String?,
+    widthPx: Float,
+    heightPx: Float,
+    modifier: Modifier = Modifier,
 ) {
     val lines = model.lines
     val state by remember(model, songMsState) { derivedStateOf { resolveLineState(lines, songMsState.value) } }
@@ -1957,36 +2588,55 @@ private fun SplitCardStage(
     val line = lines[a]
     val prevLine = lines.getOrNull(a - 1)
     val nextLine = lines.getOrNull(a + 1)
-    val curWord by remember(a, line, songMsState) { derivedStateOf { if (st.preview) -1 else wordInLine(line, songMsState.value) } }
+    val showArt = !isWide || showArtInLandscape
     val progress by remember(durationMs, songMsState) { derivedStateOf { if (durationMs > 0L) (songMsState.value.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f } }
     val density = LocalDensity.current
-    val mainSp = (if (isWide) 28f else 30f).sp * textScale
+    val mainSp = (if (isWide) (if (showArt) 28f else 34f) else 30f).sp * textScale
 
     val contentBlock: @Composable (Modifier) -> Unit = { m ->
-        Column(m, verticalArrangement = Arrangement.Center, horizontalAlignment = if (isWide) Alignment.Start else Alignment.CenterHorizontally) {
+        Column(m, verticalArrangement = Arrangement.Center, horizontalAlignment = if (isWide && showArt) Alignment.Start else Alignment.CenterHorizontally) {
             if (!prevLine?.text.isNullOrBlank()) {
-                Text(prevLine!!.text, color = palette.secondary.copy(alpha = 0.36f), fontSize = (mainSp.value * 0.62f).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = if (isWide) TextAlign.Start else TextAlign.Center)
+                Text(prevLine!!.text, color = palette.secondary.copy(alpha = 0.36f), fontSize = (mainSp.value * 0.62f).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = if (isWide && showArt) TextAlign.Start else TextAlign.Center)
                 Spacer(Modifier.height(8.dp))
             }
-            Text(
-                buildAnnotatedString {
-                    if (line.words.isEmpty()) withStyle(SpanStyle(color = palette.lyric)) { append("♪") }
-                    else line.words.forEachIndexed { k, w ->
-                        if (k > 0) append(' ')
-                        withStyle(SpanStyle(color = if (k <= curWord) palette.highlightText else palette.secondary.copy(alpha = 0.55f), shadow = if (k == curWord && glow > 0.05f) Shadow(palette.highlight.copy(alpha = 0.85f), blurRadius = 18f * glow) else null)) { append(w.text) }
-                    }
-                },
-                fontSize = mainSp, fontWeight = FontWeight.ExtraBold, lineHeight = mainSp * 1.18f,
-                textAlign = if (isWide) TextAlign.Start else TextAlign.Center,
-                modifier = Modifier.graphicsLayer {
-                    val p = if (st.preview) 1f else easeOutCubic((songMsState.value - line.startMs).toFloat() / 320f)
-                    alpha = lerpFloat(0.25f, 1f, p)
-                    translationY = (1f - p) * 20f
-                },
-            )
+            if (useMainAnim && line.words.isNotEmpty()) {
+                key(a, line.startMs) {
+                    MainLyricsText(
+                        line = line,
+                        songMsState = songMsState,
+                        preview = st.preview,
+                        lyricAnim = lyricAnim,
+                        motionFeel = motionFeel,
+                        glow = glow,
+                        color = palette.highlightText,
+                        fontSp = mainSp,
+                        fontWeight = FontWeight.ExtraBold,
+                        lineHeightMul = 1.18f,
+                        fillMaxWidth = false,
+                    )
+                }
+            } else {
+                val curWord by remember(a, line, songMsState) { derivedStateOf { if (st.preview) -1 else wordInLine(line, songMsState.value) } }
+                Text(
+                    buildAnnotatedString {
+                        if (line.words.isEmpty()) withStyle(SpanStyle(color = palette.lyric)) { append("♪") }
+                        else line.words.forEachIndexed { k, w ->
+                            if (k > 0) append(' ')
+                            withStyle(SpanStyle(color = if (k <= curWord) palette.highlightText else palette.secondary.copy(alpha = 0.55f), shadow = if (k == curWord && glow > 0.05f) Shadow(palette.highlight.copy(alpha = 0.85f), blurRadius = 18f * glow) else null)) { append(w.text) }
+                        }
+                    },
+                    fontSize = mainSp, fontWeight = FontWeight.ExtraBold, lineHeight = mainSp * 1.18f,
+                    textAlign = if (isWide && showArt) TextAlign.Start else TextAlign.Center,
+                    modifier = Modifier.graphicsLayer {
+                        val p = if (st.preview) 1f else easeOutCubic((songMsState.value - line.startMs).toFloat() / 320f)
+                        alpha = lerpFloat(0.25f, 1f, p)
+                        translationY = (1f - p) * 20f
+                    },
+                )
+            }
             if (!nextLine?.text.isNullOrBlank()) {
                 Spacer(Modifier.height(8.dp))
-                Text(nextLine!!.text, color = palette.secondary.copy(alpha = 0.32f), fontSize = (mainSp.value * 0.62f).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = if (isWide) TextAlign.Start else TextAlign.Center)
+                Text(nextLine!!.text, color = palette.secondary.copy(alpha = 0.32f), fontSize = (mainSp.value * 0.62f).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = if (isWide && showArt) TextAlign.Start else TextAlign.Center)
             }
             Spacer(Modifier.height(18.dp))
             Box(Modifier.fillMaxWidth(if (isWide) 0.9f else 0.72f).height(3.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.16f))) {
@@ -1996,7 +2646,7 @@ private fun SplitCardStage(
     }
 
     Box(modifier.padding(horizontal = 24.dp, vertical = if (isWide) 24.dp else 96.dp), contentAlignment = Alignment.Center) {
-        if (isWide) {
+        if (isWide && showArt) {
             Row(Modifier.fillMaxWidth().widthIn(max = 920.dp), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Artwork(artworkUrl, title.orEmpty(), corner = 24.dp, modifier = Modifier.size(with(density) { (min(heightPx * 0.56f, widthPx * 0.32f)).toDp() }))
@@ -2005,22 +2655,36 @@ private fun SplitCardStage(
                 }
                 contentBlock(Modifier.weight(1f))
             }
-        } else {
+        } else if (showArt) {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(24.dp)) {
                 Artwork(artworkUrl, title.orEmpty(), corner = 26.dp, modifier = Modifier.size(with(density) { (min(widthPx * 0.58f, heightPx * 0.28f)).toDp() }))
                 contentBlock(Modifier.fillMaxWidth())
             }
+        } else {
+            contentBlock(Modifier.fillMaxWidth(0.88f))
         }
     }
 }
 
 /* =========================================================================
- * NEW TEMPLATE: NEON — Wide poster display with intense dual glow & pulse
+ * TEMPLATE: NEON — Wide poster display with intense dual glow & pulse
  * ========================================================================= */
 @Composable
 private fun NeonStage(
-    model: AestheticModel, songMsState: State<Long>, wallMsState: State<Long>, palette: AestheticPalette,
-    topClockActive: Boolean, isWide: Boolean, glow: Float, textScale: Float, widthPx: Float, heightPx: Float, modifier: Modifier = Modifier,
+    model: AestheticModel,
+    songMsState: State<Long>,
+    wallMsState: State<Long>,
+    palette: AestheticPalette,
+    topClockActive: Boolean,
+    isWide: Boolean,
+    glow: Float,
+    textScale: Float,
+    useMainAnim: Boolean,
+    lyricAnim: AestheticLyricAnim,
+    motionFeel: AestheticMotionFeel,
+    widthPx: Float,
+    heightPx: Float,
+    modifier: Modifier = Modifier,
 ) {
     val lines = model.lines
     val state by remember(model, songMsState) { derivedStateOf { resolveLineState(lines, songMsState.value) } }
@@ -2028,7 +2692,6 @@ private fun NeonStage(
     val a = st.index
     val line = lines[a]
     val fontSp = (if (isWide) 36f else 34f).sp * textScale
-    val curWord by remember(a, line, songMsState) { derivedStateOf { if (st.preview) -1 else wordInLine(line, songMsState.value) } }
 
     Box(modifier, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
@@ -2039,39 +2702,75 @@ private fun NeonStage(
                 min(size.width, size.height) * 0.48f, Offset(size.width / 2f, cy),
             )
         }
-        Text(
-            text = buildAnnotatedString {
-                if (line.words.isEmpty()) withStyle(SpanStyle(color = palette.highlightText)) { append("♪") }
-                else line.words.forEachIndexed { k, w ->
-                    if (k > 0) append(' ')
-                    val active = k == curWord
-                    val sung = k < curWord
-                    withStyle(
-                        SpanStyle(
-                            color = when { active -> Color.White; sung -> palette.lyric; else -> palette.secondary.copy(alpha = 0.35f) },
-                            shadow = if ((active || sung) && glow > 0.05f) Shadow(if (active) palette.highlight else palette.lyric, blurRadius = (if (active) 32f else 18f) * glow) else null,
-                        ),
-                    ) { append(w.text.uppercase(Locale.getDefault())) }
-                }
-            },
-            fontSize = fontSp, fontWeight = FontWeight.Black, letterSpacing = 2.sp, lineHeight = fontSp * 1.18f, textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(if (isWide) 0.88f else 0.90f).padding(top = if (topClockActive) 80.dp else 0.dp)
+        Box(
+            Modifier.fillMaxWidth(if (isWide) 0.88f else 0.90f).padding(top = if (topClockActive) 80.dp else 0.dp)
                 .graphicsLayer {
                     val p = if (st.preview) 1f else easeOutCubic((songMsState.value - line.startMs).toFloat() / 280f)
                     val s = lerpFloat(0.90f, 1.0f, p)
                     scaleX = s; scaleY = s; alpha = lerpFloat(0.1f, 1f, p) * st.previewFade
                 },
-        )
+            contentAlignment = Alignment.Center,
+        ) {
+            if (useMainAnim && line.words.isNotEmpty()) {
+                key(a, line.startMs) {
+                    MainLyricsText(
+                        line = line,
+                        songMsState = songMsState,
+                        preview = st.preview,
+                        lyricAnim = lyricAnim,
+                        motionFeel = motionFeel,
+                        glow = (glow * 1.25f).coerceAtMost(2f),
+                        color = Color.White,
+                        fontSp = fontSp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 1.5.sp,
+                        lineHeightMul = 1.18f,
+                        fillMaxWidth = false,
+                    )
+                }
+            } else {
+                val curWord by remember(a, line, songMsState) { derivedStateOf { if (st.preview) -1 else wordInLine(line, songMsState.value) } }
+                Text(
+                    text = buildAnnotatedString {
+                        if (line.words.isEmpty()) withStyle(SpanStyle(color = palette.highlightText)) { append("♪") }
+                        else line.words.forEachIndexed { k, w ->
+                            if (k > 0) append(' ')
+                            val active = k == curWord
+                            val sung = k < curWord
+                            withStyle(
+                                SpanStyle(
+                                    color = when { active -> Color.White; sung -> palette.lyric; else -> palette.secondary.copy(alpha = 0.35f) },
+                                    shadow = if ((active || sung) && glow > 0.05f) Shadow(if (active) palette.highlight else palette.lyric, blurRadius = (if (active) 32f else 18f) * glow) else null,
+                                ),
+                            ) { append(w.text.uppercase(Locale.getDefault())) }
+                        }
+                    },
+                    fontSize = fontSp, fontWeight = FontWeight.Black, letterSpacing = 2.sp, lineHeight = fontSp * 1.18f, textAlign = TextAlign.Center,
+                )
+            }
+        }
     }
 }
 
 /* =========================================================================
- * NEW TEMPLATE: TYPEWRITER — Minimal cinema centered typewriter
+ * TEMPLATE: TYPEWRITER — Minimal cinema centered typewriter
  * ========================================================================= */
 @Composable
 private fun TypewriterStage(
-    model: AestheticModel, songMsState: State<Long>, wallMsState: State<Long>, palette: AestheticPalette,
-    topClockActive: Boolean, isWide: Boolean, glow: Float, textScale: Float, widthPx: Float, heightPx: Float, modifier: Modifier = Modifier,
+    model: AestheticModel,
+    songMsState: State<Long>,
+    wallMsState: State<Long>,
+    palette: AestheticPalette,
+    topClockActive: Boolean,
+    isWide: Boolean,
+    glow: Float,
+    textScale: Float,
+    useMainAnim: Boolean,
+    lyricAnim: AestheticLyricAnim,
+    motionFeel: AestheticMotionFeel,
+    widthPx: Float,
+    heightPx: Float,
+    modifier: Modifier = Modifier,
 ) {
     val lines = model.lines
     val state by remember(model, songMsState) { derivedStateOf { resolveLineState(lines, songMsState.value) } }
@@ -2082,23 +2781,6 @@ private fun TypewriterStage(
     val cursorOn by remember { derivedStateOf { ((wallMsState.value / 480L) % 2L) == 0L } }
     val fontSp = (if (isWide) 26f else 24f).sp * textScale
 
-    val shownText by remember(a, line, songMsState, st.preview) {
-        derivedStateOf {
-            if (st.preview) line.text else {
-                val t = songMsState.value
-                val sb = StringBuilder()
-                for ((wi, w) in line.words.withIndex()) {
-                    if (t < w.startMs) break
-                    if (wi > 0) sb.append(' ')
-                    val span = max(80f, (w.endMs - w.startMs) * 0.65f)
-                    val n = ceil(w.text.length * clamp01((t - w.startMs).toFloat() / span)).toInt().coerceIn(0, w.text.length)
-                    sb.append(w.text.substring(0, n))
-                }
-                sb.toString()
-            }
-        }
-    }
-
     Column(
         modifier.padding(horizontal = 32.dp, vertical = if (topClockActive) 100.dp else 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
@@ -2107,13 +2789,48 @@ private fun TypewriterStage(
             Text(prev!!.text, color = palette.secondary.copy(alpha = 0.28f), fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic, fontSize = (fontSp.value * 0.72f).sp, textAlign = TextAlign.Center, maxLines = 2)
             Spacer(Modifier.height(16.dp))
         }
-        Text(
-            buildAnnotatedString {
-                withStyle(SpanStyle(color = if (st.preview) palette.secondary.copy(alpha = 0.65f) else palette.highlightText, shadow = if (glow > 0.05f) Shadow(palette.highlight.copy(alpha = 0.5f * glow), blurRadius = 14f * glow) else null)) { append(shownText) }
-                if (cursorOn) withStyle(SpanStyle(color = palette.highlight)) { append(" |") }
-            },
-            fontFamily = FontFamily.Serif, fontSize = fontSp, fontWeight = FontWeight.Medium, lineHeight = fontSp * 1.35f, textAlign = TextAlign.Center,
-        )
+        if (useMainAnim && line.words.isNotEmpty()) {
+            key(a, line.startMs) {
+                MainLyricsText(
+                    line = line,
+                    songMsState = songMsState,
+                    preview = st.preview,
+                    lyricAnim = lyricAnim,
+                    motionFeel = motionFeel,
+                    glow = glow,
+                    color = palette.highlightText,
+                    fontSp = fontSp,
+                    fontWeight = FontWeight.Medium,
+                    fontFamily = FontFamily.Serif,
+                    lineHeightMul = 1.35f,
+                    fillMaxWidth = false,
+                )
+            }
+        } else {
+            val shownText by remember(a, line, songMsState, st.preview) {
+                derivedStateOf {
+                    if (st.preview) line.text else {
+                        val t = songMsState.value
+                        val sb = StringBuilder()
+                        for ((wi, w) in line.words.withIndex()) {
+                            if (t < w.startMs) break
+                            if (wi > 0) sb.append(' ')
+                            val span = max(80f, (w.endMs - w.startMs) * 0.65f)
+                            val n = ceil(w.text.length * clamp01((t - w.startMs).toFloat() / span)).toInt().coerceIn(0, w.text.length)
+                            sb.append(w.text.substring(0, n))
+                        }
+                        sb.toString()
+                    }
+                }
+            }
+            Text(
+                buildAnnotatedString {
+                    withStyle(SpanStyle(color = if (st.preview) palette.secondary.copy(alpha = 0.65f) else palette.highlightText, shadow = if (glow > 0.05f) Shadow(palette.highlight.copy(alpha = 0.5f * glow), blurRadius = 14f * glow) else null)) { append(shownText) }
+                    if (cursorOn) withStyle(SpanStyle(color = palette.highlight)) { append(" |") }
+                },
+                fontFamily = FontFamily.Serif, fontSize = fontSp, fontWeight = FontWeight.Medium, lineHeight = fontSp * 1.35f, textAlign = TextAlign.Center,
+            )
+        }
     }
 }
 
@@ -2301,8 +3018,19 @@ private fun FisheyeStage(
  * ========================================================================= */
 @Composable
 private fun LinesStage(
-    model: AestheticModel, songMsState: State<Long>, palette: AestheticPalette, topClockActive: Boolean, isWide: Boolean,
-    glow: Float, textScale: Float, widthPx: Float, heightPx: Float, modifier: Modifier = Modifier,
+    model: AestheticModel,
+    songMsState: State<Long>,
+    palette: AestheticPalette,
+    topClockActive: Boolean,
+    isWide: Boolean,
+    glow: Float,
+    textScale: Float,
+    useMainAnim: Boolean,
+    lyricAnim: AestheticLyricAnim,
+    motionFeel: AestheticMotionFeel,
+    widthPx: Float,
+    heightPx: Float,
+    modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current; val lines = model.lines
     val st by remember(model, songMsState) { derivedStateOf { resolveLineState(lines, songMsState.value) } }
@@ -2333,25 +3061,6 @@ private fun LinesStage(
         for (i in lo..hi) {
             key(i) {
                 val d = i - a; val line = lines[i]; val blurTier = max(0, abs(d) - 1).coerceAtMost(3)
-                val wordStep by remember(i, a, line, songMsState) { derivedStateOf { if (d != 0 || curState.preview) -1 else wordInLine(line, songMsState.value) } }
-                val fillBucket by remember(i, a, wordStep, songMsState) {
-                    derivedStateOf {
-                        if (d != 0 || wordStep !in line.words.indices) 0 else {
-                            val w = line.words[wordStep]
-                            (clamp01((songMsState.value - w.startMs).toFloat() / max(1L, w.endMs - w.startMs).toFloat()) * 10f).roundToInt()
-                        }
-                    }
-                }
-                val annotated = remember(line, d, wordStep, fillBucket, palette, glow) {
-                    buildAnnotatedString {
-                        if (line.words.isEmpty()) withStyle(SpanStyle(color = palette.secondary.copy(alpha = 0.5f))) { append("• • •") }
-                        else line.words.forEachIndexed { k, w ->
-                            if (k > 0) append(' ')
-                            val c = when { d < 0 || (d == 0 && k < wordStep) -> palette.lyric; d == 0 && k == wordStep -> lerp(palette.secondary.copy(alpha = 0.55f), palette.highlightText, easeOutCubic(fillBucket / 10f)); else -> palette.secondary.copy(alpha = 0.50f) }
-                            withStyle(SpanStyle(color = c, shadow = if (d == 0 && k == wordStep && glow > 0.05f) Shadow(palette.highlight.copy(alpha = (0.72f * glow).coerceAtMost(0.95f)), blurRadius = fontPx * 0.45f * glow) else null)) { append(w.text) }
-                        }
-                    }
-                }
                 Box(
                     Modifier.fillMaxWidth().padding(horizontal = with(density) { (widthPx * 0.08f).toDp() })
                         .graphicsLayer {
@@ -2363,7 +3072,45 @@ private fun LinesStage(
                             transformOrigin = TransformOrigin(0f, 0.5f)
                             renderEffect = blurCache?.get(blurTier)
                         },
-                ) { Text(annotated, fontSize = fontSp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.02f * fontSp.value).sp, lineHeight = fontSp * 1.22f, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                ) {
+                    if (d == 0 && useMainAnim && line.words.isNotEmpty()) {
+                        MainLyricsText(
+                            line = line,
+                            songMsState = songMsState,
+                            preview = curState.preview,
+                            lyricAnim = lyricAnim,
+                            motionFeel = motionFeel,
+                            glow = glow,
+                            color = palette.highlightText,
+                            fontSp = fontSp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = (-0.02f * fontSp.value).sp,
+                            lineHeightMul = 1.22f,
+                            fillMaxWidth = true,
+                        )
+                    } else {
+                        val wordStep by remember(i, a, line, songMsState) { derivedStateOf { if (d != 0 || curState.preview) -1 else wordInLine(line, songMsState.value) } }
+                        val fillBucket by remember(i, a, wordStep, songMsState) {
+                            derivedStateOf {
+                                if (d != 0 || wordStep !in line.words.indices) 0 else {
+                                    val w = line.words[wordStep]
+                                    (clamp01((songMsState.value - w.startMs).toFloat() / max(1L, w.endMs - w.startMs).toFloat()) * 10f).roundToInt()
+                                }
+                            }
+                        }
+                        val annotated = remember(line, d, wordStep, fillBucket, palette, glow) {
+                            buildAnnotatedString {
+                                if (line.words.isEmpty()) withStyle(SpanStyle(color = palette.secondary.copy(alpha = 0.5f))) { append("• • •") }
+                                else line.words.forEachIndexed { k, w ->
+                                    if (k > 0) append(' ')
+                                    val c = when { d < 0 || (d == 0 && k < wordStep) -> palette.lyric; d == 0 && k == wordStep -> lerp(palette.secondary.copy(alpha = 0.55f), palette.highlightText, easeOutCubic(fillBucket / 10f)); else -> palette.secondary.copy(alpha = 0.50f) }
+                                    withStyle(SpanStyle(color = c, shadow = if (d == 0 && k == wordStep && glow > 0.05f) Shadow(palette.highlight.copy(alpha = (0.72f * glow).coerceAtMost(0.95f)), blurRadius = fontPx * 0.45f * glow) else null)) { append(w.text) }
+                                }
+                            }
+                        }
+                        Text(annotated, fontSize = fontSp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.02f * fontSp.value).sp, lineHeight = fontSp * 1.22f, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
             }
         }
     }
@@ -2491,12 +3238,13 @@ private fun MessagesStage(
         }
     }
     val liftAnim = remember { Animatable(0f) }
-    LaunchedEffect(shownUpTo, hasTyping, animationsEnabled, motionFeel) {
+    LaunchedEffect(shownUpTo, animationsEnabled, motionFeel) {
         if (!animationsEnabled) {
             liftAnim.snapTo(0f)
         } else {
-            liftAnim.snapTo(with(density) { 36.dp.toPx() })
-            liftAnim.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 260f * motionFeel.speedMul))
+            // Only glide once per new line (never re-trigger when typing dots toggle!)
+            liftAnim.snapTo(with(density) { 22.dp.toPx() })
+            liftAnim.animateTo(0f, spring(dampingRatio = 0.96f, stiffness = 240f * motionFeel.speedMul))
         }
     }
 
@@ -2507,9 +3255,9 @@ private fun MessagesStage(
     val mainSyncMode = if (lyricAnim == AestheticLyricAnim.WORD) LyricsSyncMode.WORD else LyricsSyncMode.SYLLABLE
     val bubbleVisualSettings = remember(glow, fontSp, motionFeel) {
         LyricVisualSettings(
-            glowIntensity = (glow * 0.90f).coerceIn(0f, 2.2f),
-            glowRadius = (glow * 0.80f).coerceIn(0.35f, 1.8f),
-            jumpStrength = motionFeel.jumpMul,
+            glowIntensity = (glow * 0.85f).coerceIn(0f, 2.0f),
+            glowRadius = (glow * 0.78f).coerceIn(0.35f, 1.7f),
+            jumpStrength = (motionFeel.jumpMul * 0.85f).coerceIn(0.25f, 1.05f),
             inactiveBlur = 0f,
             lyricsSize = (fontSp.value / 38.4f).coerceIn(0.4f, 1.5f),
         )
@@ -2573,24 +3321,19 @@ private fun MessagesStage(
                                 .widthIn(max = with(density) { (widthPx * if (isWide) 0.64f else 0.76f).toDp() })
                                 .graphicsLayer {
                                     val pop = if (animationsEnabled && isLive && !curState.preview) {
-                                        easeOutBack((songMsState.value - line.startMs).toFloat() / (360f / motionFeel.speedMul)).coerceIn(0f, 1.12f)
+                                        lerpFloat(0.94f, 1.0f, easeOutCubic((songMsState.value - line.startMs).toFloat() / (280f / motionFeel.speedMul)))
                                     } else 1f
                                     scaleX = pop
                                     scaleY = pop
                                     alpha = max(0.30f, 1f - 0.14f * (shownUpTo - i)) * curState.previewFade
                                     transformOrigin = TransformOrigin(if (out) 1f else 0f, 1f)
+                                    shadowElevation = if (isLive && glow > 0.05f) (10f + 10f * glow).coerceAtMost(24f) * density else 0f
+                                    this.shape = shape
                                     clip = false
-                                }
-                                .drawWithContent {
-                                    if (isLive && glow > 0.05f) {
-                                        drawRoundRect(
-                                            palette.highlight.copy(alpha = (0.28f * glow).coerceAtMost(0.55f)),
-                                            Offset(-6f, -6f),
-                                            Size(size.width + 12f, size.height + 12f),
-                                            CornerRadius(24.dp.toPx()),
-                                        )
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && isLive) {
+                                        spotShadowColor = palette.highlight.copy(alpha = (0.55f * glow.coerceIn(0f, 1.4f)).coerceAtMost(0.75f))
+                                        ambientShadowColor = palette.highlight.copy(alpha = 0.25f)
                                     }
-                                    drawContent()
                                 }
                                 // Use background(color, shape) without clip() so main lyrics jump & glow bleed naturally!
                                 .background(bubbleBg, shape)
@@ -2672,58 +3415,240 @@ private fun MessagesStage(
 }
 
 /* =========================================================================
- * Style 6: CONSTELLATION — Chunks long lines, zero skipped lyrics!
+ * Style 6: CONSTELLATION — Adaptive-speed comet leaving a glowing trail!
  * ========================================================================= */
 @Composable
 private fun ConstellationStage(
-    model: AestheticModel, songMsState: State<Long>, wallMsState: State<Long>, palette: AestheticPalette,
-    topClockActive: Boolean, isWide: Boolean, glow: Float, textScale: Float, widthPx: Float, heightPx: Float, modifier: Modifier = Modifier,
+    model: AestheticModel,
+    songMsState: State<Long>,
+    wallMsState: State<Long>,
+    palette: AestheticPalette,
+    topClockActive: Boolean,
+    isWide: Boolean,
+    glow: Float,
+    textScale: Float,
+    animationsEnabled: Boolean,
+    motionFeel: AestheticMotionFeel,
+    widthPx: Float,
+    heightPx: Float,
+    modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
     val chunks = remember(model, isWide) { splitConstellationChunks(model.lines, if (isWide) 9 else 7) }
     val st by remember(chunks, songMsState) { derivedStateOf { resolveLineState(chunks, songMsState.value) } }
     val curState = st ?: return
-    val a = curState.index; val line = chunks[a]; val words = line.words
-    val skyStars = remember { List(120) { s -> Triple((hashSigned(seedOf(s, 0, 11)) + 1f) / 2f, (hashSigned(seedOf(s, 0, 12)) + 1f) / 2f, 0.14f + 0.44f * ((hashSigned(seedOf(s, 0, 14)) + 1f) / 2f)) } }
+    val a = curState.index.coerceIn(0, chunks.lastIndex)
+    val line = chunks[a]
+    val words = line.words
+    val skyStars = remember {
+        List(120) { s ->
+            Triple(
+                (hashSigned(seedOf(s, 0, 11)) + 1f) / 2f,
+                (hashSigned(seedOf(s, 0, 12)) + 1f) / 2f,
+                0.14f + 0.44f * ((hashSigned(seedOf(s, 0, 14)) + 1f) / 2f),
+            )
+        }
+    }
     val centerY = heightPx * (if (topClockActive) 0.58f else 0.48f)
-    val marginX = widthPx * 0.12f; val usableW = max(1f, widthPx - marginX * 2f); val amp = heightPx * 0.15f
-    val pts = remember(a, words.size, widthPx, heightPx, topClockActive) {
+    val marginX = widthPx * 0.12f
+    val usableW = max(1f, widthPx - marginX * 2f)
+    val amp = heightPx * 0.15f
+    val pts = remember(model, a, words.size, widthPx, heightPx, topClockActive) {
         val phase = hashSigned(seedOf(a, 0, 1)) * PI.toFloat()
-        words.indices.map { k -> val u = if (words.size > 1) k.toFloat() / (words.size - 1) else 0.5f; Offset(marginX + usableW * u, centerY + amp * (0.45f * sin(u * PI.toFloat() * 1.6f + phase) + 0.55f * hashSigned(seedOf(a, k, 3)))) }
+        words.indices.map { k ->
+            val u = if (words.size > 1) k.toFloat() / (words.size - 1) else 0.5f
+            Offset(marginX + usableW * u, centerY + amp * (0.45f * sin(u * PI.toFloat() * 1.6f + phase) + 0.55f * hashSigned(seedOf(a, k, 3))))
+        }
+    }
+    val cumDist = remember(pts) {
+        val arr = FloatArray(pts.size)
+        for (k in 1 until pts.size) {
+            val dx = pts[k].x - pts[k - 1].x
+            val dy = pts[k].y - pts[k - 1].y
+            arr[k] = arr[k - 1] + sqrt(dx * dx + dy * dy)
+        }
+        arr
     }
     val path = remember { Path() }
-    val curWord by remember(a, line, songMsState, curState.preview) { derivedStateOf { if (curState.preview) -1 else wordInLine(line, songMsState.value) } }
-    val labelHalfW = with(density) { 56.dp.toPx() }; val labelAbove = with(density) { 30.dp.toPx() }; val labelBelow = with(density) { 14.dp.toPx() }
+    val curWord by remember(a, line, songMsState, curState.preview) {
+        derivedStateOf { if (curState.preview) -1 else wordInLine(line, songMsState.value) }
+    }
+    val labelHalfW = with(density) { 56.dp.toPx() }
+    val labelAbove = with(density) { 30.dp.toPx() }
+    val labelBelow = with(density) { 14.dp.toPx() }
 
     Box(modifier) {
         Canvas(Modifier.fillMaxSize()) {
-            val t = songMsState.value; val breath = 0.72f + 0.28f * sin(wallMsState.value.toFloat() * (2f * PI.toFloat()) / 9_000f)
+            val t = songMsState.value
+            val wallSec = wallMsState.value.toFloat() / 1000f
+            val breath = if (animationsEnabled) 0.72f + 0.28f * sin(wallSec * (2f * PI.toFloat()) / 9f) else 0.85f
             val fade = if (curState.preview) curState.previewFade else easeOutCubic((t - line.startMs).toFloat() / 360f)
-            skyStars.forEachIndexed { s, (ux, uy, ba) -> drawCircle(palette.secondary.copy(alpha = ba * breath), 1.2f + 1.6f * ((hashSigned(seedOf(s, 0, 13)) + 1f) / 2f), Offset(ux * size.width, uy * size.height)) }
+
+            // Twinkling background starfield
+            skyStars.forEachIndexed { s, (ux, uy, ba) ->
+                drawCircle(palette.secondary.copy(alpha = ba * breath), 1.2f + 1.6f * ((hashSigned(seedOf(s, 0, 13)) + 1f) / 2f), Offset(ux * size.width, uy * size.height))
+            }
+
             if (pts.isNotEmpty()) {
-                if (curWord >= 1) {
-                    path.reset(); path.moveTo(pts[0].x, pts[0].y)
-                    for (k in 1..min(curWord, pts.lastIndex)) { val p = easeOutCubic((t - words[k].startMs).toFloat() / 240f); path.lineTo(lerpFloat(pts[k - 1].x, pts[k].x, p), lerpFloat(pts[k - 1].y, pts[k].y, p)) }
-                    if (glow > 0.05f) drawPath(path, palette.highlight.copy(alpha = (0.28f * glow).coerceAtMost(0.6f) * fade), style = Stroke(max(8f, heightPx * 0.008f), cap = StrokeCap.Round))
-                    drawPath(path, palette.lyric.copy(alpha = 0.75f * fade), style = Stroke(max(2.2f, heightPx * 0.0024f), cap = StrokeCap.Round))
+                // Ultra-faint constellation guide thread across all stars
+                if (pts.size >= 2) {
+                    path.reset()
+                    path.moveTo(pts[0].x, pts[0].y)
+                    for (k in 1..pts.lastIndex) path.lineTo(pts[k].x, pts[k].y)
+                    drawPath(path, palette.secondary.copy(alpha = 0.08f * fade), style = Stroke(1.4f, cap = StrokeCap.Round))
                 }
-                pts.forEachIndexed { k, pt ->
-                    val isCur = k == curWord; val sung = k <= curWord
-                    val r = lerpFloat(5f, if (isCur) 12f else 6.8f, if (isCur) easeOutCubic((t - words[k].startMs).toFloat() / 180f) else if (sung) 1f else 0f)
-                    if (isCur || (sung && glow > 0.3f)) drawCircle(Brush.radialGradient(listOf(palette.highlight.copy(alpha = (if (isCur) 0.75f else 0.25f) * fade), Color.Transparent), pt, if (isCur) r * (5.2f + 1.4f * glow) else r * 2.8f), if (isCur) r * (5.2f + 1.4f * glow) else r * 2.8f, pt)
-                    drawCircle(when { isCur -> palette.highlightText.copy(alpha = fade); sung -> palette.lyric.copy(alpha = fade); else -> palette.secondary.copy(alpha = 0.55f * fade) }, r, pt)
+
+                // Compute continuous adaptive comet position between current word star and next word star!
+                val safeCur = curWord.coerceIn(-1, pts.lastIndex)
+                if (safeCur >= 0) {
+                    var segIdx = safeCur
+                    var segT = 0f
+                    var speedNorm = 0.45f
+                    if (animationsEnabled && safeCur < pts.lastIndex && safeCur < words.lastIndex) {
+                        val t0 = words[safeCur].startMs
+                        val t1 = max(t0 + 80L, words[safeCur + 1].startMs)
+                        val segDurMs = (t1 - t0).toFloat()
+                        val rawP = ((t - t0).toFloat() / segDurMs).coerceIn(0f, 1f)
+                        // Subtle ease-in-out so comet glides gracefully between stars at exact lyric cadence!
+                        segT = rawP * rawP * (3f - 2f * rawP)
+                        // Faster lyrics -> higher speedNorm -> longer blazing comet tail!
+                        speedNorm = clamp01(1f - (segDurMs - 140f) / 900f)
+                    } else if (safeCur == pts.lastIndex) {
+                        segIdx = pts.lastIndex
+                        segT = 0f
+                        speedNorm = 0.25f
+                    }
+
+                    val headPos = if (segIdx < pts.lastIndex) {
+                        Offset(
+                            lerpFloat(pts[segIdx].x, pts[segIdx + 1].x, segT),
+                            lerpFloat(pts[segIdx].y, pts[segIdx + 1].y, segT),
+                        )
+                    } else pts.last()
+
+                    val headDist = if (segIdx < pts.lastIndex) {
+                        lerpFloat(cumDist[segIdx], cumDist[segIdx + 1], segT)
+                    } else cumDist.last()
+
+                    // Persistent soft constellation thread connecting visited stars
+                    if (segIdx >= 1 || segT > 0.01f) {
+                        path.reset()
+                        path.moveTo(pts[0].x, pts[0].y)
+                        for (k in 1..segIdx) path.lineTo(pts[k].x, pts[k].y)
+                        path.lineTo(headPos.x, headPos.y)
+                        drawPath(path, palette.lyric.copy(alpha = 0.34f * fade), style = Stroke(max(1.8f, heightPx * 0.0020f), cap = StrokeCap.Round))
+                    }
+
+                    // Helper to sample any arc distance along the constellation polyline
+                    fun pointAtDist(targetD: Float): Offset {
+                        val d = targetD.coerceIn(0f, cumDist.lastOrNull() ?: 0f)
+                        if (pts.size < 2 || d <= 0f) return pts.first()
+                        var hi = 1
+                        while (hi < cumDist.size && cumDist[hi] < d) hi++
+                        if (hi >= cumDist.size) return pts.last()
+                        val lo = hi - 1
+                        val span = max(0.001f, cumDist[hi] - cumDist[lo])
+                        val frac = ((d - cumDist[lo]) / span).coerceIn(0f, 1f)
+                        return Offset(lerpFloat(pts[lo].x, pts[hi].x, frac), lerpFloat(pts[lo].y, pts[hi].y, frac))
+                    }
+
+                    // Glowing multi-layer tapered comet tail behind headPos
+                    if (animationsEnabled && headDist > 2f) {
+                        val tailLen = lerpFloat(widthPx * 0.14f, widthPx * 0.34f, speedNorm) * motionFeel.speedMul.coerceIn(0.75f, 1.35f)
+                        val effectiveTail = min(headDist, tailLen)
+                        val steps = 14
+                        for (s in 0 until steps) {
+                            val u0 = s.toFloat() / steps.toFloat()
+                            val u1 = (s + 1).toFloat() / steps.toFloat()
+                            val p0 = pointAtDist(headDist - effectiveTail * (1f - u0))
+                            val p1 = pointAtDist(headDist - effectiveTail * (1f - u1))
+                            val intensity = u1 * u1
+                            // Wide atmospheric halo tail
+                            if (glow > 0.05f) {
+                                drawLine(
+                                    color = palette.highlight.copy(alpha = (intensity * 0.44f * glow).coerceAtMost(0.68f) * fade),
+                                    start = p0,
+                                    end = p1,
+                                    strokeWidth = lerpFloat(2.5f, 14f + 4f * glow, u1),
+                                    cap = StrokeCap.Round,
+                                )
+                            }
+                            // Hot white-tinted comet core streak
+                            val coreCol = lerp(palette.lyric, palette.highlightText, u1 * u1)
+                            drawLine(
+                                color = coreCol.copy(alpha = (intensity * 0.92f).coerceAtMost(1f) * fade),
+                                start = p0,
+                                end = p1,
+                                strokeWidth = lerpFloat(1.0f, 4.6f, u1),
+                                cap = StrokeCap.Round,
+                            )
+                        }
+
+                        // Sparkling comet stardust motes drifting off the wake
+                        val sparkCount = 6
+                        for (m in 0 until sparkCount) {
+                            val phase = (m.toFloat() / sparkCount) + wallSec * (0.4f + speedNorm * 0.5f)
+                            val back = effectiveTail * ((m + 0.6f) / sparkCount.toFloat())
+                            val base = pointAtDist(headDist - back)
+                            val driftX = sin(phase * 6.28f + m * 1.9f) * 8f
+                            val driftY = sin(phase * 4.71f + m * 3.1f) * 11f
+                            val sparkAlpha = ((1f - back / max(1f, effectiveTail)) * 0.65f * fade).coerceIn(0f, 0.75f)
+                            drawCircle(palette.highlightText.copy(alpha = sparkAlpha), 1.4f + (m % 2) * 1.1f, Offset(base.x + driftX, base.y + driftY))
+                        }
+                    }
+
+                    // Draw individual word stars (sung, active, upcoming)
+                    pts.forEachIndexed { k, pt ->
+                        val isCur = k == safeCur
+                        val sung = k <= safeCur
+                        val r = lerpFloat(4.8f, if (isCur) 9.5f else 6.4f, if (isCur) easeOutCubic((t - words[k].startMs).toFloat() / 180f) else if (sung) 1f else 0f)
+                        if (isCur || (sung && glow > 0.25f)) {
+                            val haloR = if (isCur) r * (4.6f + 1.2f * glow) else r * 2.6f
+                            drawCircle(Brush.radialGradient(listOf(palette.highlight.copy(alpha = (if (isCur) 0.55f else 0.24f) * fade), Color.Transparent), pt, haloR), haloR, pt)
+                        }
+                        drawCircle(when { isCur -> palette.highlightText.copy(alpha = fade); sung -> palette.lyric.copy(alpha = fade); else -> palette.secondary.copy(alpha = 0.55f * fade) }, r, pt)
+                    }
+
+                    // Radiant moving comet head + 4-point star flare spikes!
+                    if (animationsEnabled) {
+                        val pulse = 0.88f + 0.12f * sin(wallSec * 6.5f)
+                        val headHalo = (26f + 16f * glow + 8f * speedNorm) * pulse
+                        drawCircle(
+                            Brush.radialGradient(listOf(palette.highlightText.copy(alpha = 0.88f * fade), palette.highlight.copy(alpha = 0.45f * fade), Color.Transparent), headPos, headHalo),
+                            headHalo,
+                            headPos,
+                        )
+                        val spikeLen = (14f + 8f * speedNorm + 4f * glow) * pulse
+                        drawLine(palette.highlightText.copy(alpha = 0.90f * fade), Offset(headPos.x - spikeLen, headPos.y), Offset(headPos.x + spikeLen, headPos.y), strokeWidth = 2.0f, cap = StrokeCap.Round)
+                        drawLine(palette.highlightText.copy(alpha = 0.90f * fade), Offset(headPos.x, headPos.y - spikeLen * 0.85f), Offset(headPos.x, headPos.y + spikeLen * 0.85f), strokeWidth = 2.0f, cap = StrokeCap.Round)
+                        drawCircle(Color.White.copy(alpha = fade), 5.6f + 1.8f * speedNorm, headPos)
+                    }
+                } else {
+                    pts.forEach { pt ->
+                        drawCircle(palette.secondary.copy(alpha = 0.55f * fade), 4.8f, pt)
+                    }
                 }
             }
         }
         pts.forEachIndexed { k, pt ->
-            val isCur = k == curWord; val sung = k <= curWord
+            val isCur = k == curWord
+            val sung = k <= curWord
             val above = if (pts.size == 1) true else pt.y <= ((pts.getOrNull(k - 1)?.y ?: pt.y) + (pts.getOrNull(k + 1)?.y ?: pt.y)) / 2f
             val sp = with(density) { (if (isCur) min(heightPx * 0.046f, widthPx * 0.056f) else min(heightPx * 0.028f, widthPx * 0.034f)).toSp() * textScale }
             Text(
-                words[k].text, color = when { isCur -> palette.highlightText; sung -> palette.lyric; else -> palette.secondary },
+                words[k].text,
+                color = when { isCur -> palette.highlightText; sung -> palette.lyric; else -> palette.secondary },
                 style = if (isCur && glow > 0.05f) TextStyle(shadow = Shadow(palette.highlight.copy(alpha = (0.75f * glow).coerceAtMost(0.95f)), blurRadius = 16f * glow)) else TextStyle.Default,
-                fontSize = sp, fontWeight = if (isCur) FontWeight.ExtraBold else FontWeight.Bold, maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
-                modifier = Modifier.width(112.dp).graphicsLayer { translationX = pt.x - labelHalfW; translationY = if (above) pt.y - labelAbove else pt.y + labelBelow; alpha = (when { isCur -> 1f; sung -> 0.88f; else -> 0.45f }) * if (curState.preview) curState.previewFade else easeOutCubic((songMsState.value - line.startMs).toFloat() / 360f) },
+                fontSize = sp,
+                fontWeight = if (isCur) FontWeight.ExtraBold else FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.width(112.dp).graphicsLayer {
+                    translationX = pt.x - labelHalfW
+                    translationY = if (above) pt.y - labelAbove else pt.y + labelBelow
+                    alpha = (when { isCur -> 1f; sung -> 0.88f; else -> 0.45f }) * if (curState.preview) curState.previewFade else easeOutCubic((songMsState.value - line.startMs).toFloat() / 360f)
+                },
             )
         }
     }
