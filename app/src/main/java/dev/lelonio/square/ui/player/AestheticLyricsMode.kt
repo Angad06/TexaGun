@@ -1197,45 +1197,45 @@ private fun ShipStage(
                 }
 
                 alpha *= clockFade(showClock, centerY, heightPx)
-                if (alpha <= 0.01f) return@key
+                if (alpha > 0.01f) {
+                    val leftPx = (widthPx - boxW) / 2f + xShift
+                    val topPx = centerY - boxH / 2f
 
-                val leftPx = (widthPx - boxW) / 2f + xShift
-                val topPx = centerY - boxH / 2f
-
-                Box(
-                    modifier = Modifier
-                        .zIndex(zLayer)
-                        .offset { IntOffset(leftPx.roundToInt(), topPx.roundToInt()) }
-                        .size(
-                            width = with(density) { boxW.toDp() },
-                            height = with(density) { boxH.toDp() },
-                        )
-                        .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
-                            this.alpha = alpha
-                            shadowElevation = if (i == c) 18f else 0f
-                        }
-                        .drawWithContent {
-                            if (boxAlpha > 0.01f) {
-                                val drawW = if (i == c) size.width * boxWipe else size.width
-                                drawRoundRect(
-                                    color = palette.highlight.copy(alpha = boxAlpha),
-                                    size = Size(drawW, size.height),
-                                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(fPx * 0.04f),
-                                )
+                    Box(
+                        modifier = Modifier
+                            .zIndex(zLayer)
+                            .offset { IntOffset(leftPx.roundToInt(), topPx.roundToInt()) }
+                            .size(
+                                width = with(density) { boxW.toDp() },
+                                height = with(density) { boxH.toDp() },
+                            )
+                            .graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                                this.alpha = alpha
+                                shadowElevation = if (i == c) 18f else 0f
                             }
-                            drawContent()
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = word.text,
-                        color = textColor,
-                        style = style,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
+                            .drawWithContent {
+                                if (boxAlpha > 0.01f) {
+                                    val drawW = if (i == c) size.width * boxWipe else size.width
+                                    drawRoundRect(
+                                        color = palette.highlight.copy(alpha = boxAlpha),
+                                        size = Size(drawW, size.height),
+                                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(fPx * 0.04f),
+                                    )
+                                }
+                                drawContent()
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = word.text,
+                            color = textColor,
+                            style = style,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
                 }
             }
         }
@@ -1624,52 +1624,52 @@ private fun CodeStage(
             val age = visible.lastIndex - idx
             val y = bottomY - (age + 1) * rowH + scrollOffset
             val alpha = max(0.22f, 1f - 0.1f * age) * clockFade(showClock, y, heightPx)
-            if (alpha <= 0.02f) return@forEachIndexed
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = with(density) { (widthPx * 0.08f).toDp() })
-                    .offset { IntOffset(0, y.roundToInt()) }
-                    .background(
-                        if (isNewest) {
-                            Brush.horizontalGradient(
-                                listOf(Color.White.copy(alpha = 0.07f), Color.Transparent),
-                            )
-                        } else {
-                            Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
-                        },
-                    )
-                    .padding(vertical = 2.dp)
-                    .alpha(alpha),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    text = lineNumber.toString().padStart(2, ' '),
-                    color = palette.secondary.copy(alpha = if (isNewest) 0.90f else 0.40f),
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = fontSp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.widthIn(min = 28.dp),
-                    textAlign = TextAlign.End,
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            if (alpha > 0.02f) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = with(density) { (widthPx * 0.08f).toDp() })
+                        .offset { IntOffset(0, y.roundToInt()) }
+                        .background(
+                            if (isNewest) {
+                                Brush.horizontalGradient(
+                                    listOf(Color.White.copy(alpha = 0.07f), Color.Transparent),
+                                )
+                            } else {
+                                Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
+                            },
+                        )
+                        .padding(vertical = 2.dp)
+                        .alpha(alpha),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
                     Text(
-                        text = text,
+                        text = lineNumber.toString().padStart(2, ' '),
+                        color = palette.secondary.copy(alpha = if (isNewest) 0.90f else 0.40f),
                         fontFamily = FontFamily.Monospace,
                         fontSize = fontSp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.widthIn(min = 28.dp),
+                        textAlign = TextAlign.End,
                     )
-                    if (isNewest && (typingActive || cursorOn)) {
-                        Spacer(Modifier.width(2.dp))
-                        Box(
-                            Modifier
-                                .width(with(density) { (fontPx * 0.52f).toDp() })
-                                .height(with(density) { (fontPx * 1.12f).toDp() })
-                                .background(palette.highlight),
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = text,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = fontSp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
+                        if (isNewest && (typingActive || cursorOn)) {
+                            Spacer(Modifier.width(2.dp))
+                            Box(
+                                Modifier
+                                    .width(with(density) { (fontPx * 0.52f).toDp() })
+                                    .height(with(density) { (fontPx * 1.12f).toDp() })
+                                    .background(palette.highlight),
+                            )
+                        }
                     }
                 }
             }
