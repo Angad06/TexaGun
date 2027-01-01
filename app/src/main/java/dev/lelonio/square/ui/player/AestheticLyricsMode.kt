@@ -79,12 +79,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
@@ -167,6 +170,7 @@ import kotlin.math.sqrt
  */
 enum class AestheticLyricsStyle(val label: String, val subtitle: String) {
     SHIP("Ship", "3D drifting word wall"),
+    STOCK("Stock", "Main lyrics tab view & animation"),
     FISHEYE("Fisheye", "Curved convex glass lens"),
     LINES("Lines", "Glowing karaoke sheet"),
     NOTIFICATIONS("Notifications", "Sleek iOS banners sliding away"),
@@ -867,6 +871,7 @@ fun AestheticLyricsDialog(
                     key(model) {
                         when (config.style) {
                             AestheticLyricsStyle.SHIP -> ShipStage(model, songMsState, wallMsState, palette, topClockActive, isWide, config.glowIntensity, config.textScale, stageW, stageH, Modifier.fillMaxSize())
+                            AestheticLyricsStyle.STOCK -> StockStage(safeLyrics, positionMs, isPlaying, palette, topClockActive, isWide, config.glowIntensity, config.textScale, config.animationsEnabled, config.lyricAnim, config.motionFeel, onSeek, Modifier.fillMaxSize())
                             AestheticLyricsStyle.FISHEYE -> FisheyeStage(model, songMsState, palette, topClockActive, isWide, config.glowIntensity, config.textScale, stageW, stageH, Modifier.fillMaxSize())
                             AestheticLyricsStyle.LINES -> LinesStage(model, songMsState, palette, topClockActive, isWide, config.glowIntensity, config.textScale, useMainAnimAll, config.lyricAnim, config.motionFeel, stageW, stageH, Modifier.fillMaxSize())
                             AestheticLyricsStyle.NOTIFICATIONS -> NotificationsStage(model, songMsState, palette, topClockActive, isWide, config.notifSwipe, config.glowIntensity, config.textScale, config.animationsEnabled, useMainAnimAll, config.lyricAnim, config.motionFeel, title, artist, artworkUrl, stageW, stageH, Modifier.fillMaxSize())
@@ -1657,6 +1662,66 @@ private fun SettingSliderRow(label: String, valueText: String, value: Float, ran
             Text(valueText, color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp)
         }
         Slider(value, onValueChange, valueRange = range, colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = accent, inactiveTrackColor = Color.White.copy(alpha = 0.18f)))
+    }
+}
+
+/* =========================================================================
+ * TEMPLATE: STOCK — Full main lyrics tab view, blur, springs & tap-to-seek
+ * ========================================================================= */
+@Composable
+private fun StockStage(
+    lyrics: Lyrics,
+    positionMs: State<Long>,
+    isPlaying: Boolean,
+    palette: AestheticPalette,
+    topClockActive: Boolean,
+    isWide: Boolean,
+    glow: Float,
+    textScale: Float,
+    animationsEnabled: Boolean,
+    lyricAnim: AestheticLyricAnim,
+    motionFeel: AestheticMotionFeel,
+    onSeek: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val visualSettings = remember(glow, textScale, animationsEnabled, motionFeel, isWide) {
+        LyricVisualSettings(
+            inactiveBlur = 6.0f,
+            glowIntensity = glow.coerceIn(0f, 2.2f),
+            glowRadius = (glow * 0.90f).coerceIn(0.4f, 2.0f),
+            jumpStrength = if (animationsEnabled) motionFeel.jumpMul else 0f,
+            lyricsSize = (if (isWide) 0.88f else 0.94f) * textScale,
+        )
+    }
+    val syncMode = when {
+        !animationsEnabled || lyricAnim == AestheticLyricAnim.NONE || lyricAnim == AestheticLyricAnim.LINE -> LyricsSyncMode.LINE
+        lyricAnim == AestheticLyricAnim.WORD -> LyricsSyncMode.WORD
+        else -> LyricsSyncMode.SYLLABLE
+    }
+    Box(
+        modifier
+            .padding(
+                top = if (topClockActive) 118.dp else if (isWide) 12.dp else 44.dp,
+                bottom = if (isWide) 18.dp else 24.dp,
+                start = if (isWide) 12.dp else 0.dp,
+                end = if (isWide) 16.dp else 0.dp,
+            ),
+    ) {
+        CompositionLocalProvider(
+            LocalLyricVisualSettings provides visualSettings,
+            LocalLyricsColor provides palette.highlightText,
+            LocalLyricTextStyleOverride provides null,
+        ) {
+            LyricsView(
+                lyrics = lyrics,
+                positionMs = positionMs,
+                isPlaying = isPlaying,
+                syncMode = syncMode,
+                multiActiveLines = true,
+                onSeek = onSeek,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
     }
 }
 
@@ -3217,7 +3282,7 @@ private fun MessagesStage(
     val lines = model.lines
     val st by remember(model, songMsState) { derivedStateOf { resolveLineState(lines, songMsState.value) } }
     val curState = st ?: return
-    val shownUpTo = curState.index
+    val shownUpTo = curState.index.coerceIn(0, lines.lastIndex)
     val density = LocalDensity.current
     val sides = remember(lines) {
         val r = ArrayList<Boolean>(lines.size)
@@ -3237,27 +3302,34 @@ private fun MessagesStage(
             }
         }
     }
-    val liftAnim = remember { Animatable(0f) }
+
+    // Track which line index we first opened at so pre-existing history doesn't pop all at once.
+    val initialIdx = remember(model) { shownUpTo }
+    var prevShownUpTo by remember(model) { mutableIntStateOf(shownUpTo) }
+    val liftAnim = remember(model) { Animatable(0f) }
     LaunchedEffect(shownUpTo, animationsEnabled, motionFeel) {
-        if (!animationsEnabled) {
+        val jumpedForward = shownUpTo > prevShownUpTo
+        prevShownUpTo = shownUpTo
+        if (!animationsEnabled || !jumpedForward) {
             liftAnim.snapTo(0f)
         } else {
-            // Only glide once per new line (never re-trigger when typing dots toggle!)
-            liftAnim.snapTo(with(density) { 22.dp.toPx() })
-            liftAnim.animateTo(0f, spring(dampingRatio = 0.96f, stiffness = 240f * motionFeel.speedMul))
+            // Critically damped single glide per new message — zero overshoot, zero double-jump!
+            liftAnim.snapTo(with(density) { 28.dp.toPx() })
+            liftAnim.animateTo(0f, spring(dampingRatio = 0.98f, stiffness = 250f * motionFeel.speedMul))
         }
     }
 
     val fontPx = min(heightPx * (if (isWide) 0.044f else 0.030f), widthPx * (if (isWide) 0.032f else 0.044f)) * textScale
     val fontSp = with(density) { fontPx.toSp() }
-    val startIdx = max(0, shownUpTo - if (isWide) 3 else 5)
+    // Keep thread compact so tall rap verses never push the active bubble off-screen!
+    val startIdx = max(0, shownUpTo - if (isWide) 2 else 4)
     val useMainLyricsAnim = animationsEnabled && (lyricAnim == AestheticLyricAnim.SYLLABLE || lyricAnim == AestheticLyricAnim.WORD)
     val mainSyncMode = if (lyricAnim == AestheticLyricAnim.WORD) LyricsSyncMode.WORD else LyricsSyncMode.SYLLABLE
     val bubbleVisualSettings = remember(glow, fontSp, motionFeel) {
         LyricVisualSettings(
-            glowIntensity = (glow * 0.85f).coerceIn(0f, 2.0f),
-            glowRadius = (glow * 0.78f).coerceIn(0.35f, 1.7f),
-            jumpStrength = (motionFeel.jumpMul * 0.85f).coerceIn(0.25f, 1.05f),
+            glowIntensity = (glow * 0.82f).coerceIn(0f, 1.9f),
+            glowRadius = (glow * 0.74f).coerceIn(0.35f, 1.65f),
+            jumpStrength = (motionFeel.jumpMul * 0.78f).coerceIn(0.25f, 0.98f),
             inactiveBlur = 0f,
             lyricsSize = (fontSp.value / 38.4f).coerceIn(0.4f, 1.5f),
         )
@@ -3266,22 +3338,38 @@ private fun MessagesStage(
         TextStyle(
             fontSize = fontSp,
             fontWeight = FontWeight.SemiBold,
-            lineHeight = fontSp * 1.26f,
+            lineHeight = fontSp * 1.24f,
+        )
+    }
+    val fadeMask = remember {
+        Brush.verticalGradient(
+            0f to Color.Transparent,
+            0.22f to Color.Black,
+            1f to Color.Black,
         )
     }
 
     Box(
-        modifier.padding(
-            start = with(density) { (widthPx * 0.06f).toDp() },
-            end = with(density) { (widthPx * 0.06f).toDp() },
-            top = with(density) { (heightPx * if (topClockActive) 0.24f else 0.08f).toDp() },
-            bottom = with(density) { (heightPx * if (isWide) 0.14f else 0.16f).toDp() },
-        ),
+        modifier
+            .padding(
+                start = with(density) { (widthPx * 0.06f).toDp() },
+                end = with(density) { (widthPx * 0.06f).toDp() },
+                top = with(density) { (heightPx * if (topClockActive) 0.22f else 0.06f).toDp() },
+                bottom = with(density) { (heightPx * if (isWide) 0.13f else 0.15f).toDp() },
+            )
+            .clipToBounds()
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                drawRect(brush = fadeMask, blendMode = BlendMode.DstIn)
+            },
     ) {
+        // Reserve a permanent 46dp typing lane at the bottom so typing dots NEVER shift chat bubbles!
         Column(
             Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
+                .padding(bottom = 46.dp)
                 .graphicsLayer { translationY = liftAnim.value },
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -3293,53 +3381,57 @@ private fun MessagesStage(
                     val shape = RoundedCornerShape(20.dp, 20.dp, if (out) 20.dp else 6.dp, if (out) 6.dp else 20.dp)
                     val bubbleBg = when {
                         isLive -> palette.highlight
-                        out -> palette.highlight.copy(alpha = 0.30f)
-                        else -> palette.secondary.copy(alpha = 0.15f)
+                        out -> palette.highlight.copy(alpha = 0.28f)
+                        else -> palette.secondary.copy(alpha = 0.14f)
                     }
-                    val lyricLine = remember(line) {
-                        val src = line.sourceLine
-                        if (src != null && src.words.isNotEmpty()) {
-                            src
-                        } else {
-                            LyricLine(
-                                startTimeMs = line.startMs,
-                                text = line.text,
-                                words = line.words.mapIndexed { idx, w ->
-                                    LyricWord(w.startMs, w.endMs, if (idx < line.words.lastIndex) "${w.text} " else w.text)
-                                },
-                                endTimeMs = line.endMs,
-                                isEstimatedWords = false,
-                                isSyllablePrecise = false,
-                                isOppositeAligned = out,
-                            )
+                    // Smooth mount-driven entrance (NEVER touches negative songMs delta -> zero flat squash!)
+                    val enterAnim = remember { Animatable(if (i <= initialIdx || !animationsEnabled) 1f else 0f) }
+                    LaunchedEffect(i, animationsEnabled) {
+                        if (!animationsEnabled) {
+                            enterAnim.snapTo(1f)
+                        } else if (enterAnim.value < 0.999f) {
+                            enterAnim.animateTo(1f, spring(dampingRatio = 0.84f, stiffness = 320f * motionFeel.speedMul))
                         }
                     }
 
                     Box(Modifier.fillMaxWidth(), contentAlignment = if (out) Alignment.CenterEnd else Alignment.CenterStart) {
                         Box(
                             Modifier
-                                .widthIn(max = with(density) { (widthPx * if (isWide) 0.64f else 0.76f).toDp() })
+                                .widthIn(max = with(density) { (widthPx * if (isWide) 0.66f else 0.78f).toDp() })
                                 .graphicsLayer {
-                                    val pop = if (animationsEnabled && isLive && !curState.preview) {
-                                        lerpFloat(0.94f, 1.0f, easeOutCubic((songMsState.value - line.startMs).toFloat() / (280f / motionFeel.speedMul)))
-                                    } else 1f
-                                    scaleX = pop
-                                    scaleY = pop
-                                    alpha = max(0.30f, 1f - 0.14f * (shownUpTo - i)) * curState.previewFade
+                                    val p = enterAnim.value.coerceIn(0f, 1.08f)
+                                    val s = lerpFloat(0.90f, 1f, p)
+                                    scaleX = s
+                                    scaleY = s
+                                    translationY = (1f - p.coerceIn(0f, 1f)) * 18f * density
+                                    alpha = max(0.32f, 1f - 0.14f * (shownUpTo - i)) * p.coerceIn(0f, 1f) * curState.previewFade
                                     transformOrigin = TransformOrigin(if (out) 1f else 0f, 1f)
-                                    shadowElevation = if (isLive && glow > 0.05f) (10f + 10f * glow).coerceAtMost(24f) * density else 0f
+                                    shadowElevation = if (isLive && glow > 0.05f) (10f + 9f * glow).coerceAtMost(22f) * density else 0f
                                     this.shape = shape
                                     clip = false
                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && isLive) {
-                                        spotShadowColor = palette.highlight.copy(alpha = (0.55f * glow.coerceIn(0f, 1.4f)).coerceAtMost(0.75f))
-                                        ambientShadowColor = palette.highlight.copy(alpha = 0.25f)
+                                        spotShadowColor = palette.highlight.copy(alpha = (0.50f * glow.coerceIn(0f, 1.4f)).coerceAtMost(0.70f))
+                                        ambientShadowColor = palette.highlight.copy(alpha = 0.22f)
                                     }
                                 }
-                                // Use background(color, shape) without clip() so main lyrics jump & glow bleed naturally!
                                 .background(bubbleBg, shape)
                                 .padding(horizontal = 16.dp, vertical = 10.dp),
                         ) {
-                            if (isLive && useMainLyricsAnim && lyricLine.words.isNotEmpty()) {
+                            if (isLive && useMainLyricsAnim && line.words.isNotEmpty()) {
+                                val lyricLine = remember(line) {
+                                    val src = line.sourceLine
+                                    if (src != null && src.words.isNotEmpty()) src else LyricLine(
+                                        startTimeMs = line.startMs,
+                                        text = line.text,
+                                        words = line.words.mapIndexed { idx, w ->
+                                            LyricWord(w.startMs, w.endMs, if (idx < line.words.lastIndex) "${w.text} " else w.text)
+                                        },
+                                        endTimeMs = line.endMs,
+                                        isEstimatedWords = false,
+                                        isSyllablePrecise = false,
+                                        isOppositeAligned = out,
+                                    )
+                                }
                                 CompositionLocalProvider(
                                     LocalLyricVisualSettings provides bubbleVisualSettings,
                                     LocalLyricsColor provides palette.highlightText,
@@ -3354,59 +3446,86 @@ private fun MessagesStage(
                                         fillMaxWidth = false,
                                     )
                                 }
-                            } else {
-                                val curWord by remember(i, isLive, line, songMsState, curState.preview, animationsEnabled, lyricAnim) {
+                            } else if (isLive && animationsEnabled && lyricAnim == AestheticLyricAnim.LINE && line.words.isNotEmpty()) {
+                                // Smooth character-by-character live typing feel with blinking cursor!
+                                val typed by remember(line, songMsState, curState.preview) {
                                     derivedStateOf {
-                                        if (isLive && !curState.preview && animationsEnabled && lyricAnim != AestheticLyricAnim.NONE && lyricAnim != AestheticLyricAnim.LINE) {
-                                            wordInLine(line, songMsState.value)
-                                        } else {
-                                            Int.MAX_VALUE
-                                        }
-                                    }
-                                }
-                                val annotated = remember(line, isLive, out, curWord, palette) {
-                                    buildAnnotatedString {
-                                        if (line.words.isEmpty()) withStyle(SpanStyle(color = palette.highlightText)) { append("♪") }
-                                        else {
-                                            val base = if (isLive || out) palette.highlightText else palette.secondary
-                                            line.words.forEachIndexed { k, w ->
-                                                if (k > 0) append(' ')
-                                                withStyle(SpanStyle(color = base.copy(alpha = if (k <= curWord) 1f else 0.50f))) { append(w.text) }
+                                        if (curState.preview) line.text else {
+                                            val t = songMsState.value
+                                            val sb = StringBuilder()
+                                            for ((wi, w) in line.words.withIndex()) {
+                                                if (t < w.startMs) break
+                                                if (wi > 0) sb.append(' ')
+                                                val span = max(70f, (w.endMs - w.startMs) * 0.72f)
+                                                val n = ceil(w.text.length * clamp01((t - w.startMs).toFloat() / span)).toInt().coerceIn(0, w.text.length)
+                                                sb.append(w.text.substring(0, n))
                                             }
+                                            if (sb.isEmpty()) line.words.first().text.take(1) else sb.toString()
                                         }
                                     }
                                 }
-                                Text(annotated, fontSize = fontSp, fontWeight = FontWeight.SemiBold, lineHeight = fontSp * 1.26f)
+                                val caretOn = ((wallMsState.value / 420L) % 2L) == 0L
+                                Text(
+                                    text = buildAnnotatedString {
+                                        withStyle(SpanStyle(color = palette.highlightText)) { append(typed) }
+                                        if (caretOn) withStyle(SpanStyle(color = palette.highlightText.copy(alpha = 0.72f))) { append("|") }
+                                    },
+                                    fontSize = fontSp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    lineHeight = fontSp * 1.24f,
+                                )
+                            } else {
+                                val baseColor = if (isLive || out) palette.highlightText else palette.secondary
+                                Text(
+                                    text = line.text.ifBlank { "♪" },
+                                    color = baseColor.copy(alpha = if (isLive) 1f else 0.88f),
+                                    fontSize = fontSp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    lineHeight = fontSp * 1.24f,
+                                )
                             }
                         }
                     }
                 }
             }
-            if (hasTyping) {
-                val nextOut = sides[nextIdx]
-                Box(Modifier.fillMaxWidth(), contentAlignment = if (nextOut) Alignment.CenterEnd else Alignment.CenterStart) {
-                    Row(
-                        Modifier
-                            .background(
-                                if (nextOut) palette.highlight.copy(alpha = 0.34f) else palette.secondary.copy(alpha = 0.16f),
-                                RoundedCornerShape(20.dp, 20.dp, if (nextOut) 20.dp else 6.dp, if (nextOut) 6.dp else 20.dp),
-                            )
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        repeat(3) { k ->
-                            Box(
-                                Modifier
-                                    .size(7.dp)
-                                    .graphicsLayer {
-                                        if (animationsEnabled) {
-                                            translationY = -6f * density.density * max(0f, sin((wallMsState.value / 1000f) * motionFeel.speedMul * 2f * PI.toFloat() / 1.1f - k * 0.7f))
-                                        }
+        }
+
+        // Typing dots live independently in the reserved bottom lane so messages NEVER jump!
+        val nextOut = if (nextIdx in sides.indices) sides[nextIdx] else !sides[shownUpTo]
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(38.dp)
+                .align(Alignment.BottomCenter),
+            contentAlignment = if (nextOut) Alignment.CenterEnd else Alignment.CenterStart,
+        ) {
+            AnimatedVisibility(
+                visible = hasTyping,
+                enter = fadeIn(tween(180)) + slideInVertically(tween(200)) { it / 2 },
+                exit = fadeOut(tween(140)),
+            ) {
+                Row(
+                    Modifier
+                        .background(
+                            if (nextOut) palette.highlight.copy(alpha = 0.34f) else palette.secondary.copy(alpha = 0.18f),
+                            RoundedCornerShape(20.dp, 20.dp, if (nextOut) 20.dp else 6.dp, if (nextOut) 6.dp else 20.dp),
+                        )
+                        .padding(horizontal = 16.dp, vertical = 11.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    repeat(3) { k ->
+                        Box(
+                            Modifier
+                                .size(7.dp)
+                                .graphicsLayer {
+                                    if (animationsEnabled) {
+                                        translationY = -5f * density.density * max(0f, sin((wallMsState.value / 1000f) * motionFeel.speedMul * 2f * PI.toFloat() / 1.05f - k * 0.7f))
                                     }
-                                    .clip(CircleShape)
-                                    .background(palette.secondary.copy(alpha = 0.85f)),
-                            )
-                        }
+                                }
+                                .clip(CircleShape)
+                                .background(palette.secondary.copy(alpha = 0.88f)),
+                        )
                     }
                 }
             }
