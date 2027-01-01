@@ -13,6 +13,7 @@ import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -1622,7 +1623,9 @@ private fun SettingSliderRow(label: String, valueText: String, value: Float, ran
 }
 
 /* =========================================================================
- * NEW TEMPLATE: NOTIFICATIONS — Banners drop in & swipe off-screen on line end!
+ * TEMPLATE: NOTIFICATIONS — Sleek iOS banners that pop up & smoothly slide
+ * away ONLY when the line ends and the next line arrives. Zero ghost cards,
+ * zero premature drift, max 2 cards rendered (1 steady state) for 120fps feel.
  * ========================================================================= */
 @Composable
 private fun NotificationsStage(
@@ -1635,126 +1638,305 @@ private fun NotificationsStage(
     val st = state ?: return
     val a = st.index
     val density = LocalDensity.current
-    val cardMaxW = if (isWide) min(widthPx * 0.82f, with(density) { 540.dp.toPx() }) else widthPx * 0.90f
-    val fontSp = (if (isWide) 18f else 17f).sp * textScale
-    val centerTopY = heightPx * (if (topClockActive) 0.34f else if (isWide) 0.24f else 0.32f)
+    val cardMaxW = if (isWide) min(widthPx * 0.80f, with(density) { 520.dp.toPx() }) else widthPx * 0.90f
+    val cardWidthDp = with(density) { cardMaxW.toDp() }
+    val fontSp = (if (isWide) 17.5f else 16.5f).sp * textScale
+    val anchorTopY = heightPx * (if (topClockActive) 0.34f else if (isWide) 0.25f else 0.33f)
+
+    // Spring-driven transition state: only swaps when `a` advances (line ended & next line started).
+    var lastShownIdx by remember(model) { mutableIntStateOf(-1) }
+    var exitingLine by remember(model) { mutableStateOf<AestheticLine?>(null) }
+    var exitingIdx by remember(model) { mutableIntStateOf(-1) }
+    val enterAnim = remember(model) { Animatable(1f) }
+    val exitAnim = remember(model) { Animatable(1f) }
+
+    LaunchedEffect(a, animationsEnabled, motionFeel) {
+        val prev = lastShownIdx
+        lastShownIdx = a
+        if (!animationsEnabled) {
+            exitingLine = null
+            exitingIdx = -1
+            enterAnim.snapTo(1f)
+            exitAnim.snapTo(1f)
+        } else if (prev in lines.indices && prev != a) {
+            exitingLine = lines[prev]
+            exitingIdx = prev
+            exitAnim.snapTo(0f)
+            enterAnim.snapTo(0f)
+            val speed = motionFeel.speedMul
+            val exitJob = launch {
+                exitAnim.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = (460f / speed).roundToInt(), easing = FastOutSlowInEasing),
+                )
+                exitingLine = null
+            }
+            enterAnim.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(dampingRatio = 0.80f, stiffness = 310f * speed),
+            )
+            exitJob.join()
+        } else if (prev == -1) {
+            enterAnim.snapTo(0f)
+            enterAnim.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(dampingRatio = 0.82f, stiffness = 290f * motionFeel.speedMul),
+            )
+        }
+    }
+
+    val curLine = lines[a]
+    val curWord by remember(a, curLine, songMsState, st.preview) {
+        derivedStateOf {
+            if (st.preview) -1 else wordInLine(curLine, songMsState.value)
+        }
+    }
+    val activeAnnotated = remember(curLine, curWord, palette) {
+        buildAnnotatedString {
+            if (curLine.words.isEmpty()) {
+                withStyle(SpanStyle(color = palette.secondary)) { append("♪") }
+            } else {
+                // Constant FontWeight eliminates mid-line glyph width jitter / relayout lag!
+                curLine.words.forEachIndexed { k, w ->
+                    if (k > 0) append(' ')
+                    val col = when {
+                        k <= curWord -> Color.White
+                        else -> Color.White.copy(alpha = 0.46f)
+                    }
+                    withStyle(SpanStyle(color = col)) { append(w.text) }
+                }
+            }
+        }
+    }
+
+    val cardShape = remember { RoundedCornerShape(24.dp) }
+    val cardBgBrush = remember {
+        Brush.verticalGradient(listOf(Color(0xEB2A2A31), Color(0xE01A1A20)))
+    }
+    val cardBorderBrush = remember(palette.highlight, glow) {
+        val rim = if (glow > 0.1f) lerp(Color.White, palette.highlight, (0.28f * glow).coerceAtMost(0.42f)) else Color.White
+        Brush.verticalGradient(listOf(rim.copy(alpha = 0.34f), Color.White.copy(alpha = 0.08f)))
+    }
 
     Box(modifier = modifier, contentAlignment = Alignment.TopCenter) {
-        // Show previous dismissing banner + current active banner + 2 stacked "earlier" whispers
-        val lo = max(0, a - 1)
-        val hi = min(lines.lastIndex, a + 2)
-        for (i in hi downTo lo) {
-            key(i) {
-                val line = lines[i]
-                val isCurrent = i == a
-                val isPrev = i == a - 1
-                val dirSign = when (swipeDir) {
-                    NotificationSwipe.RIGHT -> 1f
-                    NotificationSwipe.LEFT -> -1f
-                    NotificationSwipe.ALTERNATE -> if (i % 2 == 0) 1f else -1f
+        // Subtle empty iOS notification-stack depth card tucked neatly underneath (no ghost text, no Artwork!)
+        Box(
+            modifier = Modifier
+                .zIndex(5f)
+                .width(cardWidthDp)
+                .height(64.dp)
+                .graphicsLayer {
+                    val p = enterAnim.value
+                    translationY = anchorTopY + with(density) { 46.dp.toPx() }
+                    scaleX = 0.90f + 0.02f * p
+                    scaleY = 0.90f
+                    alpha = (0.34f * (if (st.preview) st.previewFade else 1f) * (0.65f + 0.35f * p)).coerceIn(0f, 0.40f)
                 }
-                val curWord by remember(i, isCurrent, line, songMsState) {
-                    derivedStateOf { if (isCurrent && !st.preview) wordInLine(line, songMsState.value) else if (isPrev) Int.MAX_VALUE else -1 }
-                }
-                val displayAnnotated = remember(line, curWord, isCurrent, palette) {
-                    buildAnnotatedString {
-                        if (line.words.isEmpty()) withStyle(SpanStyle(color = palette.secondary)) { append("♪") }
-                        else line.words.forEachIndexed { k, w ->
-                            if (k > 0) append(' ')
-                            val c = when {
-                                !isCurrent -> Color.White.copy(alpha = 0.72f)
-                                k <= curWord -> palette.highlightText
-                                else -> Color.White.copy(alpha = 0.48f)
-                            }
-                            withStyle(SpanStyle(color = c, fontWeight = if (k == curWord && isCurrent) FontWeight.ExtraBold else FontWeight.SemiBold)) { append(w.text) }
-                        }
-                    }
-                }
+                .background(Color(0xB01C1C23), cardShape)
+                .border(0.8.dp, Color.White.copy(alpha = 0.12f), cardShape),
+        )
 
-                Box(
-                    modifier = Modifier
-                        .zIndex(if (isCurrent) 20f else if (isPrev) 30f else 10f - (i - a))
-                        .width(with(density) { cardMaxW.toDp() })
-                        .graphicsLayer {
-                            val t = songMsState.value
-                            val speed = motionFeel.speedMul
-                            if (isPrev) {
-                                if (!animationsEnabled) {
-                                    alpha = 0f
-                                } else {
-                                    // Swipe cleanly across & off screen as soon as the new line arrives!
-                                    val exitP = clamp01((t - lines[a].startMs).toFloat() / (460f / speed))
-                                    val eased = easeInCubic(exitP)
-                                    translationX = dirSign * eased * widthPx * 1.15f
-                                    translationY = centerTopY - eased * 18f
-                                    rotationZ = dirSign * eased * 9f
-                                    alpha = (1f - exitP * 1.15f).coerceIn(0f, 1f)
-                                }
-                            } else if (isCurrent) {
-                                if (!animationsEnabled) {
-                                    translationX = 0f
-                                    translationY = centerTopY
-                                    rotationZ = 0f
-                                    scaleX = 1f
-                                    scaleY = 1f
-                                    alpha = if (st.preview) st.previewFade else 1f
-                                } else {
-                                    val enterP = if (st.preview) 1f else easeOutBack((t - line.startMs).toFloat() / (420f / speed)).coerceIn(0f, 1.06f)
-                                    val slideIn = if (st.preview) 0f else (1f - easeOutCubic((t - line.startMs).toFloat() / (360f / speed))) * -70f
-                                    // Begin gentle nudge off-screen during final 180ms of line!
-                                    val endLeft = (line.endMs - t).coerceAtLeast(0L)
-                                    val preExit = if (!st.preview && line.endMs > line.startMs + 400L && endLeft < 180L) {
-                                        easeInCubic(1f - endLeft.toFloat() / 180f)
-                                    } else 0f
-                                    translationX = dirSign * preExit * widthPx * 0.22f
-                                    translationY = centerTopY + slideIn
-                                    rotationZ = dirSign * preExit * 2.5f
-                                    scaleX = lerpFloat(0.92f, 1f, enterP)
-                                    scaleY = lerpFloat(0.92f, 1f, enterP)
-                                    alpha = (if (st.preview) st.previewFade else 1f) * (1f - preExit * 0.25f)
-                                }
-                            } else {
-                                // Earlier/upcoming stacked cards softly layered beneath like iOS notification stack
-                                val depth = i - a
-                                translationY = centerTopY + depth * with(density) { 58.dp.toPx() }
-                                val s = 1f - depth * 0.06f
-                                scaleX = s
-                                scaleY = s
-                                alpha = (0.34f - depth * 0.12f).coerceAtLeast(0.10f)
-                            }
-                        }
-                        .drawWithContent {
-                            if (isCurrent && glow > 0.05f) {
-                                drawRoundRect(palette.highlight.copy(alpha = (0.28f * glow).coerceAtMost(0.55f)), Offset(-8f, -8f), Size(size.width + 16f, size.height + 16f), CornerRadius(26.dp.toPx()))
-                            }
-                            drawContent()
-                        }
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(if (isCurrent) Color(0xE81C1C22) else Color(0xAA16161B))
-                        .border(1.dp, if (isCurrent) palette.highlight.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.12f), RoundedCornerShape(22.dp))
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (!artworkUrl.isNullOrBlank()) {
-                            Artwork(artworkUrl, title.orEmpty(), corner = 10.dp, modifier = Modifier.size(38.dp))
-                        } else {
-                            Box(Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(palette.highlight), contentAlignment = Alignment.Center) {
-                                Icon(PhosphorIcons.Regular.MusicNotes, null, tint = palette.highlightText, modifier = Modifier.size(20.dp))
-                            }
-                        }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text(title.orEmpty().ifBlank { "Now Playing" }, color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                Spacer(Modifier.width(8.dp))
-                                Text(if (isCurrent) "now" else if (isPrev) "just now" else "next", color = if (isCurrent) palette.highlight else Color.White.copy(alpha = 0.45f), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                            Text(displayAnnotated, fontSize = fontSp, lineHeight = fontSp * 1.24f, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            if (isCurrent && !artist.isNullOrBlank()) {
-                                Text(artist, color = Color.White.copy(alpha = 0.46f), fontSize = 10.sp, maxLines = 1)
-                            }
-                        }
+        // Active iOS notification banner — pops up softly and stays completely still until line ends!
+        IosNotificationBanner(
+            title = title,
+            artist = artist,
+            artworkUrl = artworkUrl,
+            timestamp = "now",
+            body = activeAnnotated,
+            fontSp = fontSp,
+            accent = palette.highlight,
+            accentText = palette.highlightText,
+            cardShape = cardShape,
+            bgBrush = cardBgBrush,
+            borderBrush = cardBorderBrush,
+            glow = glow,
+            line = curLine,
+            songMsState = songMsState,
+            showProgress = !st.preview,
+            modifier = Modifier
+                .zIndex(20f)
+                .width(cardWidthDp)
+                .graphicsLayer {
+                    val p = if (animationsEnabled) enterAnim.value else 1f
+                    val inv = 1f - p
+                    translationY = anchorTopY + inv * with(density) { 26.dp.toPx() }
+                    scaleX = lerpFloat(0.90f, 1f, p)
+                    scaleY = lerpFloat(0.90f, 1f, p)
+                    alpha = (p.coerceIn(0f, 1f)) * (if (st.preview) st.previewFade else 1f)
+                },
+        )
+
+        // Outgoing banner — slides smoothly across & off screen only after the new line starts!
+        val outLine = exitingLine
+        if (outLine != null && animationsEnabled) {
+            val outDir = when (swipeDir) {
+                NotificationSwipe.RIGHT -> 1f
+                NotificationSwipe.LEFT -> -1f
+                NotificationSwipe.ALTERNATE -> if (exitingIdx % 2 == 0) 1f else -1f
+            }
+            val outText = remember(outLine) {
+                buildAnnotatedString {
+                    withStyle(SpanStyle(color = Color.White.copy(alpha = 0.92f))) {
+                        append(if (outLine.text.isBlank()) "♪" else outLine.text)
                     }
                 }
+            }
+            IosNotificationBanner(
+                title = title,
+                artist = artist,
+                artworkUrl = artworkUrl,
+                timestamp = "just now",
+                body = outText,
+                fontSp = fontSp,
+                accent = palette.highlight,
+                accentText = palette.highlightText,
+                cardShape = cardShape,
+                bgBrush = cardBgBrush,
+                borderBrush = cardBorderBrush,
+                glow = 0f,
+                line = null,
+                songMsState = songMsState,
+                showProgress = false,
+                modifier = Modifier
+                    .zIndex(30f)
+                    .width(cardWidthDp)
+                    .graphicsLayer {
+                        val e = exitAnim.value
+                        translationX = outDir * e * widthPx * 1.18f
+                        translationY = anchorTopY - e * with(density) { 10.dp.toPx() }
+                        rotationZ = outDir * e * 4.5f
+                        scaleX = lerpFloat(1f, 0.96f, e)
+                        scaleY = lerpFloat(1f, 0.96f, e)
+                        alpha = (1f - e * 1.08f).coerceIn(0f, 1f)
+                    },
+            )
+        }
+    }
+}
+
+@Composable
+private fun IosNotificationBanner(
+    title: String?,
+    artist: String?,
+    artworkUrl: String?,
+    timestamp: String,
+    body: androidx.compose.ui.text.AnnotatedString,
+    fontSp: androidx.compose.ui.unit.TextUnit,
+    accent: Color,
+    accentText: Color,
+    cardShape: RoundedCornerShape,
+    bgBrush: Brush,
+    borderBrush: Brush,
+    glow: Float,
+    line: AestheticLine?,
+    songMsState: State<Long>,
+    showProgress: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .graphicsLayer {
+                shadowElevation = if (glow > 0.05f) (12f + 10f * glow).coerceAtMost(28f) * density else 10f * density
+                shape = cardShape
+                clip = false
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                    spotShadowColor = accent.copy(alpha = (0.42f * glow.coerceIn(0f, 1.4f)).coerceAtMost(0.55f))
+                    ambientShadowColor = Color.Black.copy(alpha = 0.65f)
+                }
+            }
+            .background(bgBrush, cardShape)
+            .border(0.9.dp, borderBrush, cardShape)
+            .padding(start = 14.dp, end = 16.dp, top = 13.dp, bottom = if (showProgress) 10.dp else 13.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (!artworkUrl.isNullOrBlank()) {
+                Artwork(
+                    url = artworkUrl,
+                    title = title.orEmpty(),
+                    corner = 11.dp,
+                    modifier = Modifier.size(42.dp),
+                )
+            } else {
+                Box(
+                    Modifier
+                        .size(42.dp)
+                        .background(accent, RoundedCornerShape(11.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(PhosphorIcons.Regular.MusicNotes, null, tint = accentText, modifier = Modifier.size(20.dp))
+                }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(Modifier.size(6.dp).background(accent, CircleShape))
+                        Text(
+                            text = title.orEmpty().ifBlank { "Now Playing" },
+                            color = Color.White.copy(alpha = 0.86f),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = timestamp,
+                        color = Color.White.copy(alpha = 0.52f),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+                Text(
+                    text = body,
+                    fontSize = fontSp,
+                    fontWeight = FontWeight.SemiBold,
+                    lineHeight = fontSp * 1.24f,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!artist.isNullOrBlank()) {
+                    Text(
+                        text = artist,
+                        color = Color.White.copy(alpha = 0.48f),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        if (showProgress && line != null) {
+            Spacer(Modifier.height(8.dp))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .background(Color.White.copy(alpha = 0.10f), RoundedCornerShape(50)),
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val dur = max(1L, line.endMs - line.startMs).toFloat()
+                            val p = ((songMsState.value - line.startMs).toFloat() / dur).coerceIn(0f, 1f)
+                            scaleX = p
+                            transformOrigin = TransformOrigin(0f, 0.5f)
+                        }
+                        .background(accent.copy(alpha = 0.85f), RoundedCornerShape(50)),
+                )
             }
         }
     }
